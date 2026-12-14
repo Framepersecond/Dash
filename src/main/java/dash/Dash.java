@@ -47,13 +47,22 @@ public class Dash extends JavaPlugin {
         getConfig().addDefault("bridge.enabled", true);
         getConfig().addDefault("bridge.secret", "");
         getConfig().addDefault("bridge.master_url", "");
-        getConfig().addDefault("beta.enabled", false);
         getConfig().addDefault("server-ip", "");
         getConfig().addDefault("ssl-enabled", false);
         getConfig().addDefault("panel-url", "");
         getConfig().addDefault("report-url", "");
         getConfig().addDefault("discord.webhook_url", "");
         getConfig().addDefault("updater.github-repo", "Framepersecond/Dash");
+        getConfig().addDefault("updater.enabled", true);
+        getConfig().addDefault("updater.check-interval-hours", 2);
+        getConfig().addDefault("autopilot.mode", "SUGGEST");
+        getConfig().addDefault("autopilot.min-confidence", 90);
+        getConfig().addDefault("autopilot.max-actions-per-day", 3);
+        getConfig().addDefault("autopilot.cooldown-minutes", 15);
+        getConfig().addDefault("autopilot.allow-restart", false);
+        getConfig().addDefault("autopilot.quiet-hours", "");
+        getConfig().addDefault("autopilot.reject-snooze", "24h");
+        getConfig().addDefault("notifications.ingame.autopilot", true);
         getConfig().options().copyDefaults(true);
         ensureSecureBridgeSecret();
         saveConfig();
@@ -67,6 +76,7 @@ public class Dash extends JavaPlugin {
             getLogger().info("NeoBridge mode enabled.");
         }
         this.adventure = BukkitAudiences.create(this);
+        migrateBetaFlags();
         logStartupBetaBanner();
 
         playerDataManager = new PlayerDataManager(this);
@@ -79,11 +89,22 @@ public class Dash extends JavaPlugin {
                 task -> Bukkit.getScheduler().runTaskAsynchronously(this, task),
                 msg -> getLogger().warning(msg));
         discordWebhookManager = new DiscordWebhookManager(this);
+        dash.rotation.WebhookStore.Holder.install(PaperWebhookStore.INSTANCE);
         scheduledTaskManager = new ScheduledTaskManager(this);
         githubUpdater = new GithubUpdater(this);
 
         WebActionLogger.setAuditManager(auditDataManager);
         WebActionLogger.setDiscordWebhookManager(discordWebhookManager);
+
+        // The internal Dash AI is gone: remove its stored provider key once (and leave one audit line).
+        java.util.List<String> removedAiFiles = dash.mcp.LegacyAiCleanup.removeProviderSecrets(getDataFolder().toPath());
+        if (!removedAiFiles.isEmpty()) {
+            WebActionLogger.log("AI_REMOVED", dash.mcp.LegacyAiCleanup.auditDetail(removedAiFiles));
+        }
+        if (getConfig().isSet("features.ai")) {
+            getConfig().set("features.ai", null);
+            saveConfig();
+        }
 
         WebAuth webAuth = new WebAuth(this);
         if (webAuth.isSetupRequired()) {
@@ -105,6 +126,10 @@ public class Dash extends JavaPlugin {
 
         webServer = new AdminWebServer(this, webPort);
         webServer.start();
+        // After the web server: a busy port must not stop the Autopilot, and the pages read its state lazily.
+        webServer.startAutopilot();
+        // Feature modules (dash.feature) start last: their routes are already mounted, their jobs get a running panel.
+        webServer.startFeatures();
 
         startUpdaterSchedule();
 
@@ -122,6 +147,22 @@ public class Dash extends JavaPlugin {
                     DiscordWebhookManager.EVENT_SERVER_START_STOP,
                     "Server Started", "The Minecraft server is now online.", 0x10B981);
         }
+    }
+
+    /**
+     * Intelligence, Maintenance and Guardian left the beta in 5.0. Installs that never opted in had them switched off
+     * only because of the beta gate, so switch them on once (except for the minimal setup profile) and drop the key.
+     */
+    private void migrateBetaFlags() {
+        if (!getConfig().isSet("beta.enabled")) return;
+        boolean minimal = "minimal".equals(getConfig().getString("setup.profile", "full"));
+        if (!minimal && !getConfig().getBoolean("beta.enabled", false)) {
+            for (String id : new String[]{"intelligence", "maintenance", "guardian"}) {
+                getConfig().set("features." + id + ".enabled", true);
+            }
+        }
+        getConfig().set("beta.enabled", null);
+        saveConfig();
     }
 
     private void logStartupBetaBanner() {
@@ -152,7 +193,7 @@ public class Dash extends JavaPlugin {
      */
     public static dash.api.ApiKeyStore getApiKeyStore() {
         if (apiKeyStore == null) {
-            apiKeyStore = new dash.api.ApiKeyStore(
+            apiKeyStore = dash.api.ApiKeyStore.forFile(
                     getPlugin(Dash.class).getDataFolder().toPath().resolve("api-keys.txt"));
         }
         return apiKeyStore;
@@ -212,49 +253,92 @@ public class Dash extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        // Withdraw the API first, so integrations stop seeing a live handle
+        // Stop the web panel first. If any later step throws, the HTTP server must not stay online as a zombie that
+        // still accepts connections but can no longer answer them. Every step is isolated for the same reason.
+        shutdownStep("feature modules", () -> {
+            if (webServer != null) {
+                webServer.stopFeatures();
+            }
+        });
+        shutdownStep("autopilot", () -> {
+            if (webServer != null) {
+                webServer.stopAutopilot();
+            }
+        });
+        shutdownStep("web server", () -> {
+            if (webServer != null) {
+                webServer.stop();
+            }
+        });
+        // Withdraw the API, so integrations stop seeing a live handle
         // bound to a server that is going away.
-        DashApiProvider.uninstall();
-        getServer().getServicesManager().unregisterAll(this);
-        if (scheduledTaskManager != null) {
-            scheduledTaskManager.close();
-        }
-        if (auditDataManager != null) {
-            auditDataManager.close();
-        }
-        if (guardianDataManager != null) {
-            guardianDataManager.close();
-        }
-        if (backupManager != null) {
-            backupManager.stop();
-        }
-        if (playerDataManager != null) {
-            playerDataManager.close();
-        }
-        if (this.adventure != null) {
-            this.adventure.close();
-            this.adventure = null;
-        }
-        if (statsCollector != null) {
-            statsCollector.stop();
-        }
-        if (webServer != null) {
-            webServer.stop();
-        }
-        if (killTask != null) {
-            killTask.cancel();
-        }
-        stopUpdaterSchedule();
+        shutdownStep("api", DashApiProvider::uninstall);
+        shutdownStep("webhook store", () -> dash.rotation.WebhookStore.Holder.uninstall(PaperWebhookStore.INSTANCE));
+        shutdownStep("services", () -> getServer().getServicesManager().unregisterAll(this));
+        shutdownStep("scheduled tasks", () -> {
+            if (scheduledTaskManager != null) {
+                scheduledTaskManager.close();
+            }
+        });
+        shutdownStep("player data", () -> {
+            if (playerDataManager != null) {
+                playerDataManager.close();
+            }
+        });
+        shutdownStep("audit data", () -> {
+            if (auditDataManager != null) {
+                auditDataManager.close();
+            }
+        });
+        shutdownStep("guardian data", () -> {
+            if (guardianDataManager != null) {
+                guardianDataManager.close();
+            }
+        });
+        shutdownStep("backups", () -> {
+            if (backupManager != null) {
+                backupManager.stop();
+            }
+        });
+        shutdownStep("adventure", () -> {
+            if (this.adventure != null) {
+                this.adventure.close();
+                this.adventure = null;
+            }
+        });
+        shutdownStep("stats", () -> {
+            if (statsCollector != null) {
+                statsCollector.stop();
+            }
+        });
+        shutdownStep("kill task", () -> {
+            if (killTask != null) {
+                killTask.cancel();
+            }
+        });
+        shutdownStep("updater schedule", this::stopUpdaterSchedule);
         // Apply any staged update: delete the running jar and rename the staged file to Dash.jar
-        if (githubUpdater != null) {
-            githubUpdater.applyUpdateOnShutdown();
-        }
-        if (discordWebhookManager != null) {
-            discordWebhookManager.dispatchEmbed(
-                    DiscordWebhookManager.EVENT_SERVER_START_STOP,
-                    "Server Stopped", "The Minecraft server has been shut down.", 0xF43F5E);
-        }
+        shutdownStep("staged update", () -> {
+            if (githubUpdater != null) {
+                githubUpdater.applyUpdateOnShutdown();
+            }
+        });
+        shutdownStep("discord notice", () -> {
+            if (discordWebhookManager != null) {
+                discordWebhookManager.dispatchEmbed(
+                        DiscordWebhookManager.EVENT_SERVER_START_STOP,
+                        "Server Stopped", "The Minecraft server has been shut down.", 0xF43F5E);
+            }
+        });
         getLogger().info("Dash Admin stopped");
+    }
+
+    private void shutdownStep(String name, Runnable step) {
+        try {
+            step.run();
+        } catch (Throwable ex) {
+            getLogger().warning("Shutdown step '" + name + "' failed: " + ex);
+        }
     }
 
     private void startUpdaterSchedule() {
@@ -263,13 +347,15 @@ public class Dash extends JavaPlugin {
             return;
         }
 
-        final long periodTicks = 2L * 60L * 60L * 20L; // every 2 hours
-        final long initialDelayTicks = computeDelayToNextTwoHourBoundaryTicks();
+        final int intervalHours = githubUpdater.checkIntervalHours();
+        final long periodTicks = intervalHours * 60L * 60L * 20L;
+        // Shortly after startup, then every interval: an operator who restarts rarely still learns about releases early.
+        final long initialDelayTicks = 2L * 60L * 20L;
         updaterScanTask = Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::runUpdaterScan,
                 initialDelayTicks, periodTicks);
 
         ZonedDateTime nextRun = ZonedDateTime.now().plusSeconds(Math.max(1L, initialDelayTicks / 20L));
-        getLogger().info("[Updater] Scheduled update scan every 2 hours. Next scan at "
+        getLogger().info("[Updater] Scheduled update scan every " + intervalHours + " hours. Next scan at "
                 + nextRun.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss z")) + ".");
     }
 

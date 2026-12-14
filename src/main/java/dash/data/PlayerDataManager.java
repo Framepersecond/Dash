@@ -146,7 +146,7 @@ public class PlayerDataManager implements Listener {
         long now = System.currentTimeMillis();
         long sessionDuration = now - joinTime;
 
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+        Runnable leaveWrite = () -> {
             try {
                 try (PreparedStatement stmt = connection.prepareStatement(
                         "UPDATE sessions SET leave_time = ? WHERE id = (SELECT id FROM sessions WHERE uuid = ? AND leave_time IS NULL ORDER BY join_time DESC LIMIT 1)")) {
@@ -163,7 +163,17 @@ public class PlayerDataManager implements Listener {
                 }
             } catch (SQLException ignored) {
             }
-        });
+        };
+        // During onDisable the plugin is already disabled and the scheduler refuses new tasks: write inline then.
+        if (!plugin.isEnabled()) {
+            leaveWrite.run();
+            return;
+        }
+        try {
+            Bukkit.getScheduler().runTaskAsynchronously(plugin, leaveWrite);
+        } catch (RuntimeException ex) {
+            leaveWrite.run();
+        }
     }
 
     public PlayerInfo getPlayerInfo(String uuidOrName) {
@@ -205,6 +215,21 @@ public class PlayerDataManager implements Listener {
         } catch (SQLException ignored) {
         }
         return sessions;
+    }
+
+    public int getSessionCount(String uuid) {
+        try {
+            try (PreparedStatement stmt = connection.prepareStatement("SELECT COUNT(*) FROM sessions WHERE uuid = ?")) {
+                stmt.setString(1, uuid);
+                try (ResultSet rs = stmt.executeQuery()) {
+                    if (rs.next()) {
+                        return rs.getInt(1);
+                    }
+                }
+            }
+        } catch (SQLException ignored) {
+        }
+        return 0;
     }
 
     public List<NoteInfo> getPlayerNotes(String uuid) {

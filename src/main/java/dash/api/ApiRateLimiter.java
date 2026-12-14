@@ -25,6 +25,11 @@ public final class ApiRateLimiter {
 
     /** @return true when this request fits inside the current window. */
     public boolean tryAcquire(String key) {
+        return tryAcquire(key, maxPerWindow);
+    }
+
+    /** Same, with an own limit for this key (a token's per-token rate limit). */
+    public boolean tryAcquire(String key, int limit) {
         if (key == null || key.isBlank()) {
             return false;
         }
@@ -38,7 +43,7 @@ public final class ApiRateLimiter {
         if (windows.size() > MAX_TRACKED) {
             windows.entrySet().removeIf(entry -> now - entry.getValue().startedAt >= WINDOW_MILLIS);
         }
-        return updated.count <= maxPerWindow;
+        return updated.count <= Math.max(1, limit);
     }
 
     /** @return seconds until the caller's window resets, for {@code Retry-After}. */

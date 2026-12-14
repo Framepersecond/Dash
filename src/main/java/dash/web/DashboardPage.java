@@ -6,223 +6,231 @@ import org.bukkit.entity.Player;
 import dash.Dash;
 import dash.StatsCollector;
 
+import java.lang.management.ManagementFactory;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Dashboard screen of the "Dash M3 Expressive v2" design, fed with live server data. */
 public class DashboardPage {
+
+    /** Platform-neutral view of an online player. */
+    private record OnlinePlayer(String name, String world) {
+    }
+
+    private static List<OnlinePlayer> onlinePlayers() {
+        List<OnlinePlayer> players = new ArrayList<>();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            players.add(new OnlinePlayer(p.getName(), p.getWorld().getName()));
+        }
+        return players;
+    }
+
+    private static StatsCollector.StatsSample latestStats() {
+        StatsCollector collector = Dash.getStatsCollector();
+        return collector == null ? null : collector.getLatest();
+    }
 
     public static String render() {
         boolean canKick = HtmlTemplate.can("dash.web.players.kick");
         boolean canBan = HtmlTemplate.can("dash.web.players.ban");
         boolean canCommand = HtmlTemplate.can("dash.web.console.command");
+        boolean canConsole = HtmlTemplate.can("dash.web.console.read");
+        boolean canControl = HtmlTemplate.can("dash.web.server.control");
 
-        StringBuilder playerListHtml = new StringBuilder();
-        for (Player p : Bukkit.getOnlinePlayers()) {
-            char initial = p.getName().isEmpty() ? '?' : Character.toUpperCase(p.getName().charAt(0));
-            playerListHtml.append(
-                    "<div class=\"group flex items-center gap-3 p-3 rounded-xl hover:bg-white/5 transition-colors cursor-pointer border border-transparent hover:border-white/5 dash-hover-lift\">\n")
-                    .append("<div class=\"relative\">\n")
-                    .append("<div class=\"h-10 w-10 rounded-full bg-sky-500/20 flex items-center justify-center text-sky-400 font-bold font-mono text-lg\">")
-                    .append(initial).append("</div>\n")
-                    .append("<div class=\"absolute -bottom-1 -right-1 h-3.5 w-3.5 bg-[#0f172a] rounded-full flex items-center justify-center\"><div class=\"h-2 w-2 bg-emerald-400 rounded-full\"></div></div>\n")
-                    .append("</div>\n")
-                    .append("<div class=\"flex-1 min-w-0\">\n")
-                    .append("<p class=\"text-white text-sm font-medium truncate\">").append(p.getName())
-                    .append("</p>\n")
-                    .append("<p class=\"text-slate-500 text-xs truncate\">").append(p.getWorld().getName())
-                    .append("</p>\n")
-                    .append("</div>\n")
-                    .append("<div class=\"flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity\">\n");
+        List<OnlinePlayer> online = onlinePlayers();
+        int maxPlayers = HtmlTemplate.maxPlayers();
+        StatsCollector.StatsSample s = latestStats();
+        double tps = s == null ? 20.0 : Math.min(20.0, s.tps);
+        double mspt = s == null ? 0 : s.mspt;
+        long ramUsed = s == null ? 0 : s.ramUsed;
+        long ramMax = s == null ? Math.max(1, Runtime.getRuntime().maxMemory() / 1024 / 1024) : Math.max(1, s.ramMax);
+        int ow = s == null ? 0 : s.overworldChunks;
+        int nether = s == null ? 0 : s.netherChunks;
+        int end = s == null ? 0 : s.endChunks;
+        int chunks = ow + nether + end;
+        int ramPct = (int) Math.round(ramUsed * 100.0 / ramMax);
+        long upSec = ManagementFactory.getRuntimeMXBean().getUptime() / 1000L;
+
+        StringBuilder html = new StringBuilder(24_000);
+        html.append("<div data-screen-label=\"Dashboard\" style=\"display:flex;flex-direction:column;gap:16px\">");
+
+        // ---------------------------------------------------------------- row 1
+        html.append("<div style=\"display:flex;flex-wrap:wrap;gap:16px\">");
+
+        // Hero: server status
+        html.append("<section id=\"dash-hero\" style=\"flex:2 1 440px;background:var(--pc);color:var(--opc);transition:background .7s cubic-bezier(.2,0,0,1),color .7s;border-radius:48px 48px 48px 16px;padding:28px 32px;display:flex;flex-direction:column;gap:24px;position:relative;overflow:hidden;min-height:280px;box-sizing:border-box\">")
+                .append(M3.shapeSvg(0, 320, "var(--p)", "position:absolute;right:-90px;bottom:-120px;pointer-events:none;opacity:.35;animation:m3spin 60s linear infinite"))
+                .append("<div style=\"display:flex;gap:8px;flex-wrap:wrap;position:relative\">")
+                .append("<span style=\"height:32px;padding:0 14px;border-radius:16px;background:var(--bg);color:var(--on);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600\"><span class=\"material-symbols-rounded\" style=\"font-size:18px\">dns</span>")
+                .append(M3.esc(HtmlTemplate.platformLabel())).append("</span>")
+                .append("<span style=\"height:32px;padding:0 14px;border-radius:16px;border:1px solid var(--opc);display:flex;align-items:center;font-size:13px;font-weight:600;box-sizing:border-box\">Dash ")
+                .append(M3.esc(HtmlTemplate.dashVersion())).append("</span></div>")
+                .append("<div style=\"position:relative\"><div style=\"font-size:14px;font-weight:600;letter-spacing:.4px\">Server status</div>")
+                .append("<div style=\"display:flex;align-items:center;gap:14px\">")
+                .append("<span data-hero-busy hidden><m3-loader size=\"44\" color=\"currentColor\"></m3-loader></span>")
+                .append("<span data-hero-dot aria-hidden=\"true\" style=\"width:18px;height:18px;border-radius:9px;background:var(--ok);animation:m3pulse 2.4s ease-out infinite;transition:background .5s;flex:none\"></span>")
+                .append("<span data-hero-label style=\"font-size:64px;line-height:72px;font-weight:800;font-variation-settings:'wdth' 130;letter-spacing:-1.5px\">Online</span></div></div>")
+                .append("<div style=\"display:flex;gap:36px;flex-wrap:wrap;position:relative\">")
+                .append("<div><div style=\"font-size:12px;font-weight:600;letter-spacing:.5px;opacity:.85\">UPTIME</div><div data-hero-uptime data-up=\"").append(upSec)
+                .append("\" style=\"font-size:24px;line-height:32px;font-weight:650;font-variation-settings:'wdth' 110;font-variant-numeric:tabular-nums\">")
+                .append(uptime(upSec)).append("</div></div>")
+                .append("<div><div style=\"font-size:12px;font-weight:600;letter-spacing:.5px;opacity:.85\">PLAYERS</div><div style=\"font-size:24px;line-height:32px;font-weight:650;font-variation-settings:'wdth' 110\"><m3-count data-k=\"players\" value=\"")
+                .append(online.size()).append("\"></m3-count> / <span data-k=\"maxPlayers\">").append(maxPlayers).append("</span></div></div>")
+                .append("<div><div style=\"font-size:12px;font-weight:600;letter-spacing:.5px;opacity:.85\">CPU</div><div style=\"font-size:24px;line-height:32px;font-weight:650;font-variation-settings:'wdth' 110;font-variant-numeric:tabular-nums\"><m3-count data-k=\"cpu\" value=\"").append(s == null ? 0 : Math.round(s.cpuUsage)).append("\"></m3-count>%</div></div>")
+                .append("</div>")
+                .append("<div style=\"display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;position:relative\">");
+        if (canControl) {
+            html.append("<div style=\"display:flex;gap:2px\">")
+                    .append("<button type=\"button\" data-m3-act=\"restart\" style=\"height:48px;padding:0 20px;border:0;border-radius:24px 8px 8px 24px;background:var(--p);color:var(--op);display:flex;align-items:center;gap:8px;cursor:pointer;font-size:15px;font-weight:600\" style-active=\"border-radius:24px\"><span class=\"material-symbols-rounded\" data-hero-picon style=\"font-size:20px\">refresh</span><span data-hero-primary>Restart</span></button>")
+                    .append("<button type=\"button\" data-m3-act=\"stop\" data-hero-stop style=\"height:48px;opacity:1;padding:0 20px;border:0;border-radius:8px 24px 24px 8px;background:var(--ec);color:var(--oec);display:flex;align-items:center;gap:8px;cursor:pointer;font-size:15px;font-weight:600\" style-active=\"border-radius:24px\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">power_settings_new</span>Stop</button>")
+                    .append("</div>");
+        }
+        if (canConsole) {
+            html.append("<a href=\"/console\" class=\"m3b\" style=\"height:48px;padding:0 20px;border:1px solid var(--opc);border-radius:24px;background:transparent;color:var(--opc);display:flex;align-items:center;gap:8px;cursor:pointer;font-size:15px;font-weight:600\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">terminal</span>Open console</a>");
+        }
+        html.append("</div></section>");
+
+        // TPS health
+        String[] chip = tpsChip(tps);
+        html.append("<section style=\"flex:1 1 230px;background:var(--scl);border-radius:32px;padding:20px;display:flex;flex-direction:column;gap:8px;box-sizing:border-box\">")
+                .append("<div style=\"display:flex;align-items:center;justify-content:space-between;gap:8px\"><span style=\"font-size:16px;font-weight:600\">TPS health</span>")
+                .append("<span data-tps-chip style=\"height:28px;padding:0 12px;border-radius:14px;background:").append(chip[1]).append(";color:").append(chip[2])
+                .append(";font-size:12px;font-weight:700;display:flex;align-items:center;transition:background .3s var(--std),color .3s var(--std)\">").append(chip[0]).append("</span></div>")
+                .append("<div style=\"position:relative;width:184px;height:184px;margin:auto\">")
+                .append("<m3-ring data-k=\"tpsFrac\" role=\"img\" aria-label=\"TPS\" value=\"").append(fmt(tps / 20.0, 4)).append("\" size=\"184\" stroke=\"10\" waves=\"14\" amp=\"4\" color=\"var(--p)\" track=\"var(--sc2)\" style=\"position:absolute;inset:0\"></m3-ring>")
+                .append("<div style=\"position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center\"><span style=\"font-size:52px;line-height:56px;font-weight:800;font-variation-settings:'wdth' 125;letter-spacing:-1px\"><m3-count data-k=\"tps\" value=\"")
+                .append(fmt(tps, 2)).append("\" decimals=\"1\"></m3-count></span><span style=\"font-size:13px;color:var(--onv)\">of 20.0 ticks/s</span></div></div></section>");
+
+        // RAM + MSPT + chunks
+        html.append("<div style=\"flex:1 1 260px;display:flex;flex-direction:column;gap:16px\">")
+                .append("<section style=\"background:var(--scl);border-radius:32px;padding:20px;display:flex;flex-direction:column;gap:10px\">")
+                .append("<div style=\"display:flex;align-items:center;gap:10px\"><span class=\"material-symbols-rounded\" style=\"color:var(--t)\">memory</span><span style=\"font-size:16px;font-weight:600;flex:1\">RAM usage</span><span data-k=\"ramPct\" style=\"font-size:13px;color:var(--onv);font-variant-numeric:tabular-nums\">")
+                .append(ramPct).append("%</span></div>")
+                .append("<div style=\"font-size:28px;line-height:36px;font-weight:700;font-variation-settings:'wdth' 115\"><m3-count data-k=\"ramUsed\" value=\"").append(ramUsed)
+                .append("\"></m3-count> / <span data-k=\"ramMax\">").append(M3.num(ramMax)).append("</span> MB</div>")
+                .append("<m3-wave data-k=\"ramFrac\" value=\"").append(fmt(ramUsed / (double) ramMax, 4)).append("\" color=\"var(--t)\" track=\"var(--tc)\" height=\"16\" stroke=\"5\" amp=\"3\"></m3-wave></section>")
+                .append("<div style=\"display:flex;gap:16px;flex:1\">")
+                .append("<section style=\"flex:1;background:var(--tc);color:var(--otc);border-radius:32px 32px 32px 12px;padding:18px 20px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-width:0\"><span style=\"font-size:12px;font-weight:700;letter-spacing:.6px\">MSPT</span><span style=\"font-size:36px;line-height:40px;font-weight:800;font-variation-settings:'wdth' 125;\"><m3-count data-k=\"mspt\" value=\"")
+                .append(fmt(mspt, 2)).append("\" decimals=\"1\"></m3-count></span><span style=\"font-size:12px\">ms per tick</span></section>")
+                .append("<section style=\"flex:1;background:var(--sc2);color:var(--osc2);border-radius:32px 32px 12px 32px;padding:18px 20px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-width:0\"><span style=\"font-size:12px;font-weight:700;letter-spacing:.6px\">CHUNKS</span><span style=\"font-size:36px;line-height:40px;font-weight:800;font-variation-settings:'wdth' 125\"><m3-count data-k=\"chunks\" value=\"")
+                .append(chunks).append("\"></m3-count></span><span style=\"font-size:12px\">loaded now</span></section>")
+                .append("</div></div>");
+        html.append("</div>");
+
+        // Autopilot: diagnosis headline, last action with undo and pending approvals (empty without the right).
+        html.append(AutopilotUi.dashboardCard());
+
+        // ---------------------------------------------------------------- row 2
+        html.append("<div style=\"display:flex;flex-wrap:wrap;gap:16px;align-items:stretch\">");
+
+        // Online players
+        html.append("<section style=\"flex:1 1 300px;max-width:100%;background:var(--scl);border-radius:32px;padding:20px 12px 16px;display:flex;flex-direction:column;gap:8px;box-sizing:border-box\">")
+                .append("<div data-live-players-head style=\"display:flex;align-items:center;justify-content:space-between;padding:0 8px 4px\"><span style=\"font-size:16px;font-weight:600\">Online players</span>")
+                .append("<span style=\"height:28px;padding:0 12px;border-radius:14px;background:var(--okc);color:var(--onokc);font-size:12px;font-weight:700;display:flex;align-items:center;font-family:'JetBrains Mono',monospace\">")
+                .append(online.size()).append('/').append(maxPlayers).append("</span></div>")
+                .append("<div data-live-players style=\"display:flex;flex-direction:column;gap:2px\">");
+        for (OnlinePlayer p : online) {
+            String name = p.name();
+            String safe = M3.esc(name);
+            html.append("<div data-m3-go=\"/players/").append(safe).append("/profile\" style=\"display:flex;align-items:center;gap:12px;padding:8px;border-radius:20px;cursor:pointer;transition:background .2s\" style-hover=\"background:var(--sch)\">")
+                    .append(M3.avatar(name, M3.indexFor(name), 40, 16, 750, "var(--scl)"))
+                    .append("<div style=\"flex:1;min-width:0\"><div style=\"font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis\">").append(safe)
+                    .append("</div><div style=\"font-size:12px;line-height:16px;color:var(--onv)\">").append(M3.esc(p.world())).append("</div></div>");
             if (canKick) {
-                playerListHtml
-                        .append("<form action='/action' method='post' onsubmit=\"return confirm('Kick?');\"><input type='hidden' name='action' value='kick'><input type='hidden' name='player' value='")
-                        .append(p.getName()).append("'>")
-                        .append("<button class=\"h-7 w-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10\"><span class=\"material-symbols-outlined text-[16px]\">logout</span></button></form>\n");
+                html.append(M3.actionForm("kick", "data-toast=\"Kicked " + safe + "\"",
+                        "<button type=\"submit\" title=\"Kick\" aria-label=\"Kick " + safe + "\" data-m3-nobusy style=\"width:48px;height:48px;border-radius:24px;border:0;background:transparent;color:var(--onv);display:grid;place-items:center;cursor:pointer;flex:none\" style-hover=\"background:var(--schh);color:var(--on)\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\" style=\"font-size:20px\">logout</span></button>",
+                        "player", name));
             }
             if (canBan) {
-                playerListHtml
-                        .append("<form action='/action' method='post' onsubmit=\"return confirm('Ban?');\"><input type='hidden' name='action' value='ban'><input type='hidden' name='player' value='")
-                        .append(p.getName()).append("'>")
-                        .append("<button class=\"h-7 w-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-500/10\"><span class=\"material-symbols-outlined text-[16px]\">block</span></button></form>\n");
+                html.append(M3.actionForm("ban", M3.confirm("block", "Ban " + name + "?",
+                                name + " is disconnected and can’t rejoin until unbanned. The ban is recorded in the audit log.", "Ban player", true)
+                                + " data-toast=\"" + safe + " was banned\"",
+                        "<button type=\"submit\" title=\"Ban\" aria-label=\"Ban " + safe + "\" data-m3-nobusy style=\"width:48px;height:48px;border-radius:24px;border:0;background:transparent;color:var(--onv);display:grid;place-items:center;cursor:pointer;flex:none\" style-hover=\"background:var(--ec);color:var(--oec)\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\" style=\"font-size:20px\">block</span></button>",
+                        "player", name));
             }
-            playerListHtml.append("</div></div>\n");
+            html.append("</div>");
         }
-        if (playerListHtml.length() == 0) {
-            int maxPlayers = Bukkit.getMaxPlayers();
-            playerListHtml.append("<div class=\"text-slate-500 text-center text-sm py-4\">No players online (0/")
-                    .append(maxPlayers).append(")</div>\n");
+        if (online.isEmpty()) {
+            html.append("<div style=\"padding:20px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;color:var(--onv)\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\" style=\"font-size:32px\">group_off</span>No players online</div>");
         }
+        html.append("</div>")
+                .append("<div style=\"margin-top:auto;padding:12px 8px 0;display:flex;flex-direction:column;gap:10px\"><span style=\"font-size:12px;font-weight:600;letter-spacing:.5px;color:var(--onv)\">LOADED CHUNKS</span>")
+                .append("<div style=\"display:flex;gap:3px;height:12px\">")
+                .append("<span data-bar=\"ow\" style=\"flex:").append(Math.max(ow, chunks == 0 ? 1 : 0)).append(";background:var(--ok);border-radius:6px 2px 2px 6px;transition:flex .6s cubic-bezier(.2,0,0,1)\"></span>")
+                .append("<span data-bar=\"nether\" style=\"flex:").append(Math.max(nether, chunks == 0 ? 1 : 0)).append(";background:var(--e);border-radius:2px;transition:flex .6s cubic-bezier(.2,0,0,1)\"></span>")
+                .append("<span data-bar=\"end\" style=\"flex:").append(Math.max(end, chunks == 0 ? 1 : 0)).append(";background:var(--t);border-radius:2px 6px 6px 2px;transition:flex .6s cubic-bezier(.2,0,0,1)\"></span></div>")
+                .append("<div style=\"display:grid;grid-template-columns:repeat(3,1fr);gap:8px\">")
+                .append("<div><div data-k=\"ow\" style=\"font:600 16px/22px 'JetBrains Mono',monospace;color:var(--ok)\">").append(M3.num(ow)).append("</div><div style=\"font-size:12px;color:var(--onv)\">Overworld</div></div>")
+                .append("<div><div data-k=\"nether\" style=\"font:600 16px/22px 'JetBrains Mono',monospace;color:var(--e)\">").append(M3.num(nether)).append("</div><div style=\"font-size:12px;color:var(--onv)\">Nether</div></div>")
+                .append("<div><div data-k=\"end\" style=\"font:600 16px/22px 'JetBrains Mono',monospace;color:var(--t)\">").append(M3.num(end)).append("</div><div style=\"font-size:12px;color:var(--onv)\">End</div></div>")
+                .append("</div></div></section>");
 
-        StatsCollector collector = Dash.getStatsCollector();
-        StatsCollector.StatsSample latestStats = collector == null ? null : collector.getLatest();
-        int overworldChunks = latestStats == null ? 0 : latestStats.overworldChunks;
-        int netherChunks = latestStats == null ? 0 : latestStats.netherChunks;
-        int endChunks = latestStats == null ? 0 : latestStats.endChunks;
-
-        double initialTps = 20.0;
-        long initialRamUsed = 0;
-        long initialRamMax = 1;
-        if (latestStats != null) {
-            initialTps = latestStats.tps;
-            initialRamUsed = latestStats.ramUsed;
-            initialRamMax = latestStats.ramMax;
+        // Server console
+        if (canConsole) {
+            html.append("<section style=\"flex:3 1 480px;max-width:100%;background:var(--scl0);border:1px solid var(--olv);border-radius:32px;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box\">")
+                    .append("<div style=\"display:flex;align-items:center;gap:10px;padding:14px 14px 14px 22px;border-bottom:1px solid var(--olv)\"><span class=\"material-symbols-rounded\" style=\"color:var(--p);font-size:20px\">terminal</span><span style=\"font-size:15px;font-weight:600;flex:1\">Server console</span>")
+                    .append("<span style=\"display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ok);font-weight:600\"><span style=\"width:8px;height:8px;border-radius:4px;background:var(--ok)\"></span>Streaming</span>")
+                    .append("<a href=\"/console\" class=\"m3b\" style=\"height:48px;padding:0 16px;border:0;border-radius:24px;background:transparent;color:var(--p);font-weight:600;cursor:pointer;display:flex;align-items:center;gap:4px\" style-hover=\"background:var(--scl)\">Expand<span class=\"material-symbols-rounded\" aria-hidden=\"true\" style=\"font-size:18px\">open_in_full</span></a></div>")
+                    .append("<div id=\"dash-console\" role=\"log\" aria-live=\"off\" aria-label=\"Server console\" tabindex=\"0\" style=\"height:300px;flex:none;overflow-y:auto;padding:14px 22px;font:13px/22px 'JetBrains Mono',monospace;display:flex;flex-direction:column\"><div data-m3-skel aria-hidden=\"true\"><span class=\"m3-skel m3-skel-text\" style=\"width:70%\"></span><span class=\"m3-skel m3-skel-text\" style=\"width:52%\"></span><span class=\"m3-skel m3-skel-text\" style=\"width:61%\"></span></div></div>")
+                    .append("<div style=\"padding:12px;border-top:1px solid var(--olv);display:flex;gap:8px;align-items:center\">");
+            if (canCommand) {
+                html.append("<label style=\"flex:1;display:flex;align-items:center;gap:8px;height:52px;border-radius:26px;background:var(--sch);padding:0 8px 0 18px;min-width:0;box-sizing:border-box\"><span style=\"font:600 15px 'JetBrains Mono',monospace;color:var(--p)\">/</span>")
+                        .append("<input id=\"m3-cmd\" aria-label=\"Admin command\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"Enter admin command…\" style=\"flex:1;min-width:0;border:0;background:none;outline:none;color:var(--on);font:14px 'JetBrains Mono',monospace;padding:0;box-shadow:none\"></label>")
+                        .append("<button type=\"button\" id=\"dash-cmd-send\" aria-label=\"Send\" style=\"width:52px;height:52px;border-radius:18px;border:0;background:var(--p);color:var(--op);display:grid;place-items:center;cursor:pointer;flex:none\" style-hover=\"border-radius:26px\"><span class=\"material-symbols-rounded\">arrow_forward</span></button>");
+            } else {
+                html.append("<div style=\"flex:1;display:flex;align-items:center;gap:8px;height:52px;border-radius:26px;background:var(--sch);padding:0 18px;color:var(--onv)\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">lock</span>No command permission for this account.</div>");
+            }
+            html.append("</div></section>");
         }
+        html.append("</div>");
+        // Feature modules: their cards, one wrapping row at the end (empty without modules or rights).
+        html.append(FeatureUi.dashboardCards());
+        html.append("</div>");
+        html.append(script(canConsole && canCommand));
+        return HtmlTemplate.page("Dashboard", "/", html.toString());
+    }
 
-        String content = HtmlTemplate.statsHeader() +
-                "<main class=\"p-4 sm:p-6 flex-1 w-full pb-24\">\n" +
-                "<div class=\"flex flex-col gap-6 w-full\">\n" +
-                "<div class=\"flex flex-col xl:flex-row gap-6 w-full\">\n" +
-                "<aside class=\"w-full xl:w-80 xl:flex-shrink-0 flex flex-col gap-4 rounded-3xl bg-glass-surface backdrop-blur-xl border border-glass-border p-4 dash-product-card dash-hover-lift\">\n"
-                +
-                "<div class=\"flex items-center justify-between px-2 pt-2 pb-4 border-b border-white/5\">\n" +
-                "<h3 class=\"text-white text-sm font-bold uppercase tracking-wider\">Online Players</h3>\n" +
-                "<span class=\"px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-mono\">"
-                + Bukkit.getOnlinePlayers().size() + "/" + Bukkit.getMaxPlayers() + "</span>\n" +
-                "</div>\n" +
-                "<div class=\"flex-1 overflow-y-auto pr-1 console-scrollbar flex flex-col gap-2\">\n" +
-                playerListHtml.toString() +
-                "</div>\n" +
-                "<div class=\"mt-auto pt-4 border-t border-white/5\">\n" +
-                "<p class=\"text-xs font-medium text-slate-400 uppercase tracking-wider mb-2\">Loaded Chunks</p>\n" +
-                "<div class=\"grid grid-cols-3 gap-2 text-center\">\n" +
-                "<div class=\"p-2 rounded-lg bg-emerald-500/10\"><p class=\"text-emerald-400 font-mono font-bold\">"
-                + overworldChunks + "</p><p class=\"text-[10px] text-slate-500\">Overworld</p></div>\n" +
-                "<div class=\"p-2 rounded-lg bg-rose-500/10\"><p class=\"text-rose-400 font-mono font-bold\">"
-                + netherChunks + "</p><p class=\"text-[10px] text-slate-500\">Nether</p></div>\n" +
-                "<div class=\"p-2 rounded-lg bg-purple-500/10\"><p class=\"text-purple-400 font-mono font-bold\">"
-                + endChunks + "</p><p class=\"text-[10px] text-slate-500\">End</p></div>\n" +
-                "</div>\n" +
-                "</div>\n" +
-                "</aside>\n" +
-                "<section class=\"flex-1 flex flex-col gap-4\">\n" +
+    private static String[] tpsChip(double tps) {
+        if (tps >= 19) return new String[]{"Healthy", "var(--okc)", "var(--onokc)"};
+        if (tps >= 18) return new String[]{"Watch", "var(--warnc)", "var(--onwarnc)"};
+        return new String[]{"Lagging", "var(--ec)", "var(--oec)"};
+    }
 
-                // --- KPI + Pie Charts ---
-                "<div class=\"grid grid-cols-1 md:grid-cols-2 gap-3 flex-shrink-0\">\n" +
-                "<div class=\"rounded-2xl bg-glass-surface backdrop-blur-xl border border-glass-border p-3 dash-metric-card dash-hover-lift\"><p class=\"text-[11px] text-slate-400 uppercase tracking-wider\">MSPT</p><p id=\"kpi-mspt\" class=\"text-xl font-bold text-indigo-300\">0.0</p></div>\n" +
-                "<div class=\"rounded-2xl bg-glass-surface backdrop-blur-xl border border-glass-border p-3 dash-metric-card dash-hover-lift\"><p class=\"text-[11px] text-slate-400 uppercase tracking-wider\">Chunks</p><p id=\"kpi-chunks\" class=\"text-xl font-bold text-purple-300\">0</p></div>\n" +
-                "</div>\n" +
-                "<div class=\"grid grid-cols-1 md:grid-cols-3 gap-4 flex-shrink-0\">\n" +
-                "<div class=\"rounded-2xl bg-glass-surface backdrop-blur-xl border border-glass-border p-4 dash-product-card dash-hover-lift\"><p class=\"text-xs font-medium text-slate-400 uppercase tracking-wider mb-2\">TPS Health</p><div class=\"relative w-full h-[170px]\"><canvas id=\"chart-tps\"></canvas></div></div>\n" +
-                "<div class=\"rounded-2xl bg-glass-surface backdrop-blur-xl border border-glass-border p-4 dash-product-card dash-hover-lift\"><p class=\"text-xs font-medium text-slate-400 uppercase tracking-wider mb-2\">RAM Usage</p><div class=\"relative w-full h-[170px]\"><canvas id=\"chart-ram\"></canvas></div></div>\n" +
-                "<div class=\"rounded-2xl bg-glass-surface backdrop-blur-xl border border-glass-border p-4 dash-product-card dash-hover-lift\"><p class=\"text-xs font-medium text-slate-400 uppercase tracking-wider mb-2\">Chunk Split</p><div class=\"relative w-full h-[170px]\"><canvas id=\"chart-chunks\"></canvas></div></div>\n" +
-                "</div>\n" +
+    private static String uptime(long seconds) {
+        long d = seconds / 86400, h = seconds % 86400 / 3600, m = seconds % 3600 / 60, s = seconds % 60;
+        return d + "d " + h + "h " + String.format(Locale.ROOT, "%02dm %02ds", m, s);
+    }
 
-                // --- Console ---
-                "<div class=\"flex-1 relative rounded-3xl bg-[#000000]/40 backdrop-blur-xl border border-glass-border flex flex-col shadow-inner overflow-hidden dash-product-card\">\n"
-                +
-                "<div class=\"flex items-center justify-between px-6 py-3 border-b border-white/5 bg-white/5\">\n" +
-                "<div class=\"flex items-center gap-2\">\n" +
-                "<span class=\"material-symbols-outlined text-primary text-[18px]\">terminal</span>\n" +
-                "<span class=\"text-xs font-mono font-medium text-slate-300\">Server Console</span>\n" +
-                "</div>\n" +
-                "<div class=\"flex gap-1.5\">\n" +
-                "<div class=\"h-2.5 w-2.5 rounded-full bg-rose-500/20\"></div>\n" +
-                "<div class=\"h-2.5 w-2.5 rounded-full bg-amber-500/20\"></div>\n" +
-                "<div class=\"h-2.5 w-2.5 rounded-full bg-emerald-500\"></div>\n" +
-                "</div></div>\n" +
-                "<div id=\"console\" class=\"flex-1 overflow-y-auto p-6 font-mono text-sm leading-relaxed console-scrollbar whitespace-pre-wrap text-emerald-400 bg-black/30\">Loading...</div>\n"
-                +
-                "</div>\n" +
-                (canCommand
-                        ? "<div class=\"h-16 flex-shrink-0 flex items-start\">\n" +
-                                "<form action='/action' method='post' class=\"relative w-full h-12\">\n" +
-                                "<input type='hidden' name='action' value='command'>\n" +
-                                "<input name=\"cmd\" class=\"w-full h-12 rounded-full bg-glass-surface backdrop-blur-xl border border-glass-border px-8 pr-16 text-white placeholder-slate-500 font-mono focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary/50 transition-all shadow-lg text-sm\" placeholder=\"Enter admin command...\" type=\"text\" autocomplete=\"off\"/>\n"
-                                +
-                                "<button type=\"submit\" class=\"absolute right-3 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full bg-primary flex items-center justify-center text-background-dark hover:bg-white hover:scale-105 transition-all shadow-glow-primary\">\n"
-                                +
-                                "<span class=\"material-symbols-outlined\">arrow_forward</span>\n" +
-                                "</button>\n" +
-                                "</form>\n" +
-                                "</div>\n"
-                        : "<div class=\"h-16 flex-shrink-0 rounded-2xl border border-white/10 bg-white/5 flex items-center px-5 text-sm text-slate-400\">No command permission for this account.</div>\n")
-                +
-                "</section>\n" +
-                "</div>\n" +
-                "</div>\n" +
-                "</main>\n" +
-                HtmlTemplate.statsScript() +
-                "<script>\n" +
-                "if(window._dashPageTimer){clearInterval(window._dashPageTimer);window._dashPageTimer=null;}\n" +
-                "function pollConsole() {\n" +
-                "  fetch('/api/console').then(r => r.text()).then(t => {\n" +
-                "    let el = document.getElementById('console');\n" +
-                "    if(el && el.innerText !== t) { el.innerText = t; el.scrollTop = el.scrollHeight; }\n" +
-                "  });\n" +
-                "}\n" +
-                "pollConsole();\n" +
-                "window._dashPageTimer = setInterval(() => { pollConsole(); pollStats(); }, 2000);\n" +
-                "</script>\n" +
+    private static String fmt(double value, int decimals) {
+        return String.format(Locale.ROOT, "%." + decimals + "f", value);
+    }
 
-                // --- Chart.js Pie Visuals + Numeric KPIs ---
-                "<script>\n" +
-                "if(window._dashPageTimer2){clearInterval(window._dashPageTimer2);window._dashPageTimer2=null;}\n" +
-                "setTimeout(function(){\n" +
-                "var donutOpts = function(showLegend) { if(showLegend===undefined)showLegend=true; return {\n" +
-                "  responsive: true,\n" +
-                "  maintainAspectRatio: false,\n" +
-                "  cutout: '68%',\n" +
-                "  animation: { duration: 280 },\n" +
-                "  plugins: {\n" +
-                "    legend: { display: showLegend, labels: { color: 'rgba(255,255,255,0.62)', boxWidth: 10, boxHeight: 10 } }\n" +
-                "  }\n" +
-                "};};\n" +
-                "var tpsChart = new Chart(document.getElementById('chart-tps'), {\n" +
-                "  type:'doughnut',\n" +
-                "  data:{ labels:['TPS','Headroom'], datasets:[{ data:[" + initialTps + "," + Math.max(0, 20.0 - initialTps) + "], backgroundColor:['rgba(16,185,129,0.95)','rgba(71,85,105,0.45)'], borderWidth:0 }] },\n" +
-                "  options: donutOpts(false)\n" +
-                "});\n" +
-                "var ramChart = new Chart(document.getElementById('chart-ram'), {\n" +
-                "  type:'doughnut',\n" +
-                "  data:{ labels:['Used','Free'], datasets:[{ data:[" + initialRamUsed + "," + Math.max(0, initialRamMax - initialRamUsed) + "], backgroundColor:['rgba(245,158,11,0.95)','rgba(71,85,105,0.45)'], borderWidth:0 }] },\n" +
-                "  options: donutOpts(true)\n" +
-                "});\n" +
-                "var chunksChart = new Chart(document.getElementById('chart-chunks'), {\n" +
-                "  type:'doughnut',\n" +
-                "  data:{ labels:['Overworld','Nether','End'], datasets:[{ data:[" + overworldChunks + "," + netherChunks + "," + endChunks + "], backgroundColor:['rgba(16,185,129,0.95)','rgba(244,63,94,0.95)','rgba(168,85,247,0.95)'], borderWidth:0 }] },\n" +
-                "  options: donutOpts(true)\n" +
-                "});\n" +
-                "function setText(id, val){ var el = document.getElementById(id); if(el){ if(window.dashSetText) window.dashSetText(el,val); else el.textContent = val; } }\n" +
-                "function updateDashboardVisuals(){\n" +
-                "  Promise.all([\n" +
-                "    fetch('/api/stats').then(r => r.json()).catch(() => null),\n" +
-                "    fetch('/api/stats/history').then(r => r.json()).catch(() => [])\n" +
-                "  ]).then(([stats, history]) => {\n" +
-                "    if (stats && !stats.error) {\n" +
-                "      var tps = Math.max(0, Math.min(20, Number(stats.tps || 0)));\n" +
-                "      var ramUsed = Math.max(0, Number(stats.ram_used || 0));\n" +
-                "      var ramMax = Math.max(ramUsed + 1, Number(stats.ram_max || ramUsed + 1));\n" +
-                "      tpsChart.data.datasets[0].data = [tps, Math.max(0, 20 - tps)];\n" +
-                "      tpsChart.update();\n" +
-                "      ramChart.data.datasets[0].data = [ramUsed, Math.max(0, ramMax - ramUsed)];\n" +
-                "      ramChart.update();\n" +
-                "      var hasHistory = Array.isArray(history) && history.length > 0;\n" +
-                "      if (!hasHistory) {\n" +
-                "        var mspt = Math.max(0, Number(stats.mspt || 0));\n" +
-                "        var ow = Math.max(0, Number(stats.overworld_chunks || 0));\n" +
-                "        var nether = Math.max(0, Number(stats.nether_chunks || 0));\n" +
-                "        var end = Math.max(0, Number(stats.end_chunks || 0));\n" +
-                "        setText('kpi-mspt', mspt.toFixed(2));\n" +
-                "        setText('kpi-chunks', String(ow + nether + end));\n" +
-                "        chunksChart.data.datasets[0].data = [ow, nether, end];\n" +
-                "        chunksChart.update();\n" +
-                "      }\n" +
-                "    }\n" +
-                "    if (Array.isArray(history) && history.length > 0) {\n" +
-                "      var latest = history[history.length - 1];\n" +
-                "      var mspt = Math.max(0, Number(latest.mspt || 0));\n" +
-                "      var ow = Math.max(0, Number(latest.ow || 0));\n" +
-                "      var nether = Math.max(0, Number(latest.nether || 0));\n" +
-                "      var end = Math.max(0, Number(latest.end || 0));\n" +
-                "      setText('kpi-mspt', mspt.toFixed(2));\n" +
-                "      setText('kpi-chunks', String(ow + nether + end));\n" +
-                "      chunksChart.data.datasets[0].data = [ow, nether, end];\n" +
-                "      chunksChart.update();\n" +
-                "    }\n" +
-                "  });\n" +
-                "}\n" +
-                "updateDashboardVisuals();\n" +
-                "window._dashPageTimer2 = setInterval(updateDashboardVisuals, 5000);\n" +
-                "}, 500);\n" +
-                "</script>\n";
-
-        return HtmlTemplate.page("Dashboard", "/", content);
+    private static String script(boolean canSend) {
+        return "<script>(function(){\n"
+                + "var $=function(s){return document.querySelector(s);},K=function(k){return document.querySelectorAll('[data-k=\"'+k+'\"]');};\n"
+                + "function set(k,v){K(k).forEach(function(el){if(el.tagName.indexOf('M3-')===0)el.setAttribute('value',v);else el.textContent=v;});}\n"
+                + "function pad(n){return String(n).padStart(2,'0');}\n"
+                + "function upText(s){return Math.floor(s/86400)+'d '+Math.floor(s%86400/3600)+'h '+pad(Math.floor(s%3600/60))+'m '+pad(s%60)+'s';}\n"
+                + "var hero=$('#dash-hero');\n"
+                + "function renderState(st){if(!hero)return;var on=st==='online',re=st==='restarting';\n"
+                + " hero.style.background=on?'var(--pc)':re?'var(--warnc)':'var(--ec)';hero.style.color=on?'var(--opc)':re?'var(--onwarnc)':'var(--oec)';\n"
+                + " var lbl=hero.querySelector('[data-hero-label]');if(lbl)lbl.textContent=on?'Online':re?'Starting':'Offline';\n"
+                + " var busy=hero.querySelector('[data-hero-busy]'),dot=hero.querySelector('[data-hero-dot]');if(busy)busy.hidden=!re;if(dot){dot.hidden=re;dot.style.background=on?'var(--ok)':'var(--e)';dot.style.animation=on?'m3pulse 2.4s ease-out infinite':'none';}\n"
+                + " var pr=hero.querySelector('[data-hero-primary]'),pi=hero.querySelector('[data-hero-picon]'),sp=hero.querySelector('[data-hero-stop]');if(pr)pr.textContent=st==='offline'?'Start':'Restart';if(pi)pi.textContent=st==='offline'?'play_arrow':'refresh';if(sp)sp.style.opacity=on?'1':'.5';\n"
+                + " if(!on){set('tpsFrac',0);set('tps',0);set('mspt',0);set('cpu',0);var u=hero.querySelector('[data-hero-uptime]');if(u)u.textContent='—';}}\n"
+                + "function chip(t){var c=$('[data-tps-chip]');if(!c)return;var a=t>=19?['Healthy','var(--okc)','var(--onokc)']:t>=18?['Watch','var(--warnc)','var(--onwarnc)']:['Lagging','var(--ec)','var(--oec)'];c.textContent=a[0];c.style.background=a[1];c.style.color=a[2];}\n"
+                + "m3.onStats(function(s){if(m3.serverState()!=='online')return;var tps=Math.min(20,s.tps);set('tps',tps);set('tpsFrac',tps/20);chip(tps);set('mspt',s.mspt);set('cpu',Math.round(s.cpu));\n"
+                + " set('ramUsed',Math.round(s.ramUsed));set('ramMax',Math.round(s.ramMax).toLocaleString('en-US'));set('ramPct',Math.round(s.ramUsed/s.ramMax*100)+'%');set('ramFrac',s.ramUsed/s.ramMax);\n"
+                + " if(s.players!=null)set('players',s.players);if(s.maxPlayers!=null)set('maxPlayers',s.maxPlayers);\n"
+                + " var c=s.chunks;set('chunks',c.ow+c.nether+c.end);set('ow',c.ow.toLocaleString('en-US'));set('nether',c.nether.toLocaleString('en-US'));set('end',c.end.toLocaleString('en-US'));\n"
+                + " var none=c.ow+c.nether+c.end===0;[['ow',c.ow],['nether',c.nether],['end',c.end]].forEach(function(x){var b=document.querySelector('[data-bar=\"'+x[0]+'\"]');if(b)b.style.flex=String(none?1:x[1]);});});\n"
+                + "m3.pageOn('m3:server',function(e){renderState(e.detail);});renderState(m3.serverState());\n"
+                + "m3.every(function(){var u=hero&&hero.querySelector('[data-hero-uptime]');if(!u||m3.serverState()!=='online')return;var s=m3.uptimeSec();if(s==null){s=+u.getAttribute('data-up')+Math.floor((Date.now()-start)/1000);}u.textContent=upText(s);},1000);var start=Date.now();\n"
+                + "var con=document.getElementById('dash-console');if(con){var c=m3.console(con,{gap:12});\n"
+                + (canSend ? " var inp=document.getElementById('m3-cmd'),pend=false,send=function(){var v=inp.value;if(!v.trim()||pend)return;pend=true;c.send(v).then(function(ok){if(ok)inp.value='';}).then(function(){pend=false;});};inp.addEventListener('keydown',function(e){if(e.isComposing||e.keyCode===229)return;if(e.key==='Enter'){e.preventDefault();send();}});document.getElementById('dash-cmd-send').addEventListener('click',send);\n" : "")
+                + "}\n"
+                + "m3.live('[data-live-players],[data-live-players-head]',10000);\n"
+                + "})();</script>";
     }
 }

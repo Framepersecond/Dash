@@ -28,6 +28,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.stream.Stream;
 
+/** Plugin browser (Modrinth search, update scan, direct install) in the "Dash M3 Expressive v2" design language. */
 public final class PluginBrowserPage {
 
     private static final long SCAN_THROTTLE_MS = 5 * 60 * 1000L;
@@ -41,85 +42,95 @@ public final class PluginBrowserPage {
         Path dataDir = Dash.getInstance().getDataFolder().toPath().toAbsolutePath().normalize();
         recordStartupScan(root, dataDir, "plugins", "bukkit");
         List<JarInfo> jars = mergeScanState(listJars(root.resolve("plugins")), dataDir.resolve("plugin-browser-scan.json"));
+        return renderPage(message, jars, "Bukkit/Paper", HtmlTemplate.PLUGIN_WORD, HtmlTemplate.PLUGINS_WORD,
+                "WorldGuard, LuckPerms, BlueMap…", "Bukkit, Paper, Spigot and Purpur",
+                "[[\"all_project_types:plugin\"],[\"categories:bukkit\",\"categories:spigot\",\"categories:paper\",\"categories:purpur\"]]",
+                "[\"bukkit\",\"spigot\",\"paper\",\"purpur\"]");
+    }
 
-        String banner = message == null || message.isBlank()
-                ? ""
-                : "<div class='rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-3 text-sm text-cyan-100'>"
-                        + escape(message) + "</div>";
+    static String renderPage(String message, List<JarInfo> jars, String loaderLabel, String word, String words,
+            String placeholder, String platforms, String facetsJson, String loadersJson) {
+        String lower = word.toLowerCase(Locale.ROOT);
+        long updates = jars.stream().filter(JarInfo::updateAvailable).count();
+        StringBuilder html = new StringBuilder(16_000);
+        html.append("<div data-screen-label=\"").append(escape(word)).append(" Browser\" style=\"display:flex;flex-direction:column;gap:16px\">");
+        if (message != null && !message.isBlank()) {
+            html.append(M3.banner("info", escape(message), "info"));
+        }
+        html.append("<div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\">")
+                .append(M3.segLinks(new String[][]{{"/plugins", "extension", "Installed"}, {"/plugin-browser", "travel_explore", "Discover"}}, "/plugin-browser"))
+                .append("<span style=\"flex:1\"></span>")
+                .append(M3.chip(loaderLabel, "info")).append(M3.chip(jars.size() + (jars.size() == 1 ? " jar" : " jars"), "neutral")).append(updates > 0 ? M3.chip(updates + (updates == 1 ? " update" : " updates"), "warn") : "")
+                .append("</div>");
 
-        StringBuilder installed = new StringBuilder();
-        for (JarInfo jar : jars) {
-            String stateClass = jar.updateAvailable()
-                    ? "bg-amber-500/15 text-amber-300"
-                    : "Current".equalsIgnoreCase(jar.status())
-                            ? "bg-emerald-500/15 text-emerald-300"
-                            : "bg-slate-800 text-slate-300";
-            installed.append("<div class='rounded-xl border border-slate-800 bg-slate-950/35 p-3' data-installed-jar='")
-                    .append(escapeAttr(jar.name())).append("'>")
-                    .append("<div class='flex items-center justify-between gap-3'>")
-                    .append("<div class='min-w-0'><p class='truncate text-sm font-semibold text-slate-100'>")
-                    .append(escape(jar.name())).append("</p><p class='text-[11px] text-slate-500'>")
-                    .append(escape(jar.size())).append("</p></div>")
-                    .append("<span data-scan-pending='").append("Queued".equalsIgnoreCase(jar.status()))
-                    .append("' class='rounded-full px-2 py-1 text-[11px] font-bold browser-scan-state ")
-                    .append(stateClass).append("'>").append(escape(jar.status())).append("</span>")
-                    .append("</div>")
-                    .append(jar.scanSummary().isBlank() ? "" : "<p class='mt-2 text-[11px] text-slate-400'>" + escape(jar.scanSummary()) + "</p>")
+        html.append("<section style=\"background:var(--pc);color:var(--opc);border-radius:48px 48px 48px 16px;padding:28px 32px;display:flex;flex-direction:column;gap:18px;position:relative;overflow:hidden\">")
+                .append(M3.shapeSvg(2, 280, "var(--p)", "position:absolute;right:-70px;top:-90px;pointer-events:none;opacity:.3;animation:m3spin 60s linear infinite"))
+                .append("<div style=\"position:relative\"><div style=\"font-size:14px;font-weight:600;letter-spacing:.4px\">Modrinth</div><div style=\"font-size:clamp(28px,8vw,40px);line-height:1.2;font-weight:800;font-variation-settings:'wdth' 125;letter-spacing:-1px\">Find compatible ")
+                .append(escape(words.toLowerCase(Locale.ROOT))).append("</div><div style=\"font-size:15px;margin-top:6px;opacity:.9\">Trusted ").append(escape(platforms)).append(" builds for this server version, verified by hash on install.</div></div>")
+                .append("<div style=\"display:flex;gap:8px;flex-wrap:wrap;position:relative\"><label style=\"display:flex;align-items:center;gap:10px;height:56px;padding:0 8px 0 20px;border-radius:28px;background:var(--bg);color:var(--onv);flex:1 1 320px;min-width:0;box-sizing:border-box\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">search</span>")
+                .append("<input id=\"browser-query\" type=\"text\" aria-label=\"Search Modrinth\" autocomplete=\"off\" placeholder=\"").append(escape(placeholder)).append("\" style=\"border:0;background:none;outline:none;color:var(--on);font-size:16px;flex:1;min-width:0;padding:0;box-shadow:none\">")
+                .append("<button id=\"browser-search\" type=\"button\" style=\"height:48px;padding:0 20px;border:0;border-radius:24px;background:var(--p);color:var(--op);font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px\" style-hover=\"border-radius:14px\">Search</button></label>")
+                .append("<select id=\"browser-sort\" aria-label=\"Sort\" data-m3-pill=\"56\" data-m3-pill-fill style=\"height:56px;border-radius:28px;border:0;background:var(--bg);color:var(--on);padding:0 20px;font:inherit;font-size:15px;font-weight:600;color-scheme:inherit\"><option value=\"relevance\">Relevance</option><option value=\"downloads\">Downloads</option><option value=\"follows\">Follows</option><option value=\"updated\">Recently updated</option></select></div></section>");
+
+        html.append("<div class=\"pb-layout\" style=\"display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start\"><style>@media(max-width:1100px){.pb-layout{grid-template-columns:1fr!important}}</style>")
+                .append("<div style=\"min-width:0\"><div id=\"browser-results\" aria-live=\"polite\" style=\"display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px\"></div>")
+                .append("<div id=\"browser-empty\" style=\"background:var(--scl);border-radius:32px;padding:16px\">").append(M3.empty("travel_explore", "Start with a " + lower + " name or keyword", "Results only include builds for this server version."))
+                .append("</div></div><div style=\"display:flex;flex-direction:column;gap:16px;min-width:0\">");
+
+        StringBuilder installed = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:4px;max-height:520px;overflow-y:auto\">");
+        for (int i = 0; i < jars.size(); i++) {
+            JarInfo jar = jars.get(i);
+            String tone = jar.updateAvailable() ? "warn" : "Current".equalsIgnoreCase(jar.status()) ? "ok" : "neutral";
+            installed.append("<div data-installed-jar=\"").append(escapeAttr(jar.name())).append("\" style=\"padding:10px 14px;border-radius:").append(M3.stackRadius(i, jars.size()))
+                    .append(";background:var(--bg);display:flex;flex-direction:column;gap:4px\"><div style=\"display:flex;align-items:center;gap:10px\"><span class=\"material-symbols-rounded\" style=\"font-size:20px;color:var(--onv)\">deployed_code</span><div style=\"flex:1;min-width:0\"><div style=\"font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis\">")
+                    .append(escape(jar.name())).append("</div><div style=\"font-size:12px;color:var(--onv)\">").append(escape(jar.size())).append("</div></div><span class=\"browser-scan-state\" data-scan-pending=\"")
+                    .append("Queued".equalsIgnoreCase(jar.status())).append("\">").append(M3.chip(jar.status(), tone)).append("</span></div>")
+                    .append(jar.scanSummary().isBlank() ? "" : "<div style=\"font-size:12px;color:var(--onv);padding-left:30px\">" + escape(jar.scanSummary()) + "</div>")
                     .append("</div>");
         }
-        if (installed.isEmpty()) {
-            installed.append("<div class='rounded-xl border border-slate-800 bg-slate-950/35 p-4 text-center text-sm text-slate-500'>No plugin jars found.</div>");
+        if (jars.isEmpty()) {
+            installed.append(M3.empty("deployed_code", "No " + lower + " jars found", null));
         }
-
-        String content = HtmlTemplate.statsHeader()
-                + "<main class='flex-1 min-w-0 p-4 sm:p-6'>"
-                + "<div class='max-w-7xl mx-auto space-y-5'>"
-                + "<nav class='grid grid-cols-2 gap-1 rounded-xl border border-glass-border bg-slate-950/35 p-1' aria-label='Plugin workspace'><a href='/plugins' class='rounded-lg px-4 py-2 text-center text-xs font-bold text-slate-400 hover:bg-white/5 hover:text-white'>Installed</a><a href='/plugin-browser' aria-current='page' class='rounded-lg bg-cyan-500/15 px-4 py-2 text-center text-xs font-bold text-cyan-200'>Discover compatible</a></nav>"
-                + "<section class='rounded-2xl bg-glass-surface border border-glass-border p-5'>"
-                + "<div class='flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4'>"
-                + "<div><div class='inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-bold text-primary mb-3'>"
-                + "<span class='material-symbols-outlined text-[16px]'>travel_explore</span>Modrinth Browser</div>"
-                + "<h1 class='text-2xl sm:text-3xl font-bold text-white'>Plugin Browser</h1>"
-                + "<p class='text-sm text-slate-400 mt-1'>Search trusted Bukkit, Paper, Spigot and Purpur plugins, install jars, and compare installed files.</p></div>"
-                + "<div class='grid grid-cols-2 gap-3 text-sm'>"
-                + metric("Loader", "Bukkit/Paper")
-                + metric("Installed Jars", String.valueOf(jars.size()))
-                + "</div></div></section>"
-                + banner
-                + "<section class='grid grid-cols-1 xl:grid-cols-[1.25fr_.75fr] gap-4'>"
-                + "<article class='rounded-2xl bg-glass-surface border border-glass-border p-5'>"
-                + "<div class='flex flex-col sm:flex-row sm:items-end gap-3 mb-4'>"
-                + field("Search", "<input id='browser-query' type='text' placeholder='WorldGuard, LuckPerms, BlueMap...'>")
-                + field("Sort", "<select id='browser-sort'><option value='relevance'>Relevance</option><option value='downloads'>Downloads</option><option value='follows'>Follows</option><option value='updated'>Recently updated</option></select>")
-                + "<button id='browser-search' type='button' class='inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black hover:brightness-110'>"
-                + "<span class='material-symbols-outlined text-[18px]'>search</span>Search</button>"
-                + "</div><div id='browser-results' class='grid grid-cols-1 lg:grid-cols-2 gap-3'></div>"
-                + "<div id='browser-empty' class='rounded-xl border border-slate-800 bg-slate-950/35 p-6 text-center text-sm text-slate-500'>Start with a plugin name or keyword.</div>"
-                + "</article>"
-                + "<aside class='space-y-4'>"
-                + "<article class='rounded-2xl bg-glass-surface border border-glass-border p-5'>"
-                + "<div class='flex items-center justify-between gap-3 mb-4'><h2 class='text-lg font-bold text-white'>Startup Update Scan</h2>"
-                + "<span class='material-symbols-outlined text-primary'>radar</span></div>"
-                + "<p class='text-xs text-slate-400 mb-3'>Dash stores installed plugin data at startup and refreshes update hints when this page opens.</p>"
-                + "<div class='space-y-2'>" + installed + "</div></article>"
-                + "<article class='rounded-2xl bg-glass-surface border border-glass-border p-5'>"
-                + "<h2 class='text-lg font-bold text-white mb-3'>Direct Jar Install</h2>"
-                + "<form method='post' action='/action' class='space-y-3'>"
-                + "<input type='hidden' name='action' value='plugin_browser_install'><input type='hidden' name='return_to' value='/plugin-browser'>"
-                + field("Download URL", "<input name='download_url' type='text' required placeholder='https://.../plugin.jar'>")
-                + field("File Name", "<input name='file_name' type='text' required placeholder='plugin.jar'>")
-                + field("SHA-256", "<input name='sha256' type='text' required minlength='64' maxlength='64' pattern='[A-Fa-f0-9]{64}' placeholder='64 hexadecimal characters'>")
-                + "<button class='inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-bold text-black hover:bg-emerald-400'>"
-                + "<span class='material-symbols-outlined text-[18px]'>download</span>Install Jar</button></form></article></aside></section>"
-                + "</div></main>"
-                + HtmlTemplate.statsScript()
-                + script("plugin", "plugins", "[[\"all_project_types:plugin\"],[\"categories:bukkit\",\"categories:spigot\",\"categories:paper\",\"categories:purpur\"]]", "[\"bukkit\",\"spigot\",\"paper\",\"purpur\"]");
-
-        return HtmlTemplate.page("Plugin Browser", "/plugin-browser", content);
+        installed.append("</div>");
+        html.append(M3.section("radar", "Update scan", null,
+                "<div style=\"font-size:13px;color:var(--onv)\">Dash hashes installed jars at startup and refreshes update hints when this page opens.</div>" + installed));
+        html.append(M3.section("link", "Direct jar install", null,
+                "<form action=\"/action\" method=\"post\" data-toast=\"Installing…\" style=\"display:flex;flex-direction:column;gap:16px;margin:4px 0 0\">" + M3.hidden("action", "plugin_browser_install") + M3.hidden("return_to", "/plugin-browser")
+                        + M3.field("Download URL", "<input name=\"download_url\" type=\"text\" required placeholder=\"https://…/" + lower + ".jar\" autocomplete=\"off\">", null)
+                        + M3.field("File name", "<input name=\"file_name\" type=\"text\" required placeholder=\"" + lower + ".jar\" autocomplete=\"off\">", null)
+                        + M3.field("SHA-256", "<input name=\"sha256\" type=\"text\" required minlength=\"64\" maxlength=\"64\" pattern=\"[A-Fa-f0-9]{64}\" placeholder=\"64 hexadecimal characters\" autocomplete=\"off\" spellcheck=\"false\">", null)
+                        + "<label style=\"display:flex;align-items:center;gap:10px;font-size:14px;color:var(--onv)\"><input type=\"checkbox\" name=\"allow_other_host\" value=\"1\">Allow other download hosts</label>"
+                        + "<div style=\"display:flex;justify-content:flex-end\">" + M3.button("filled", "download", "Install jar", M3.confirm("download", "Install this jar?", "The file is downloaded from the given URL into the plugins folder and replaces a file with the same name. A server restart is needed to load it.", "Install", false)) + "</div></form>"));
+        html.append("</div></div></div>");
+        html.append(script(lower, words.toLowerCase(Locale.ROOT), facetsJson, loadersJson));
+        return HtmlTemplate.page(word + " Browser", "/plugin-browser", html.toString());
     }
 
     public static String installFromUrl(Path root, String folderName, String rawUrl, String rawFileName,
             String rawSha256, String rawSha512) throws Exception {
+        return installFromUrl(root, folderName, rawUrl, rawFileName, rawSha256, rawSha512, null);
+    }
+
+    /** Plugin descriptors a jar must carry to be installed into the plugins folder of this platform. */
+    private static final java.util.Set<String> PLUGIN_DESCRIPTORS = java.util.Set.of("plugin.yml", "paper-plugin.yml");
+
+    private static boolean hasPluginDescriptor(Path jar) throws java.io.IOException {
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar.toFile())) {
+            for (String descriptor : PLUGIN_DESCRIPTORS) {
+                if (zip.getEntry(descriptor) != null) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param beforeReplace called with the target path after the download passed every check and right before it is
+     *                      swapped in, so the caller can keep a copy of the jar being replaced (may be null)
+     */
+    public static String installFromUrl(Path root, String folderName, String rawUrl, String rawFileName,
+            String rawSha256, String rawSha512, java.util.function.Consumer<Path> beforeReplace) throws Exception {
         if (rawUrl == null || rawUrl.isBlank() || rawFileName == null || rawFileName.isBlank()) {
             return "Missing download URL or file name.";
         }
@@ -146,13 +157,22 @@ public final class PluginBrowserPage {
         if (!target.startsWith(targetDir) || Files.isSymbolicLink(targetDir) || Files.isSymbolicLink(target)) {
             return "Invalid target file.";
         }
-        Path staged = Files.createTempFile(targetDir, ".dash-browser-install-", ".jar");
+        // Stage outside the folder the server scans for plugins: a crash must not leave a half-installed ".jar" there.
+        Path stagingDir = targetDir.resolve(".dash-staging");
+        Files.createDirectories(stagingDir);
+        Path staged = Files.createTempFile(stagingDir, ".dash-browser-install-", ".part");
         try {
             SafeHttpDownloads.downloadPublicHttpsJar(rawUrl, staged);
             String actual = hashFile(staged, algorithm);
             if (!MessageDigest.isEqual(actual.getBytes(StandardCharsets.US_ASCII),
                     expected.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII))) {
                 return algorithm + " verification failed; the existing JAR was not changed.";
+            }
+            if (!hasPluginDescriptor(staged)) {
+                return "The download is not a plugin for this server (no plugin.yml); nothing was installed.";
+            }
+            if (beforeReplace != null) {
+                beforeReplace.accept(target);
             }
             try {
                 Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
@@ -182,13 +202,12 @@ public final class PluginBrowserPage {
             JsonArray hits = searchHits(base + "&facets=" + encodeUrl(versionedFacets));
             return browserHitsJson(hits, loadersJson, gameVersion);
         } catch (Exception ex) {
-            return "{\"success\":false,\"error\":\"" + json(firstNonBlank(ex.getMessage(), "Search failed."))
-                    + "\",\"hits\":[]}";
+            return "{\"success\":false,\"error\":\"" + json(friendlySearchError(ex)) + "\",\"hits\":[]}";
         }
     }
 
     private static JsonArray searchHits(String url) throws Exception {
-        JsonObject root = fetchJsonObject(url);
+        JsonObject root = fetchJsonObjectStrict(url);
         if (root == null || !root.has("hits") || !root.get("hits").isJsonArray()) {
             return new JsonArray();
         }
@@ -198,13 +217,36 @@ public final class PluginBrowserPage {
     private static String browserHitsJson(JsonArray hits, String loadersJson, String gameVersion) {
         StringBuilder out = new StringBuilder("{\"success\":true,\"hits\":[");
         int added = 0;
+        // One version lookup per hit: run them four at a time instead of one after the other.
+        java.util.Map<String, ResolvedInstall> resolved = new java.util.HashMap<>();
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        try {
+            java.util.Map<String, java.util.concurrent.Future<ResolvedInstall>> pending = new java.util.LinkedHashMap<>();
+            for (JsonElement element : hits) {
+                if (!element.isJsonObject()) {
+                    continue;
+                }
+                JsonObject lookupHit = element.getAsJsonObject();
+                String lookupSlug = firstNonBlank(jsonString(lookupHit, "slug"), jsonString(lookupHit, "project_id"));
+                pending.computeIfAbsent(lookupSlug, key -> pool.submit(() -> resolveInstallFile(key, loadersJson, gameVersion)));
+            }
+            for (java.util.Map.Entry<String, java.util.concurrent.Future<ResolvedInstall>> entry : pending.entrySet()) {
+                try {
+                    resolved.put(entry.getKey(), entry.getValue().get(30, java.util.concurrent.TimeUnit.SECONDS));
+                } catch (Exception ex) {
+                    resolved.put(entry.getKey(), new ResolvedInstall("", "", "Version lookup unavailable."));
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
         for (JsonElement element : hits) {
             if (!element.isJsonObject()) {
                 continue;
             }
             JsonObject hit = element.getAsJsonObject();
             String slug = firstNonBlank(jsonString(hit, "slug"), jsonString(hit, "project_id"));
-            ResolvedInstall install = resolveInstallFile(slug, loadersJson, gameVersion);
+            ResolvedInstall install = resolved.getOrDefault(slug, new ResolvedInstall("", "", "Version lookup unavailable."));
             if (added++ > 0) {
                 out.append(',');
             }
@@ -473,6 +515,38 @@ public final class PluginBrowserPage {
         }
     }
 
+    /** Like {@link #fetchJsonObject}, but any HTTP error is reported instead of looking like "no results". */
+    private static JsonObject fetchJsonObjectStrict(String rawUrl) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(rawUrl).openConnection();
+        connection.setConnectTimeout(5000);
+        connection.setReadTimeout(9000);
+        connection.setRequestProperty("User-Agent", "Dash-PluginBrowser/4.3");
+        int status = connection.getResponseCode();
+        if (status < 200 || status >= 300) {
+            throw new java.io.IOException("Modrinth returned HTTP " + status);
+        }
+        try (InputStreamReader reader = new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8)) {
+            JsonElement parsed = JsonParser.parseReader(reader);
+            return parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
+        }
+    }
+
+    /** Fixed, readable texts instead of raw exception messages (a host name is not an error message). */
+    private static String friendlySearchError(Exception ex) {
+        String message = ex.getMessage() == null ? "" : ex.getMessage();
+        if (message.contains("HTTP 429")) {
+            return "Modrinth is rate-limiting this server. Try again in a minute.";
+        }
+        if (message.matches(".*HTTP 5\\d\\d.*")) {
+            return "Modrinth is having problems right now. Try again later.";
+        }
+        if (ex instanceof java.net.UnknownHostException || ex instanceof java.net.ConnectException
+                || ex instanceof java.net.SocketTimeoutException) {
+            return "Modrinth could not be reached from this server.";
+        }
+        return "The search failed.";
+    }
+
     private static JsonObject fetchJsonObject(String rawUrl) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(rawUrl).openConnection();
         connection.setConnectTimeout(5000);
@@ -610,23 +684,25 @@ public final class PluginBrowserPage {
 
     private static String script(String itemLabel, String folderLabel, String facetsJson, String loadersJson) {
         return "<script>(function(){"
-                + "const q=document.getElementById('browser-query'),sort=document.getElementById('browser-sort'),btn=document.getElementById('browser-search'),results=document.getElementById('browser-results'),empty=document.getElementById('browser-empty');"
-                + "function esc(v){return String(v||'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));}"
-                + "function installForm(url,name,sha512){return '<form method=\"post\" action=\"/action\" class=\"mt-3\"><input type=\"hidden\" name=\"action\" value=\"plugin_browser_install\"><input type=\"hidden\" name=\"return_to\" value=\"/plugin-browser\"><input type=\"hidden\" name=\"download_url\" value=\"'+esc(url)+'\"><input type=\"hidden\" name=\"file_name\" value=\"'+esc(name)+'\"><input type=\"hidden\" name=\"sha512\" value=\"'+esc(sha512)+'\"><button class=\"inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-black hover:bg-emerald-400\"><span class=\"material-symbols-outlined text-[16px]\">download</span>Install '+esc(name)+'</button></form>';}"
-                + "async function search(){const query=(q.value||'').trim();if(!query)return;results.innerHTML='';empty.textContent='Searching...';empty.style.display='block';try{const r=await fetch('/api/plugin-browser/search?query='+encodeURIComponent(query)+'&sort='+encodeURIComponent(sort.value),{headers:{'Accept':'application/json'}});const data=await r.json();const hits=data.hits||[];if(!data.success){empty.textContent=data.error||'Search failed.';return;}empty.style.display=hits.length?'none':'block';empty.textContent=hits.length?'':'No results.';for(const h of hits){const card=document.createElement('article');card.className='rounded-2xl border border-slate-800 bg-slate-950/35 p-4';const action=h.download_url&&h.sha512?installForm(h.download_url,h.file_name,h.sha512):'<div class=\"mt-3 text-xs text-slate-500\">'+esc(h.version_note||'No compatible '+itemLabel+' jar found.')+'</div>';card.innerHTML='<div class=\"flex items-start gap-3\"><img src=\"'+esc(h.icon_url||'')+'\" class=\"h-10 w-10 rounded-xl bg-slate-800\" alt=\"\"><div class=\"min-w-0\"><h3 class=\"font-bold text-white truncate\">'+esc(h.title)+'</h3><p class=\"text-xs text-slate-500\">'+esc((h.downloads||0).toLocaleString())+' downloads</p></div></div><p class=\"mt-3 text-sm text-slate-400 line-clamp-3\">'+esc(h.description)+'</p><div class=\"mt-2 text-[11px] text-cyan-300\">'+esc(h.version_note||'')+'</div>'+action;results.appendChild(card);}}catch(e){empty.textContent='Search failed. Verify the URL and digest, then use direct JAR install.';}}"
-                + "function scanInstalled(){for(const badge of document.querySelectorAll('.browser-scan-state[data-scan-pending=\"true\"]')){badge.textContent='Queued';}}"
-                + "btn.addEventListener('click',search);q.addEventListener('keydown',e=>{if(e.key==='Enter')search();});scanInstalled();"
+                + "var q=document.getElementById('browser-query'),sort=document.getElementById('browser-sort'),btn=document.getElementById('browser-search'),results=document.getElementById('browser-results'),empty=document.getElementById('browser-empty'),seq=0;\n"
+                + "function esc(v){return String(v==null?'':v).replace(/[&<>\"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c];});}\n"
+                + "function fmt(n){n=+n||0;return n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(1)+'k':String(n);}\n"
+                + "function msg(icon,title,body){empty.style.display='block';empty.innerHTML='<div style=\"padding:40px 24px;display:flex;flex-direction:column;align-items:center;gap:10px;background:var(--bg);border-radius:24px;color:var(--onv);text-align:center\"><span class=\"material-symbols-rounded\" style=\"font-size:36px\">'+icon+'</span><div style=\"font-size:16px;font-weight:600;color:var(--on)\">'+esc(title)+'</div>'+(body?'<div>'+esc(body)+'</div>':'')+'</div>';}\n"
+                + "function loading(){empty.style.display='none';var s='<span class=\"m3-sr\" role=\"status\">Searching Modrinth…</span>';for(var i=0;i<6;i++)s+='<div class=\"m3-skel\" aria-hidden=\"true\" style=\"min-height:190px;border-radius:28px\"></div>';results.innerHTML=s;}\n"
+                + "var have=[].slice.call(document.querySelectorAll('[data-installed-jar]')).map(function(x){return (x.getAttribute('data-installed-jar')||'').toLowerCase();});\n"
+                + "function installForm(url,name,sha512){var again=have.indexOf(String(name).toLowerCase())>=0;return '<form action=\"/action\" method=\"post\" data-toast=\"Installed '+esc(name)+' — restart to load\" style=\"margin:0\"><input type=\"hidden\" name=\"action\" value=\"plugin_browser_install\"><input type=\"hidden\" name=\"return_to\" value=\"/plugin-browser\"><input type=\"hidden\" name=\"download_url\" value=\"'+esc(url)+'\"><input type=\"hidden\" name=\"file_name\" value=\"'+esc(name)+'\"><input type=\"hidden\" name=\"sha512\" value=\"'+esc(sha512)+'\">'\n"
+                + " +'<button type=\"submit\" data-confirm=\"'+(again?'Reinstall ':'Install ')+esc(name)+'?\" data-confirm-body=\"The verified file is downloaded into the plugins folder'+(again?' and replaces the installed copy':'')+'. A server restart is needed to load it.\" data-confirm-cta=\"'+(again?'Reinstall':'Install')+'\" data-confirm-icon=\"download\" style=\"height:48px;padding:0 20px;border:0;border-radius:24px;background:var(--sc2);color:var(--osc2);font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:8px;cursor:pointer\" style-hover=\"border-radius:14px\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\" style=\"font-size:20px\">'+(again?'refresh':'download')+'</span>'+(again?'Reinstall':'Install')+'</button></form>';}\n"
+                + "function search(){var query=(q.value||'').trim();if(!query){q.focus();return;}var my=++seq;loading();m3.busy(btn,true);\n"
+                + " fetch(m3.url('/api/plugin-browser/search?query='+encodeURIComponent(query)+'&sort='+encodeURIComponent(sort.value)),{headers:{'Accept':'application/json'},credentials:'same-origin'}).then(function(r){return r.json();}).then(function(data){if(my!==seq)return;results.innerHTML='';var hits=data.hits||[];\n"
+                + "  if(!data.success){msg('cloud_off','Search failed',data.error||'Modrinth could not be reached.');return;}if(!hits.length){msg('search_off','No results','Nothing compatible matched \\u201c'+query+'\\u201d.');return;}empty.style.display='none';\n"
+                + "  hits.forEach(function(h,i){var card=document.createElement('article');card.style.cssText='background:var(--scl);border-radius:28px;padding:18px;display:flex;flex-direction:column;gap:12px;animation:m3pop .45s var(--exp) both;animation-delay:'+Math.min(i,10)*35+'ms';\n"
+                + "   var ok=h.download_url&&h.sha512,icon=h.icon_url?'<img src=\"'+esc(h.icon_url)+'\" alt=\"\" loading=\"lazy\" style=\"width:48px;height:48px;border-radius:16px;object-fit:cover;background:var(--sch);flex:none\">':'<span style=\"width:48px;height:48px;border-radius:16px;background:var(--sc2);color:var(--osc2);display:grid;place-items:center;flex:none\"><span class=\"material-symbols-rounded\">extension</span></span>';\n"
+                + "   card.innerHTML='<div style=\"display:flex;align-items:flex-start;gap:14px\">'+icon+'<div style=\"flex:1;min-width:0\"><div style=\"font-size:17px;font-weight:650;overflow-wrap:anywhere\">'+(h.slug?'<a href=\"https://modrinth.com/project/'+encodeURIComponent(h.slug)+'\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color:inherit;text-decoration:none\">'+esc(h.title)+'</a>':esc(h.title))+'</div><div style=\"display:flex;align-items:center;gap:4px;font-size:13px;color:var(--onv)\"><span class=\"material-symbols-rounded\" style=\"font-size:16px\">download</span>'+fmt(h.downloads)+' downloads</div></div></div>'\n"
+                + "    +'<p style=\"margin:0;font-size:14px;line-height:20px;color:var(--onv);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden\">'+esc(h.description)+'</p>'\n"
+                + "    +'<div style=\"display:flex;align-items:center;gap:8px;margin-top:auto;flex-wrap:wrap\"><span style=\"height:24px;padding:0 10px;border-radius:12px;background:'+(ok?'var(--okc)':'var(--schh)')+';color:'+(ok?'var(--onokc)':'var(--onv)')+';font-size:12px;font-weight:700;display:inline-flex;align-items:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\">'+esc(h.version_note||('No compatible " + itemLabel + " jar'))+'</span><span style=\"flex:1\"></span>'+(ok?installForm(h.download_url,h.file_name,h.sha512):'')+'</div>';\n"
+                + "   results.appendChild(card);});}).catch(function(){if(my===seq){results.innerHTML='';msg('cloud_off','Search failed','Verify the URL and digest, then use direct jar install.');}}).then(function(){if(my===seq)m3.busy(btn,false);});}\n"
+                + "btn.addEventListener('click',search);q.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();search();}});sort.addEventListener('change',function(){if((q.value||'').trim())search();});\n"
                 + "})();</script>";
-    }
-
-    private static String field(String label, String control) {
-        return "<label class='flex-1 min-w-[180px]'><span class='mb-1 block text-[11px] uppercase tracking-wider text-slate-500'>"
-                + escape(label) + "</span>" + control + "</label>";
-    }
-
-    private static String metric(String label, String value) {
-        return "<div class='rounded-xl border border-slate-800 bg-slate-950/35 p-3'><p class='text-[11px] uppercase tracking-wider text-slate-500'>"
-                + escape(label) + "</p><p class='mt-1 text-sm font-semibold text-slate-100'>" + escape(value) + "</p></div>";
     }
 
     private static String size(Path path) {

@@ -2,7 +2,7 @@ package dash.web;
 
 import java.util.Map;
 
-/** Replay-safe reason challenge for guarded actions that intentionally use full-page submission. */
+/** Replay-safe reason challenge for guarded actions that intentionally use full-page submission (M3 dialog surface). */
 public final class GuardrailChallengePage {
     private GuardrailChallengePage() {
     }
@@ -20,20 +20,19 @@ public final class GuardrailChallengePage {
                             .append(esc(entry.getValue())).append("'>"));
         }
         String returnTo = parameters == null ? "/" : safeReturn(parameters.get("return_to"));
-        String content = "<main class='flex-1 min-w-0 p-4 sm:p-6'><div class='mx-auto flex min-h-[70vh] max-w-xl items-center'>"
-                + "<section class='w-full overflow-hidden rounded-lg border border-amber-400/30 bg-slate-900/90 shadow-2xl'>"
-                + "<div class='border-b border-slate-700/70 bg-amber-400/10 p-5'><div class='flex items-center gap-3'>"
-                + "<span class='material-symbols-outlined grid h-10 w-10 place-items-center rounded-md bg-amber-300 text-slate-950'>policy</span>"
-                + "<div><p class='text-xs font-bold uppercase text-amber-300'>Action Guardrail</p>"
-                + "<h1 class='mt-1 text-xl font-bold text-white'>Operator reason required</h1></div></div>"
-                + "<p class='mt-3 text-sm text-slate-300'>" + esc(message) + "</p></div>"
-                + "<form method='post' action='/action' class='space-y-4 p-5'>" + hidden
-                + "<label class='block'><span class='mb-2 block text-xs font-bold text-slate-300'>Reason</span>"
-                + "<textarea name='reason' rows='4' maxlength='500' required autofocus placeholder='Describe why this action is necessary now' class='w-full rounded-md border border-slate-600 bg-slate-950/70 p-3 text-sm text-white outline-none focus:border-cyan-400'></textarea></label>"
-                + "<div class='flex flex-col-reverse gap-2 sm:flex-row sm:justify-end'><a href='" + esc(returnTo)
-                + "' class='rounded-md border border-slate-600 px-4 py-2.5 text-center text-sm font-bold text-slate-200'>Cancel</a>"
-                + "<button class='inline-flex items-center justify-center gap-2 rounded-md bg-amber-300 px-4 py-2.5 text-sm font-bold text-slate-950'><span class='material-symbols-outlined text-[18px]'>verified_user</span>Continue guarded action</button></div>"
-                + "</form></section></div></main>";
+        String content = "<div data-screen-label=\"Reason required\" style=\"min-height:62vh;display:flex;align-items:center;justify-content:center;padding:16px 0\">"
+                + "<section role=\"dialog\" aria-labelledby=\"guardrail-title\" style=\"width:100%;max-width:480px;background:var(--sch);border-radius:32px;padding:28px 24px 20px;display:flex;flex-direction:column;align-items:center;gap:16px;box-shadow:0 20px 60px rgba(0,0,0,.35);animation:m3pop .5s var(--exp);box-sizing:border-box\">"
+                + "<div style=\"position:relative;width:64px;height:64px\">" + M3.shapeSvg(5, 64, "var(--warnc)", "position:absolute;inset:0;animation:m3spin 14s linear infinite")
+                + "<span class=\"material-symbols-rounded\" style=\"position:absolute;inset:0;display:grid;place-items:center;color:var(--onwarnc);font-size:30px\">policy</span></div>"
+                + "<div style=\"font-size:12px;font-weight:700;letter-spacing:.6px;color:var(--warn)\">ACTION GUARDRAIL</div>"
+                + "<h1 id=\"guardrail-title\" style=\"margin:-8px 0 0;font-size:24px;line-height:32px;font-weight:650;font-variation-settings:'wdth' 112;text-align:center\">Operator reason required</h1>"
+                + "<div style=\"font-size:14px;line-height:20px;color:var(--onv);text-align:center\">" + esc(message) + "</div>"
+                + "<form method='post' action='/action' data-m3-full style=\"align-self:stretch;display:flex;flex-direction:column;gap:16px;margin:4px 0 0\">" + hidden
+                + M3.field("Reason", "<textarea name='reason' rows='4' maxlength='500' required autofocus placeholder='Describe why this action is necessary now'></textarea>", "var(--sch)")
+                + "<div style=\"display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap\"><a href='" + esc(returnTo)
+                + "' class=\"m3b\" style=\"height:48px;padding:0 20px;border-radius:24px;color:var(--p);font-size:15px;font-weight:600;display:flex;align-items:center\" style-hover=\"background:var(--schh)\">Cancel</a>"
+                + "<button type=\"submit\" style=\"height:48px;padding:0 24px;border:0;border-radius:16px;background:var(--warn);color:var(--warnc);font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer\" style-hover=\"border-radius:24px\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">verified_user</span>Continue</button></div>"
+                + "</form></section></div>";
         return HtmlTemplate.page("Reason required", "", content);
     }
 

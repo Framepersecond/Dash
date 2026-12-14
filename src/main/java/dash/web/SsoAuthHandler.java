@@ -26,6 +26,11 @@ public class SsoAuthHandler implements HttpHandler {
     private static final long MAX_AGE_SECONDS = 300L;
     private static final ConcurrentHashMap<String, Long> USED_SIGNATURES = new ConcurrentHashMap<>();
 
+    /** The signature replay cache shared with the signed-query bootstrap in {@code AdminWebServer}. */
+    public static ConcurrentHashMap<String, Long> replayCache() {
+        return USED_SIGNATURES;
+    }
+
     private final JavaPlugin plugin;
     private final WebAuth auth;
     private final AdminWebServer webServer;
@@ -107,6 +112,20 @@ public class SsoAuthHandler implements HttpHandler {
 
         WebAuth.BridgeSsoResult result = auth.getOrCreateBridgeUserForSso(normalizedUser);
         String sessionUser = result.username() == null ? normalizedUser : result.username();
+        // NeoDash vouches for its users with a second, role-bound signature: approve them right away.
+        String grantRole = query.getOrDefault("role", "").trim().toUpperCase(Locale.ROOT);
+        String grant = query.get("grant");
+        if (!grantRole.isBlank() && grant != null && grantRole.matches("[A-Z0-9_.-]{1,64}")
+                && plugin.getConfig().getBoolean("bridge.trust_neodash_roles", true)) {
+            String expectedGrant = hmacSha256Hex(normalizedUser.toLowerCase(Locale.ROOT) + ":" + timestampRaw + ":" + grantRole, bridgeSecret);
+            String normalizedGrant = BridgeSecurity.normalizeHex(grant);
+            if (expectedGrant != null && normalizedGrant.length() == expectedGrant.length()
+                    && BridgeSecurity.equalsConstantTime(expectedGrant, normalizedGrant)
+                    && auth.approveBridgeUserFromNeoDash(sessionUser, grantRole).success()) {
+                WebActionLogger.log("SSO_APPROVED_BY_NEODASH", "user=" + sessionUser + " role=" + grantRole);
+                result = new WebAuth.BridgeSsoResult(result.created(), true, sessionUser, null);
+            }
+        }
         if (!result.approved() || !isApprovedBridgeUser(sessionUser)) {
             redirect(exchange, "/waiting-room?user=" + encode(normalizedUser));
             return;

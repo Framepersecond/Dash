@@ -3,6 +3,7 @@ package dash.web;
 import dash.Dash;
 import dash.DiscordWebhookManager;
 
+/** Notification routing in the "Dash M3 Expressive v2" design language. */
 public final class NotificationSettingsPage {
     private NotificationSettingsPage() { }
 
@@ -13,50 +14,130 @@ public final class NotificationSettingsPage {
         boolean ingameEnabled = Dash.getInstance().getConfig().getBoolean("notifications.ingame.enabled", true);
         boolean ticketAlerts = Dash.getInstance().getConfig().getBoolean("notifications.ingame.tickets", true);
         boolean securityAlerts = Dash.getInstance().getConfig().getBoolean("notifications.ingame.security", true);
+        boolean autopilotAlerts = Dash.getInstance().getConfig().getBoolean("notifications.ingame.autopilot", true);
         String ingameUsers = String.join(", ", Dash.getInstance().getConfig().getStringList("notifications.ingame.users"));
-        String banner = message == null || message.isBlank() ? "" : "<div class='notify-banner' role='status'>" + esc(message) + "</div>";
-        String test = !canWrite || targets == 0 ? "" : "<form method='post' action='/action'><input type='hidden' name='action' value='test_notification'><button class='notify-btn'><span class='material-symbols-outlined'>send</span>Send test</button></form>";
-        String content = HtmlTemplate.statsHeader() + styles()
-                + "<style>.notify-ingame-form{display:grid;gap:.5rem;padding:.8rem;background:rgba(15,23,42,.45)}.notify-ingame-form label{display:flex;align-items:center;justify-content:space-between;gap:1rem;border:1px solid rgba(100,116,139,.2);border-radius:16px;padding:.7rem}.notify-ingame-form label span,.notify-ingame-form label b,.notify-ingame-form label small{display:block}.notify-ingame-form label b{font-size:.7rem;color:#e2e8f0}.notify-ingame-form label small{margin-top:.15rem;font-size:.58rem;color:#64748b}.notify-ingame-form label.users{align-items:flex-start;flex-direction:column}.notify-ingame-form label.users input{width:100%;border:1px solid rgba(100,116,139,.3);background:rgba(2,6,23,.5);padding:.6rem .7rem;color:#e2e8f0}</style>"
-                + "<main class='notify-main flex-1 min-w-0 p-4 sm:p-6'><div class='max-w-7xl mx-auto space-y-4'>"
-                + "<header class='notify-header'><div><span class='notify-kicker'><span class='material-symbols-outlined'>campaign</span>Delivery Center</span><h1>Notifications</h1><p>Destinations, subscriptions and delivery confidence in one workspace.</p></div>" + test + "</header>"
-                + banner + "<section class='notify-metrics'>" + metric("Destinations", String.valueOf(targets))
-                + metric("Transport", ingameEnabled ? "Discord + In-game" : "Discord") + metric("Events", (2 + (ticketAlerts ? 1 : 0) + (securityAlerts ? 1 : 0)) + " active") + metric("Health", targets > 0 || ingameEnabled ? "Ready" : "Needs setup") + "</section>"
-                + "<nav class='notify-tabs'>" + tab("overview", "Overview", true) + tab("destinations", "Destinations", false)
-                + tab("events", "Events", false) + tab("health", "Delivery Health", false) + "</nav>"
-                + "<section data-notify-panel='overview' class='notify-grid'>"
-                + card("Current state", "notifications_active", targets > 0 ? "<strong class='good'>Delivery configured</strong><p>Dash has " + targets + " validated Discord destination" + (targets == 1 ? "" : "s") + ".</p>" : "<strong class='watch'>Setup required</strong><p>Add a validated destination before external events can be delivered.</p>")
-                + card("In-dashboard alerts", "dashboard", "<p>Maintenance health, backup state and crash diagnostics remain local and do not depend on an external provider.</p><a href='/maintenance'>Open Maintenance <span class='material-symbols-outlined'>arrow_forward</span></a>") + "</section>"
-                + "<section data-notify-panel='destinations' class='notify-grid hidden'>"
-                + card("Discord destinations", "forum", "<strong>" + targets + " configured</strong><p>Webhook secrets stay masked and are validated before storage. Destination editing uses the established Plugin Settings backend.</p><div class='notify-actions'><a class='notify-btn primary' href='/plugin-settings'><span class='material-symbols-outlined'>tune</span>Manage destinations</a>" + test + "</div>")
-                + card("Transport policy", "shield_lock", "<p>Strict Discord host validation, HTTPS-only delivery, redirect blocking, bounded timeouts and asynchronous sends are enforced by the backend.</p>") + "</section>"
-                + "<section data-notify-panel='events' class='notify-events hidden'>"
-                + event("receipt_long", "Audit actions", "Administrative and security-relevant web actions", securityAlerts)
-                + event("chat", "Player chat", "Messages captured by the configured server listener", true)
-                + event("power_settings_new", "Server lifecycle", "Server start, restart and stop events", true)
-                + event("warning", "Ticket reports", "New web and /dash ticket or report submissions", ticketAlerts)
-                + "<form method='post' action='/action' class='notify-ingame-form'><input type='hidden' name='action' value='save_notification_settings'><input type='hidden' name='settings_scope' value='ingame'>"
-                + "<label><span><b>In-game delivery</b><small>Send selected Dash events to online operators.</small></span><input type='checkbox' name='notifications.ingame.enabled'" + (ingameEnabled ? " checked" : "") + (canWrite ? "" : " disabled") + "></label>"
-                + "<label><span><b>New tickets</b><small>Notify when a ticket or player report arrives.</small></span><input type='checkbox' name='notifications.ingame.tickets'" + (ticketAlerts ? " checked" : "") + (canWrite ? "" : " disabled") + "></label>"
-                + "<label><span><b>Security events</b><small>Reserve delivery for security-relevant actions and alerts.</small></span><input type='checkbox' name='notifications.ingame.security'" + (securityAlerts ? " checked" : "") + (canWrite ? "" : " disabled") + "></label>"
-                + "<label class='users'><span><b>Recipients</b><small>Comma-separated Minecraft names. Empty uses online OPs and dash.ticket.notify.</small></span><input name='notifications.ingame.users' value='" + esc(ingameUsers) + "' placeholder='Alex, Sam'" + (canWrite ? "" : " disabled") + "></label>"
-                + "<button class='notify-btn primary'" + (canWrite ? "" : " disabled") + "><span class='material-symbols-outlined'>save</span>Save in-game routing</button></form></section>"
-                + "<section data-notify-panel='health' class='notify-grid hidden'>"
-                + card("Delivery readiness", "health_and_safety", targets > 0 ? "<strong class='good'>Ready for test delivery</strong><p>The same validated transport is used for tests and live events.</p>" : "<strong class='watch'>No destination</strong><p>Configure at least one destination, then send a test from this page.</p>")
-                + card("Failure behavior", "sync_problem", "<p>Provider failures never block the server thread. Errors remain bounded, secrets are omitted, and a later event can retry independently.</p>") + "</section>"
-                + "</div></main>" + HtmlTemplate.statsScript() + script();
-        return HtmlTemplate.page("Notifications", "/notifications", content);
+        boolean ready = targets > 0 || ingameEnabled;
+        // Counts that reflect the real subscriptions instead of constants.
+        java.util.Set<String> subscribedEvents = new java.util.HashSet<>();
+        if (manager != null) {
+            for (DiscordWebhookManager.WebhookEntry entry : manager.getWebhooks()) {
+                subscribedEvents.addAll(entry.events());
+            }
+        }
+        int activeEvents = subscribedEvents.size() + (ingameEnabled ? (ticketAlerts ? 1 : 0) + (securityAlerts ? 1 : 0) + (autopilotAlerts ? 1 : 0) : 0);
+        String transport = targets > 0 && ingameEnabled ? "Discord + in-game" : targets > 0 ? "Discord" : ingameEnabled ? "In-game" : "None";
+        String test = !canWrite || targets == 0 ? ""
+                : M3.actionForm("test_notification", "data-toast=\"Test notification sent\"", M3.button("tonal", "send", "Send test", null));
+
+        StringBuilder html = new StringBuilder(14_000);
+        html.append("<div data-screen-label=\"Notifications\" style=\"display:flex;flex-direction:column;gap:16px\">");
+        if (message != null && !message.isBlank()) {
+            html.append(M3.banner("info", M3.esc(message), "info"));
+        }
+        html.append("<div style=\"display:flex;gap:2px;flex-wrap:wrap\">")
+                .append(stat("DESTINATIONS", String.valueOf(targets), "var(--pc)", "var(--opc)", "32px 8px 8px 32px"))
+                .append(stat("TRANSPORT", transport, "var(--sc2)", "var(--osc2)", "8px"))
+                .append(stat("EVENTS", activeEvents + " active", "var(--tc)", "var(--otc)", "8px"))
+                .append(stat("HEALTH", ready ? "Ready" : "Needs setup", ready ? "var(--okc)" : "var(--warnc)", ready ? "var(--onokc)" : "var(--onwarnc)", "8px 32px 32px 8px"))
+                .append("</div>");
+
+        String[][] tabs = {{"overview", "dashboard", "Overview"}, {"destinations", "forum", "Destinations"}, {"events", "bolt", "Events"}, {"health", "health_and_safety", "Delivery health"}};
+        html.append("<div style=\"display:flex;align-items:center;gap:12px;flex-wrap:wrap\"><div class=\"m3-tabrow\" role=\"tablist\" aria-label=\"Notification sections\" style=\"display:flex;gap:2px;flex-wrap:wrap\">");
+        for (int i = 0; i < tabs.length; i++) {
+            boolean on = i == 0;
+            html.append("<button type=\"button\" role=\"tab\" aria-selected=\"").append(on).append("\" data-notify-tab=\"").append(tabs[i][0]).append("\" data-i=\"").append(i).append("\" style=\"height:48px;padding:0 18px;border:0;border-radius:")
+                    .append(tabRadius(i, tabs.length, on)).append(";background:").append(on ? "var(--p)" : "var(--sch)").append(";color:").append(on ? "var(--op)" : "var(--onv)")
+                    .append(";font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px;transition:border-radius .3s var(--std),background var(--dur-s) var(--std),color var(--dur-s) var(--std)\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\" style=\"font-size:20px\">")
+                    .append(tabs[i][1]).append("</span>").append(tabs[i][2]).append("</button>");
+        }
+        html.append("</div><span style=\"flex:1\"></span>").append(test).append("</div>");
+
+        String grid = "<div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px;align-items:start\"";
+        html.append(grid).append(" data-notify-panel=\"overview\">")
+                .append(M3.section("notifications_active", "Current state", targets > 0 ? M3.chip("Configured", "ok") : M3.chip("Setup required", "warn"),
+                        hero(targets > 0 ? "task_alt" : "pending", targets > 0 ? "Delivery configured" : "Setup required",
+                                targets > 0 ? "Dash has " + targets + " validated Discord destination" + (targets == 1 ? "" : "s") + "."
+                                        : "Add a validated destination before external events can be delivered.", targets > 0)))
+                .append(M3.section("dashboard", "In-dashboard alerts", null,
+                        "<div style=\"font-size:14px;line-height:21px;color:var(--onv)\">Maintenance health, backup state and crash diagnostics remain local and do not depend on an external provider.</div>"
+                                + "<div>" + M3.linkButton("outline", "stethoscope", "Open Maintenance", "/maintenance", null) + "</div>"))
+                .append("</div>");
+
+        html.append(grid).append(" data-notify-panel=\"destinations\" hidden>")
+                .append(M3.section("forum", "Discord destinations", M3.chip(targets + " configured", targets > 0 ? "ok" : "neutral"),
+                        "<div style=\"font-size:14px;line-height:21px;color:var(--onv)\">Webhook secrets stay masked and are validated before storage. Destinations are edited in " + HtmlTemplate.PLUGIN_WORD + " Settings.</div>"
+                                + "<div style=\"display:flex;gap:8px;flex-wrap:wrap\">" + M3.linkButton("filled", "tune", "Manage destinations", "/plugin-settings", null) + test + "</div>"))
+                .append(M3.section("shield_lock", "Transport policy", null,
+                        "<div style=\"display:flex;flex-direction:column;gap:4px\">"
+                                + M3.row("https", "HTTPS-only delivery", "Strict Discord host validation, redirects blocked.", null, M3.stackRadius(0, 3))
+                                + M3.row("timer", "Bounded timeouts", "Sends never wait longer than a few seconds.", null, M3.stackRadius(1, 3))
+                                + M3.row("sync_alt", "Asynchronous sends", "The server thread is never blocked.", null, M3.stackRadius(2, 3))
+                                + "</div>"))
+                .append("</div>");
+
+        String disabled = canWrite ? "" : " disabled";
+        html.append(grid).append(" data-notify-panel=\"events\" hidden>")
+                .append(M3.section("bolt", "Event sources", null,
+                        "<div style=\"display:flex;flex-direction:column;gap:4px\">"
+                                + M3.row("receipt_long", "Audit actions", "Administrative and security-relevant web actions", state(securityAlerts), M3.stackRadius(0, 5))
+                                + M3.row("chat", "Player chat", "Messages captured by the configured server listener", state(true), M3.stackRadius(1, 5))
+                                + M3.row("power_settings_new", "Server lifecycle", "Server start, restart and stop events", state(true), M3.stackRadius(2, 5))
+                                + M3.row("flag", "Ticket reports", "New web and /dash ticket or report submissions", state(ticketAlerts), M3.stackRadius(3, 5))
+                                + M3.row("auto_mode", "Autopilot", "New diagnoses, actions, approvals, checks and undo", state(subscribedEvents.contains(DiscordWebhookManager.EVENT_AUTOPILOT) || (ingameEnabled && autopilotAlerts)), M3.stackRadius(4, 5))
+                                + "</div>"))
+                .append(M3.section("sports_esports", "In-game routing", null,
+                        "<form id=\"notify-ingame-form\" action=\"/action\" method=\"post\" data-toast=\"In-game routing saved\" style=\"display:flex;flex-direction:column;gap:4px;margin:0\">"
+                                + M3.hidden("action", "save_notification_settings") + M3.hidden("settings_scope", "ingame")
+                                + toggleRow(0, "In-game delivery", "Send selected Dash events to online operators.", "notifications.ingame.enabled", ingameEnabled, canWrite)
+                                + toggleRow(1, "New tickets", "Notify when a ticket or player report arrives.", "notifications.ingame.tickets", ticketAlerts, canWrite)
+                                + toggleRow(2, "Security events", "Reserve delivery for security-relevant actions and alerts.", "notifications.ingame.security", securityAlerts, canWrite)
+                                + toggleRow(3, "Autopilot alerts", "Tell online operators when Autopilot finds a problem, acts or needs an approval.", "notifications.ingame.autopilot", autopilotAlerts, canWrite)
+                                + "<div style=\"padding-top:16px\">" + M3.field("Recipients", "<input name=\"notifications.ingame.users\" value=\"" + M3.esc(ingameUsers) + "\" placeholder=\"Alex, Sam\" autocomplete=\"off\"" + disabled + ">", null)
+                                + "<div style=\"font-size:12px;color:var(--onv);padding:4px 16px 0\">Comma-separated Minecraft names. Empty uses online OPs and dash.ticket.notify.</div></div>"
+                                + "<div style=\"display:flex;justify-content:flex-end;padding-top:12px\">" + M3.button("filled", "save", "Save routing", canWrite ? null : "disabled") + "</div></form>"))
+                .append("</div>");
+
+        html.append(grid).append(" data-notify-panel=\"health\" hidden>")
+                .append(M3.section("health_and_safety", "Delivery readiness", null,
+                        hero(targets > 0 ? "verified" : "link_off", targets > 0 ? "Ready for test delivery" : "No destination",
+                                targets > 0 ? "The same validated transport is used for tests and live events." : "Configure at least one destination, then send a test from this page.", targets > 0)))
+                .append(M3.section("sync_problem", "Failure behaviour", null,
+                        "<div style=\"font-size:14px;line-height:21px;color:var(--onv)\">Provider failures never block the server thread. Errors remain bounded, secrets are omitted, and a later event can retry independently.</div>"))
+                .append("</div></div>");
+
+        html.append("<script>(function(){var tabs=[].slice.call(document.querySelectorAll('[data-notify-tab]')),n=tabs.length;\n")
+                .append("function rad(i,on){return on?'24px':i===0?'24px 8px 8px 24px':i===n-1?'8px 24px 24px 8px':'8px';}\n")
+                .append("var panels=[].slice.call(document.querySelectorAll('[data-notify-panel]'));panels.forEach(function(p){p.id='notify-panel-'+p.dataset.notifyPanel;p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby','notify-tab-'+p.dataset.notifyPanel);});\n")
+                .append("tabs.forEach(function(b){b.id='notify-tab-'+b.dataset.notifyTab;b.setAttribute('aria-controls','notify-panel-'+b.dataset.notifyTab);b.addEventListener('click',function(){tabs.forEach(function(x){var on=x===b,i=+x.dataset.i;x.setAttribute('aria-selected',String(on));x.style.background=on?'var(--p)':'var(--sch)';x.style.color=on?'var(--op)':'var(--onv)';x.style.borderRadius=rad(i,on);});\n")
+                .append("panels.forEach(function(p){var show=p.dataset.notifyPanel===b.dataset.notifyTab;p.hidden=!show;if(show)m3.panelIn(p);});m3.store('dash.notify.tab',b.dataset.notifyTab);});});\n")
+                .append("var last=m3.store('dash.notify.tab'),lt=tabs.filter(function(t){return t.dataset.notifyTab===last;})[0];if(lt&&lt!==tabs[0])lt.click();\n")
+                .append("var f=document.getElementById('notify-ingame-form');if(f)f.addEventListener('click',function(e){var sw=e.target.closest('[data-check-switch]');if(!sw)return;var box=sw.previousElementSibling;box.checked=!box.checked;sw.classList.toggle('is-on',box.checked);sw.setAttribute('aria-checked',String(box.checked));});\n")
+                .append("})();</script>");
+        return HtmlTemplate.page("Notifications", "/notifications", html.toString());
     }
 
-    private static String tab(String id, String label, boolean active) { return "<button data-notify-tab='" + id + "' class='" + (active ? "is-active" : "") + "'>" + label + "</button>"; }
-    private static String metric(String label, String value) { return "<article><small>" + label + "</small><b>" + esc(value) + "</b></article>"; }
-    private static String card(String title, String icon, String body) { return "<article class='notify-card'><header><b>" + esc(title) + "</b><span class='material-symbols-outlined'>" + icon + "</span></header><div>" + body + "</div></article>"; }
-    private static String event(String icon, String title, String detail, boolean active) { return "<article><span class='material-symbols-outlined'>" + icon + "</span><div><b>" + esc(title) + "</b><small>" + esc(detail) + "</small></div><span class='notify-state " + (active ? "good" : "") + "'>" + (active ? "Active" : "Off") + "</span></article>"; }
-
-    private static String styles() {
-        return "<style>.notify-main{color:#cbd5e1}.notify-header{display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;border-bottom:1px solid rgba(100,116,139,.24);padding:.8rem 0 1rem}.notify-kicker{display:flex;align-items:center;gap:.35rem;color:#67e8f9;font-size:.64rem;font-weight:800;text-transform:uppercase}.notify-kicker span{font-size:17px}.notify-header h1{margin:.3rem 0 0;font-size:1.5rem;color:#f8fafc}.notify-header p{margin:.2rem 0 0;font-size:.72rem;color:#64748b}.notify-banner{border-left:3px solid #22d3ee;border-radius:5px;background:rgba(8,145,178,.09);padding:.65rem;font-size:.7rem}.notify-metrics{display:grid;grid-template-columns:repeat(4,1fr);overflow:hidden;border:1px solid rgba(100,116,139,.22);border-radius:7px}.notify-metrics article{padding:.7rem;border-right:1px solid rgba(100,116,139,.18);background:rgba(2,6,23,.25)}.notify-metrics article:last-child{border:0}.notify-metrics small,.notify-metrics b{display:block}.notify-metrics small{font-size:.55rem;text-transform:uppercase;color:#64748b}.notify-metrics b{margin-top:.18rem;font-size:.82rem;color:#e2e8f0}.notify-tabs{display:grid;grid-template-columns:repeat(4,1fr);overflow:hidden;border:1px solid rgba(100,116,139,.22);border-radius:7px}.notify-tabs button{border:0;border-right:1px solid rgba(100,116,139,.18);padding:.65rem;background:rgba(2,6,23,.28);font-size:.65rem;font-weight:800;color:#64748b}.notify-tabs button:last-child{border:0}.notify-tabs button.is-active{background:rgba(8,145,178,.13);color:#67e8f9}.notify-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}.notify-card{border:1px solid rgba(100,116,139,.22);border-radius:7px;background:rgba(2,6,23,.28);overflow:hidden}.notify-card header{display:flex;align-items:center;justify-content:space-between;padding:.72rem .8rem;border-bottom:1px solid rgba(100,116,139,.16)}.notify-card header b{font-size:.72rem;color:#e2e8f0}.notify-card header span{font-size:18px;color:#22d3ee}.notify-card>div{padding:.85rem}.notify-card strong,.notify-card p{display:block}.notify-card strong{font-size:.72rem;color:#e2e8f0}.notify-card p{margin:.32rem 0;font-size:.68rem;line-height:1.55;color:#94a3b8}.notify-card a:not(.notify-btn){display:inline-flex;align-items:center;gap:.25rem;margin-top:.45rem;font-size:.65rem;font-weight:800;color:#67e8f9}.notify-card a span{font-size:15px}.notify-actions{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.7rem}.notify-btn{display:inline-flex;align-items:center;justify-content:center;gap:.3rem;height:34px;border:1px solid rgba(100,116,139,.28);border-radius:6px;padding:0 .65rem;background:rgba(2,6,23,.4);font-size:.62rem;font-weight:800;color:#cbd5e1}.notify-btn span{font-size:16px}.notify-btn.primary{border-color:rgba(34,211,238,.32);background:rgba(8,145,178,.12);color:#67e8f9}.notify-events{border:1px solid rgba(100,116,139,.22);border-radius:7px;overflow:hidden}.notify-events article{display:grid;grid-template-columns:32px minmax(0,1fr) auto;align-items:center;gap:.6rem;padding:.72rem .8rem;border-bottom:1px solid rgba(100,116,139,.15);background:rgba(2,6,23,.24)}.notify-events article>span:first-child{color:#22d3ee}.notify-events b,.notify-events small{display:block}.notify-events b{font-size:.68rem;color:#e2e8f0}.notify-events small{margin-top:.18rem;font-size:.58rem;color:#64748b}.notify-state{border:1px solid rgba(100,116,139,.25);border-radius:99px;padding:.16rem .42rem;font-size:.55rem}.good{color:#6ee7b7!important}.watch{color:#fcd34d!important}.notify-note{margin:0;padding:.65rem .8rem;background:rgba(15,23,42,.4);font-size:.6rem;color:#64748b}.hidden{display:none!important}@media(max-width:700px){.notify-header{align-items:flex-start;flex-direction:column}.notify-metrics,.notify-tabs{grid-template-columns:repeat(2,1fr)}.notify-grid{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.notify-main *{animation:none!important;transition:none!important}}</style>";
+    private static String tabRadius(int i, int n, boolean on) {
+        return on ? "24px" : i == 0 ? "24px 8px 8px 24px" : i == n - 1 ? "8px 24px 24px 8px" : "8px";
     }
 
-    private static String script() { return "<script>(function(){document.querySelectorAll('[data-notify-tab]').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('[data-notify-tab]').forEach(value=>value.classList.toggle('is-active',value===button));document.querySelectorAll('[data-notify-panel]').forEach(panel=>panel.classList.toggle('hidden',panel.dataset.notifyPanel!==button.dataset.notifyTab));}));})();</script>"; }
-    private static String esc(String text) { return text == null ? "" : text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;"); }
+    private static String stat(String label, String value, String bg, String fg, String radius) {
+        return "<div style=\"flex:1 1 160px;background:" + bg + ";color:" + fg + ";border-radius:" + radius + ";padding:18px 20px;display:flex;flex-direction:column;gap:2px;min-width:0\"><span style=\"font-size:12px;font-weight:700;letter-spacing:.6px\">"
+                + label + "</span><span style=\"font-size:26px;line-height:36px;font-weight:800;font-variation-settings:'wdth' 120;white-space:nowrap;overflow:hidden;text-overflow:ellipsis\">" + M3.esc(value) + "</span></div>";
+    }
+
+    private static String hero(String icon, String title, String body, boolean good) {
+        return "<div style=\"display:flex;align-items:center;gap:16px;padding:16px;border-radius:24px;background:var(--bg)\">"
+                + M3.shapeIcon(good ? 4 : 1, 56, good ? "var(--okc)" : "var(--warnc)", good ? "var(--onokc)" : "var(--onwarnc)", icon, 26, true)
+                + "<div style=\"min-width:0\"><div style=\"font-size:18px;font-weight:650\">" + M3.esc(title) + "</div><div style=\"font-size:13px;color:var(--onv);margin-top:2px\">" + M3.esc(body) + "</div></div></div>";
+    }
+
+    private static String state(boolean active) {
+        return M3.chip(active ? "Active" : "Off", active ? "ok" : "neutral");
+    }
+
+    private static String toggleRow(int i, String title, String sub, String name, boolean on, boolean canWrite) {
+        return "<div style=\"display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:" + M3.stackRadius(i, 4) + ";background:var(--bg)\"><div style=\"flex:1;min-width:0\"><div style=\"font-weight:600\">"
+                + M3.esc(title) + "</div><div style=\"font-size:12px;color:var(--onv)\">" + M3.esc(sub) + "</div></div><input type=\"checkbox\" name=\"" + name + "\" hidden" + (on ? " checked" : "") + ">"
+                + M3.switchButton(on, title, canWrite ? "data-check-switch data-m3-manual" : "disabled", false) + "</div>";
+    }
 }

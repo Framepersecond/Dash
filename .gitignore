@@ -1,17 +1,13 @@
-# Build output
-target/
-build/
-*.class
-
-# IDE
 .idea/
 .vscode/
+.gradle/
+.tmp/
+build/
+target/
+run/
+logs/
 *.iml
-
-# OS
-.DS_Store
+*.db
+*.bak*
 ._*
-Thumbs.db
-
-# Logs
-*.log
+.env

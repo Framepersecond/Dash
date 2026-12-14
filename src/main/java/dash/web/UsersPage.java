@@ -3,9 +3,10 @@ package dash.web;
 import dash.Dash;
 import dash.WebAuth;
 
-import java.util.Map;
 import java.util.Locale;
+import java.util.Map;
 
+/** Users & roles page in the "Dash M3 Expressive v2" design language. */
 public class UsersPage {
 
     public static String render(Map<String, WebAuth.UserInfo> users, Iterable<String> roles, Map<String, Integer> roleValues,
@@ -15,16 +16,12 @@ public class UsersPage {
 
         StringBuilder roleOptions = new StringBuilder();
         for (String role : roles) {
-            roleOptions.append("<option value='").append(role).append("'>").append(role).append("</option>");
+            roleOptions.append("<option value='").append(M3.esc(role)).append("'>").append(M3.esc(role)).append("</option>");
         }
-
         int highestRoleValue = 0;
         for (Integer value : roleValues.values()) {
-            if (value != null) {
-                highestRoleValue = Math.max(highestRoleValue, value);
-            }
+            if (value != null) highestRoleValue = Math.max(highestRoleValue, value);
         }
-
         int actorRoleValue = 0;
         WebAuth.UserInfo actorInfo = users.get(actorUsername);
         if (actorIsMainAdmin) {
@@ -33,207 +30,122 @@ public class UsersPage {
             actorRoleValue = roleValues.getOrDefault(actorInfo.role().toUpperCase(Locale.ROOT), 0);
         }
 
-        StringBuilder usersHtml = new StringBuilder();
-        for (WebAuth.UserInfo user : users.values()) {
-            String username = user.username();
-            String displayName = toDisplayName(username);
-            String mainBadge = user.mainAdmin()
-                    ? "<span class='ml-2 px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px]'>MAIN ADMIN</span>"
-                    : "";
-            String bridgeBadge = user.bridgeUser()
-                    ? "<span class='ml-2 text-green-500 font-bold bg-green-900/30 px-2 py-0.5 rounded text-[10px]'>NEODASH</span>"
-                    : "";
-            String selectedRole = "MAIN_ADMIN".equalsIgnoreCase(user.role()) ? "ADMIN" : user.role();
-            int userRoleValue = user.mainAdmin() ? highestRoleValue + 1 : roleValues.getOrDefault(selectedRole.toUpperCase(Locale.ROOT), 0);
-            boolean canManageThisUser = actorIsMainAdmin || (!user.mainAdmin() && userRoleValue < actorRoleValue);
-
-            StringBuilder perUserRoleOptions = new StringBuilder();
-            for (String role : roles) {
-                int candidateValue = roleValues.getOrDefault(role.toUpperCase(Locale.ROOT), 0);
-                boolean assignable = actorIsMainAdmin || candidateValue < actorRoleValue;
-                boolean selected = role.equalsIgnoreCase(selectedRole);
-                perUserRoleOptions.append("<option value='").append(role).append("'")
-                        .append(assignable ? "" : " disabled")
-                        .append(selected ? " selected" : "")
-                        .append(">")
-                        .append(role)
-                        .append(" (v=").append(candidateValue).append(")")
-                        .append("</option>");
-            }
-
-            String disableClass = canManageThisUser ? "" : " opacity-50 cursor-not-allowed";
-            usersHtml.append("<div class='p-4 rounded-xl border border-white/10 bg-black/20'>")
-                    .append("<div class='text-white font-semibold'>").append(displayName).append(mainBadge).append(bridgeBadge)
-                    .append("</div>")
-                    .append(user.bridgeUser()
-                            ? "<div class='text-xs text-emerald-300 mt-1'>Origin: NeoDash SSO</div>"
-                            : "<div class='text-xs text-slate-400'>Linked player: " + user.linkedPlayer() + "</div>")
-                    .append("<div class='text-xs text-primary mt-1'>Role: ").append(user.role()).append(" (v=").append(userRoleValue).append(")</div>")
-                    .append("<form action='/action' method='post' class='mt-3 flex gap-2'>")
-                    .append("<input type='hidden' name='action' value='user_set_role'>")
-                    .append("<input type='hidden' name='username' value='").append(username).append("'>")
-                    .append("<select name='role'").append(canManageThisUser ? "" : " disabled")
-                    .append(" class='bg-slate-900 border border-slate-700 rounded px-2 py-1 text-sm").append(disableClass).append("'>")
-                    .append(perUserRoleOptions)
-                    .append("</select>")
-                    .append("<button").append(canManageThisUser ? "" : " disabled")
-                    .append(" class='px-3 py-1 rounded bg-primary/20 text-primary text-xs").append(disableClass).append("'>Update Role</button>")
-                    .append("</form>")
-                    .append("<form action='/action' method='post' class='mt-2 flex gap-2'>")
-                    .append("<input type='hidden' name='action' value='user_make_main_admin'>")
-                    .append("<input type='hidden' name='username' value='").append(username).append("'>")
-                    .append("<button").append(actorIsMainAdmin && !user.mainAdmin() ? "" : " disabled")
-                    .append(" class='px-3 py-1 rounded bg-amber-500/20 text-amber-300 text-xs")
-                    .append(actorIsMainAdmin && !user.mainAdmin() ? "" : " opacity-50 cursor-not-allowed")
-                    .append("'>Make Main Admin</button>")
-                    .append("</form>")
-                    .append("<form action='/action' method='post' class='mt-2' onsubmit=\"return confirm('Delete user account?');\">")
-                    .append("<input type='hidden' name='action' value='user_delete'>")
-                    .append("<input type='hidden' name='username' value='").append(username).append("'>")
-                    .append("<button").append(canManageThisUser ? "" : " disabled")
-                    .append(" class='px-3 py-1 rounded bg-rose-500/20 text-rose-300 text-xs").append(disableClass).append("'>Delete User</button>")
-                    .append("</form>")
-                    .append(canManageThisUser ? "" : "<p class='text-[11px] text-slate-500 mt-2'>You can only manage users below your own rank value.</p>")
-                    .append("</div>");
-        }
-
-        String codeBox = "";
+        StringBuilder html = new StringBuilder(16_000);
+        html.append("<div data-screen-label=\"Users\" style=\"display:flex;flex-direction:column;gap:16px\">");
         if (generatedCode != null && !generatedCode.isBlank()) {
-            codeBox = "<div class='mb-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300'>"
-                    + "Generated invite code: <span class='font-mono font-bold'>" + generatedCode + "</span></div>";
+            html.append("<div style=\"display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:20px 24px;border-radius:32px;background:var(--okc);color:var(--onokc)\">")
+                    .append("<span class=\"material-symbols-rounded\" style=\"font-size:28px\">key</span><div style=\"flex:1;min-width:200px\"><div style=\"font-size:12px;font-weight:700;letter-spacing:.6px\">INVITE CODE CREATED</div>")
+                    .append("<div id=\"invite-code\" style=\"font:700 32px/40px 'JetBrains Mono',monospace;letter-spacing:.2em\">").append(M3.esc(generatedCode)).append("</div>")
+                    .append("<div style=\"font-size:13px;opacity:.9\">Share it with the new user; it expires after 5 minutes.</div></div>")
+                    .append("<button type=\"button\" onclick=\"navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('invite-code').textContent);m3.toast('Invite code copied')\" style=\"height:48px;padding:0 20px;border:0;border-radius:24px;background:var(--ok);color:var(--okc);font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">content_copy</span>Copy</button></div>");
         }
 
-        String messageBox = "";
-        if (message != null && !message.isBlank()) {
-            messageBox = "<div class='mb-4 p-3 rounded-lg bg-sky-500/10 border border-sky-500/20 text-sky-200'>"
-                    + message + "</div>";
-        }
-
-        StringBuilder pendingHtml = new StringBuilder();
-        if (pendingRegistrations != null) {
-            for (dash.RegistrationApprovalManager.PendingRegistration pending : pendingRegistrations) {
-                pendingHtml.append("<div class='p-3 rounded-lg border border-amber-500/30 bg-amber-500/10'>")
-                        .append("<p class='text-amber-200 text-sm font-semibold'>")
-                        .append(pending.username())
-                        .append(" <span class='text-[11px] text-amber-300 font-mono'>[")
-                        .append(pending.id())
-                        .append("]</span></p>")
-                        .append("<p class='text-[11px] text-amber-100/80 mt-1'>Role: ")
-                        .append(pending.role())
-                        .append(" • Linked: ")
-                        .append(pending.linkedPlayer())
-                        .append(" • IP: ")
-                        .append(pending.requestedFromIp() == null ? "-" : pending.requestedFromIp())
-                        .append("</p>");
-                if (actorIsMainAdmin) {
-                    pendingHtml.append("<div class='flex gap-2 mt-2'>")
-                            .append("<form action='/action' method='post'>")
-                            .append("<input type='hidden' name='action' value='registration_approve'>")
-                            .append("<input type='hidden' name='request_id' value='").append(pending.id()).append("'>")
-                            .append("<button class='px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 text-xs font-semibold hover:bg-emerald-500/30'>Approve</button>")
-                            .append("</form>")
-                            .append("<form action='/action' method='post'>")
-                            .append("<input type='hidden' name='action' value='registration_deny'>")
-                            .append("<input type='hidden' name='request_id' value='").append(pending.id()).append("'>")
-                            .append("<button class='px-3 py-1 rounded bg-rose-500/20 text-rose-300 text-xs font-semibold hover:bg-rose-500/30'>Deny</button>")
-                            .append("</form>")
-                            .append("</div>");
-                }
-                pendingHtml.append("</div>");
-            }
-        }
-        if (pendingHtml.length() == 0) {
-            pendingHtml.append("<p class='text-xs text-slate-500'>No pending registrations.</p>");
-        }
-
-        StringBuilder pendingBridgeHtml = new StringBuilder();
-        if (pendingBridgeUsers != null) {
-            for (WebAuth.UserInfo pendingBridge : pendingBridgeUsers) {
-                String username = pendingBridge.username();
-                String displayName = toDisplayName(username);
-                pendingBridgeHtml.append("<div class='p-3 rounded-lg border border-sky-500/30 bg-sky-500/10'>")
-                        .append("<p class='text-sky-200 text-sm font-semibold'>")
-                        .append(displayName)
-                        .append(" <span class='text-[11px] text-sky-300'>[NeoDash]</span></p>")
-                        .append("<p class='text-[11px] text-sky-100/80 mt-1'>Status: waiting for approval</p>");
-
-                if (actorIsMainAdmin) {
-                    pendingBridgeHtml.append("<form action='/action' method='post' class='flex flex-wrap gap-2 mt-2'>")
-                            .append("<input type='hidden' name='action' value='bridge_user_allow'>")
-                            .append("<input type='hidden' name='username' value='").append(username).append("'>")
-                            .append("<select name='role' class='bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs'>")
-                            .append(roleOptions)
-                            .append("</select>")
-                            .append("<input name='permissions' placeholder='Extra perms CSV (optional)' class='bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs'>")
-                            .append("<button class='px-3 py-1 rounded bg-emerald-500/20 text-emerald-300 text-xs font-semibold hover:bg-emerald-500/30'>Approve &amp; Assign Role</button>")
-                            .append("</form>")
-                            .append("<form action='/action' method='post' class='mt-2'>")
-                            .append("<input type='hidden' name='action' value='bridge_user_deny'>")
-                            .append("<input type='hidden' name='username' value='").append(username).append("'>")
-                            .append("<button class='px-3 py-1 rounded bg-rose-500/20 text-rose-300 text-xs font-semibold hover:bg-rose-500/30'>Deny</button>")
-                            .append("</form>");
-                }
-                pendingBridgeHtml.append("</div>");
-            }
-        }
-        if (pendingBridgeHtml.length() == 0) {
-            pendingBridgeHtml.append("<p class='text-xs text-slate-500'>No pending bridge users.</p>");
-        }
-
-        String owner2faHtml = "";
+        // Owner 2FA + invite in one row
+        html.append("<div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px;align-items:start\">");
         if (actorIsMainAdmin) {
             WebAuth webAuth = new WebAuth(Dash.getInstance());
-            String owner2faCode = webAuth.getCurrentOwner2faCode();
-            int owner2faSecs = webAuth.getOwner2faSecondsRemaining();
-            owner2faHtml = "<div class='mb-6 p-5 rounded-2xl bg-amber-500/5 border border-amber-500/25'>"
-                    + "<div class='flex items-center gap-3 mb-3'>"
-                    + "<span class='material-symbols-outlined text-amber-400'>verified_user</span>"
-                    + "<h3 class='text-sm font-bold text-white uppercase tracking-wider'>Owner 2FA Code</h3>"
-                    + "</div>"
-                    + "<p class='text-xs text-slate-400 mb-3'>Current 30-second TOTP code for invite registration:</p>"
-                    + "<div class='rounded-xl bg-slate-900/80 border border-slate-700 px-5 py-4 mb-3 inline-block'>"
-                    + "<p class='text-3xl text-amber-400 font-mono tracking-[0.3em] font-bold'>" + owner2faCode + "</p>"
-                    + "<p class='text-[11px] text-slate-500 mt-1'>Refreshes in ~" + owner2faSecs + "s</p>"
-                    + "</div>"
-                    + "<br><form action='/action' method='post'>"
-                    + "<input type='hidden' name='action' value='owner_2fa_regen'>"
-                    + "<button class='px-4 py-2 rounded-lg bg-amber-500/20 text-amber-300 text-xs font-semibold hover:bg-amber-500 hover:text-black transition-all'>Regenerate Secret</button>"
-                    + "</form>"
-                    + "</div>";
+            String code = webAuth.getCurrentOwner2faCode();
+            int secs = webAuth.getOwner2faSecondsRemaining();
+            html.append(M3.section("verified_user", "Owner 2FA code", null,
+                    "<div style=\"font-size:13px;color:var(--onv)\">Current 30-second TOTP code invited users enter during registration.</div>"
+                            + "<div style=\"display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:16px 20px;border-radius:24px;background:var(--bg)\">"
+                            + "<span id=\"tfa-code\" style=\"font:800 36px/44px 'JetBrains Mono',monospace;letter-spacing:.3em;color:var(--p)\">" + M3.esc(code) + "</span>"
+                            + "<span style=\"font-size:13px;color:var(--onv)\">Refreshes in ~<span id=\"tfa-secs\">" + secs + "</span>s</span></div>"
+                            + "<div>" + M3.actionForm("owner_2fa_regen", M3.confirm("key_off", "Regenerate the owner 2FA secret?", "Codes from the old secret stop working immediately.", "Regenerate", true),
+                            M3.button("warn", "autorenew", "Regenerate secret", null)) + "</div>"));
         }
+        html.append(M3.section("person_add", "Invite a user", null,
+                "<form action=\"/action\" method=\"post\" style=\"display:grid;grid-template-columns:1fr 1fr;gap:16px 8px;margin:4px 0 0;align-items:end\">" + M3.hidden("action", "invite_generate")
+                        + M3.field("Target player (optional)", "<input name='player' autocomplete='off'>", null)
+                        + M3.field("Role", "<select name='role'>" + roleOptions + "</select>", null)
+                        + "<div style=\"grid-column:1/-1\">" + M3.field("Extra permissions (comma-separated)", "<input name='permissions' autocomplete='off' placeholder='dash.web.files.read'>", null) + "</div>"
+                        + "<div style=\"grid-column:1/-1;display:flex;justify-content:flex-end\">" + M3.button("filled", "key", "Generate invite code", null) + "</div></form>"));
+        html.append("</div>");
 
-        String content = HtmlTemplate.statsHeader()
-                + "<main class='flex-1 p-6 overflow-auto'><div class='rounded-3xl bg-glass-surface backdrop-blur-xl border border-glass-border p-6'>"
-                + "<h2 class='text-xl font-bold text-white mb-4'>User & Role Management</h2>"
-                + owner2faHtml
-                + codeBox
-                + messageBox
-                + "<div class='mb-6 p-4 rounded-xl border border-white/10 bg-black/20'>"
-                + "<h3 class='text-sm font-bold text-white uppercase tracking-wider mb-2'>Pending Registration Approval</h3>"
-                + (actorIsMainAdmin
-                        ? "<p class='text-xs text-slate-400 mb-3'>MAIN_ADMIN must confirm new registrations here.</p>"
-                        : "<p class='text-xs text-slate-500 mb-3'>Read-only: only MAIN_ADMIN can approve.</p>")
-                + "<div class='flex flex-col gap-2'>" + pendingHtml + "</div>"
-                + "</div>"
-                + "<div class='mb-6 p-4 rounded-xl border border-white/10 bg-black/20'>"
-                + "<h3 class='text-sm font-bold text-white uppercase tracking-wider mb-2'>PENDING NEODASH SSO BRIDGE USERS</h3>"
-                + (actorIsMainAdmin
-                        ? "<p class='text-xs text-slate-400 mb-3'>Allow requires role selection and optional extra permissions.</p>"
-                        : "<p class='text-xs text-slate-500 mb-3'>Read-only: only MAIN_ADMIN can approve or deny bridge users.</p>")
-                + "<div class='flex flex-col gap-2'>" + pendingBridgeHtml + "</div>"
-                + "</div>"
-                + "<form action='/action' method='post' class='grid grid-cols-1 md:grid-cols-4 gap-3 mb-6'>"
-                + "<input type='hidden' name='action' value='invite_generate'>"
-                + "<input name='player' placeholder='Target player name (optional)' class='bg-slate-900 border border-slate-700 rounded px-3 py-2'>"
-                + "<select name='role' class='bg-slate-900 border border-slate-700 rounded px-3 py-2'>" + roleOptions + "</select>"
-                + "<input name='permissions' placeholder='Extra perms, comma-separated' class='bg-slate-900 border border-slate-700 rounded px-3 py-2'>"
-                + "<button class='bg-primary text-black rounded px-4 py-2 font-semibold'>Generate Invite Code</button>"
-                + "</form>"
-                + "<div class='grid grid-cols-1 md:grid-cols-2 gap-3'>" + usersHtml + "</div>"
-                + "</div></main>"
-                + HtmlTemplate.statsScript();
+        // Pending registrations + bridge users
+        boolean anyPending = (pendingRegistrations != null && !pendingRegistrations.isEmpty()) || (pendingBridgeUsers != null && !pendingBridgeUsers.isEmpty());
+        StringBuilder pending = new StringBuilder();
+        if (pendingRegistrations != null) {
+            for (dash.RegistrationApprovalManager.PendingRegistration p : pendingRegistrations) {
+                String actions = actorIsMainAdmin
+                        ? "<div style=\"display:flex;gap:4px\">"
+                        + M3.actionForm("registration_approve", "data-toast=\"Registration approved\"", M3.button("filled", "check", "Approve", null), "request_id", p.id())
+                        + M3.actionForm("registration_deny", M3.confirm("block", "Deny " + p.username() + "?", "The registration request is discarded.", "Deny", true), M3.button("danger", "close", "Deny", null), "request_id", p.id())
+                        + "</div>" : "";
+                pending.append(M3.row("how_to_reg", M3.esc(p.username()) + " <span style=\"font:500 12px 'JetBrains Mono',monospace;color:var(--onv)\">" + M3.esc(p.id()) + "</span>",
+                        "Role " + M3.esc(p.role()) + " · linked " + M3.esc(p.linkedPlayer()) + " · from " + M3.esc(p.requestedFromIp() == null ? "-" : p.requestedFromIp())
+                                + (p.permissions() == null || p.permissions().isEmpty() ? ""
+                                : " · extra rights: " + M3.esc(String.join(", ", p.permissions()))
+                                + (p.permissions().stream().anyMatch(x -> x != null && (x.equals("*") || x.endsWith(".*"))) ? " " + M3.chip("wildcard", "warn") : "")),
+                        actions, null));
+            }
+        }
+        if (pendingBridgeUsers != null) {
+            for (WebAuth.UserInfo b : pendingBridgeUsers) {
+                String actions = actorIsMainAdmin
+                        ? "<form action=\"/action\" method=\"post\" data-toast=\"Bridge user approved\" style=\"display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0\">" + M3.hidden("action", "bridge_user_allow") + M3.hidden("username", b.username())
+                        + "<select name='role' aria-label='Role' style=\"height:40px;border-radius:12px;border:1px solid var(--ol);background:transparent;color:var(--on);padding:0 10px\">" + roleOptions + "</select>"
+                        + "<input name='permissions' aria-label='Extra permissions' placeholder='Extra perms (optional)' style=\"height:48px;border-radius:12px;border:1px solid var(--ol);background:transparent;color:var(--on);padding:0 12px;width:180px\">"
+                        + M3.button("filled", "check", "Approve", null) + "</form>"
+                        + M3.actionForm("bridge_user_deny", M3.confirm("block", "Deny " + toDisplayName(b.username()) + "?", "The NeoDash user cannot sign in to this panel.", "Deny", true), M3.button("danger", "close", null, "aria-label=\"Deny\""), "username", b.username())
+                        : "";
+                pending.append(M3.row("hub", M3.esc(toDisplayName(b.username())) + " " + M3.chip("NeoDash", "info"), "Waiting for approval", actions, null));
+            }
+        }
+        html.append(M3.section("pending_actions", "Pending approvals", anyPending ? M3.chip(String.valueOf((pendingRegistrations == null ? 0 : pendingRegistrations.size()) + (pendingBridgeUsers == null ? 0 : pendingBridgeUsers.size())), "warn") : null,
+                (actorIsMainAdmin ? "" : "<div style=\"font-size:13px;color:var(--onv)\">Read-only: only the MAIN_ADMIN can approve registrations and NeoDash users.</div>")
+                        + (pending.length() == 0 ? M3.empty("task_alt", "Nothing waiting", "New registrations and NeoDash SSO users appear here for approval.")
+                        : "<div style=\"display:flex;flex-direction:column;gap:4px\">" + pending + "</div>")));
 
-        return HtmlTemplate.page("Users", "/users", content);
+        // Users
+        html.append("<div style=\"display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px\">");
+        for (WebAuth.UserInfo user : users.values()) {
+            String username = user.username();
+            String display = toDisplayName(username);
+            String selectedRole = "MAIN_ADMIN".equalsIgnoreCase(user.role()) ? "ADMIN" : user.role();
+            int userRoleValue = user.mainAdmin() ? highestRoleValue + 1 : roleValues.getOrDefault(selectedRole.toUpperCase(Locale.ROOT), 0);
+            boolean canManage = actorIsMainAdmin || (!user.mainAdmin() && userRoleValue < actorRoleValue);
+            StringBuilder opts = new StringBuilder();
+            for (String role : roles) {
+                int v = roleValues.getOrDefault(role.toUpperCase(Locale.ROOT), 0);
+                boolean assignable = actorIsMainAdmin || v < actorRoleValue;
+                opts.append("<option value='").append(M3.esc(role)).append("'").append(assignable ? "" : " disabled").append(role.equalsIgnoreCase(selectedRole) ? " selected" : "")
+                        .append(" title=\"v=").append(v).append("\">").append(M3.esc(role)).append("</option>");
+            }
+            html.append("<article style=\"background:var(--scl);border-radius:28px;padding:18px;display:flex;flex-direction:column;gap:14px;transition:border-radius .3s var(--std),background .2s\" style-hover=\"border-radius:32px;background:var(--scn)\">")
+                    .append("<div style=\"display:flex;align-items:center;gap:14px\">").append(M3.avatar(display, M3.indexFor(display), 56, 22, 800, null))
+                    .append("<div style=\"flex:1;min-width:0\"><div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\"><span style=\"font-size:17px;line-height:24px;font-weight:650\">").append(M3.esc(display)).append("</span>")
+                    .append(user.mainAdmin() ? M3.chip("MAIN ADMIN", "warn") : "").append(user.bridgeUser() ? M3.chip("NEODASH", "ok") : "").append(username.equals(actorUsername) ? M3.chip("You", "primary") : "")
+                    .append("</div><div style=\"font-size:12.5px;color:var(--onv)\">")
+                    .append(user.bridgeUser() ? "Origin: NeoDash SSO" : "Linked player: " + M3.esc(user.linkedPlayer() == null || user.linkedPlayer().isBlank() ? "none" : user.linkedPlayer()))
+                    .append("</div></div></div>")
+                    .append("<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:8px\"><div style=\"background:var(--bg);border-radius:16px;padding:10px 12px\"><div style=\"font-size:12px;font-weight:600;letter-spacing:.5px;color:var(--onv)\">ROLE</div><div style=\"font-size:14px;font-weight:600;color:var(--p)\">")
+                    .append(M3.esc(user.role())).append("</div></div><div style=\"background:var(--bg);border-radius:16px;padding:10px 12px\"><div style=\"font-size:12px;font-weight:600;letter-spacing:.5px;color:var(--onv)\">RANK VALUE</div><div style=\"font-size:14px;font-weight:600\">")
+                    .append(userRoleValue).append("</div></div></div>");
+            if (canManage) {
+                html.append("<form action=\"/action\" method=\"post\" data-toast=\"Role updated\" style=\"display:flex;gap:8px;align-items:center;margin:0\">").append(M3.hidden("action", "user_set_role")).append(M3.hidden("username", username))
+                        .append("<div style=\"flex:1;min-width:0\">").append(M3.field("Role", "<select name='role'>" + opts + "</select>", null)).append("</div>")
+                        .append(M3.button("tonal", "save", "Update", null)).append("</form>");
+            } else {
+                html.append("<div style=\"font-size:12px;color:var(--onv)\">You can only manage users below your own rank value.</div>");
+            }
+            html.append("<div style=\"display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap\">");
+            if (actorIsMainAdmin && !user.mainAdmin()) {
+                html.append(M3.actionForm("user_make_main_admin", M3.confirm("shield_person", "Make " + display + " the main admin?", "The MAIN_ADMIN role moves to this account.", "Transfer", true),
+                        M3.button("outline", "shield_person", "Make main admin", null), "username", username));
+            }
+            if (canManage) {
+                html.append(M3.actionForm("user_delete", M3.confirm("delete", "Delete " + display + "?", "The account is removed and its sessions end immediately.", "Delete user", true),
+                        M3.button("text", "delete", "Delete", null).replace("color:var(--p)", "color:var(--e)").replace("style-hover=\"background:var(--sch)\"", "style-hover=\"background:var(--ec);color:var(--oec)\""),
+                        "username", username));
+            }
+            html.append("</div></article>");
+        }
+        html.append("</div></div>");
+        if (actorIsMainAdmin) {
+            html.append("<script>(function(){var s=document.getElementById('tfa-secs');if(!s)return;var n=+s.textContent;m3.every(function(){n--;if(n<=0){var typing=[].some.call(document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([readonly]),textarea'),function(i){return i.value;});if(typing){n=30;return;}n=30;fetch(location.pathname+location.search,{credentials:'same-origin',cache:'no-store'}).then(function(r){return r.ok&&!r.redirected?r.text():null;}).then(function(h){if(!h)return;var d=new DOMParser().parseFromString(h,'text/html'),c=d.getElementById('tfa-code'),t=d.getElementById('tfa-secs'),cur=document.getElementById('tfa-code');if(c&&cur&&cur.textContent!==c.textContent){cur.textContent=c.textContent;if(cur.animate&&!m3.reduced())cur.animate([{opacity:0},{opacity:1}],{duration:200,easing:m3.STD});}if(t)n=Math.max(1,+t.textContent||30);}).catch(function(){});return;}s.textContent=n;},1000);})();</script>");
+        }
+        return HtmlTemplate.page("Users", "/users", html.toString());
     }
 
     private static String toDisplayName(String username) {
@@ -246,4 +158,3 @@ public class UsersPage {
         return username;
     }
 }
-

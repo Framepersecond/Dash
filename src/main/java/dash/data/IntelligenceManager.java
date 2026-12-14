@@ -120,6 +120,9 @@ public final class IntelligenceManager {
                 statement.executeUpdate("CREATE TABLE IF NOT EXISTS intel_war_rooms(id TEXT PRIMARY KEY,title TEXT NOT NULL,severity TEXT NOT NULL,status TEXT NOT NULL,commander TEXT NOT NULL,summary TEXT NOT NULL,public_message TEXT NOT NULL,created_at INTEGER NOT NULL,closed_at INTEGER NOT NULL)");
                 statement.executeUpdate("CREATE TABLE IF NOT EXISTS intel_war_updates(id TEXT PRIMARY KEY,room_id TEXT NOT NULL,author TEXT NOT NULL,message TEXT NOT NULL,kind TEXT NOT NULL,created_at INTEGER NOT NULL)");
                 statement.executeUpdate("CREATE TABLE IF NOT EXISTS intel_status(component TEXT PRIMARY KEY,status TEXT NOT NULL,message TEXT NOT NULL,updated_by TEXT NOT NULL,updated_at INTEGER NOT NULL)");
+                statement.executeUpdate("CREATE TABLE IF NOT EXISTS intel_status_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)");
+                statement.executeUpdate("CREATE TABLE IF NOT EXISTS intel_status_notices(id TEXT PRIMARY KEY,status TEXT NOT NULL,title TEXT NOT NULL,message TEXT NOT NULL,author TEXT NOT NULL,created_at INTEGER NOT NULL)");
+                for (String ddl : AutopilotEngine.SCHEMA) statement.executeUpdate(ddl);
                 statement.executeUpdate("CREATE INDEX IF NOT EXISTS idx_intel_support_status ON intel_support(status,updated_at)");
                 statement.executeUpdate("CREATE INDEX IF NOT EXISTS idx_intel_grants_user ON intel_temp_grants(username,expires_at)");
                 statement.executeUpdate("CREATE INDEX IF NOT EXISTS idx_intel_approvals_action ON intel_approvals(action,status,expires_at)");
@@ -140,6 +143,11 @@ public final class IntelligenceManager {
             statement.execute("PRAGMA foreign_keys=ON");
         }
         return connection;
+    }
+
+    /** Connection to the intelligence database for collaborators such as the Autopilot journal; callers close it. */
+    public Connection openConnection() throws SQLException {
+        return connect();
     }
 
     // Shadow Boot Lab
@@ -183,14 +191,91 @@ public final class IntelligenceManager {
         String status = "failed";
         String summary = "No compatible server launcher was found.";
         StringBuilder output = new StringBuilder();
-        Process process = null;
         try {
             if (!workspace.startsWith(shadowDir)) throw new IOException("Unsafe Shadow Lab path.");
+            LabResult result = bootLab(workspace, LabOptions.standard(), output);
+            if (result.reachedReady()) {
+                status = "passed";
+                summary = "Isolated server reached ready state on loopback and shut down cleanly.";
+            } else {
+                summary = "Isolated server did not reach ready state within 90 seconds.";
+            }
+        } catch (Exception ex) {
+            summary = "Shadow startup failed safely: " + clean(ex.getMessage(), 500, "unknown error");
+        } finally {
+            finishShadowLab(id, status, summary, output.toString());
+            deleteTree(workspace);
+        }
+    }
+
+    /**
+     * Options of a lab boot started by another feature (the plugin update trial).
+     *
+     * @param prepare        changes the workspace after the server files were copied and before the boot (may be null)
+     * @param extraFolders   more folders of the server root to copy (for example {@code cache}, so Paper does not download its server jar)
+     * @param timeoutSeconds how long the boot may take before it is killed
+     * @param settleSeconds  how long the lab keeps running after "Done" so late errors show up
+     * @param heapMb         heap cap of the lab JVM
+     * @param maxOutputChars console capture limit
+     */
+    public record LabOptions(java.util.function.Consumer<Path> prepare, List<String> extraFolders, int timeoutSeconds,
+            int settleSeconds, int heapMb, int maxOutputChars) {
+        public static LabOptions standard() {
+            return new LabOptions(null, List.of(), 90, 0, 768, 64_000);
+        }
+    }
+
+    /** How a lab boot ended, with the console it printed. */
+    public record LabResult(boolean launched, boolean reachedReady, boolean timedOut, long durationMillis, List<String> lines,
+            String note) {
+    }
+
+    /**
+     * Runs the Shadow Boot Lab synchronously for another feature: a copy of the server (plugins, config, libraries) in a
+     * private workspace, booted on a free loopback port with resource caps, stopped after the boot (and the settle time).
+     * The live server's files are only read. The workspace is deleted afterwards.
+     */
+    public LabResult runLab(LabOptions options) {
+        String id = "run-" + UUID.randomUUID();
+        Path workspace = shadowDir.resolve(id).normalize();
+        StringBuilder output = new StringBuilder();
+        long started = System.currentTimeMillis();
+        try {
+            if (!workspace.startsWith(shadowDir)) throw new IOException("Unsafe Shadow Lab path.");
+            return bootLab(workspace, options, output);
+        } catch (Exception ex) {
+            return new LabResult(false, false, false, System.currentTimeMillis() - started, outputLines(output),
+                    clean(ex.getMessage(), 300, "The lab could not be started."));
+        } finally {
+            deleteTree(workspace);
+        }
+    }
+
+    private static List<String> outputLines(StringBuilder output) {
+        synchronized (output) {
+            return List.of(output.toString().split("\\R"));
+        }
+    }
+
+    private LabResult bootLab(Path workspace, LabOptions options, StringBuilder output) throws Exception {
+        Process process = null;
+        long started = System.currentTimeMillis();
+        try {
             Path launcher = discoverServerLauncher().orElseThrow(() -> new IOException("No server launcher JAR found."));
             Files.createDirectories(workspace);
             Path labJar = workspace.resolve("server.jar");
             Files.copy(launcher, labJar, StandardCopyOption.REPLACE_EXISTING);
             copyShadowInputs(workspace);
+            if (!options.extraFolders().isEmpty()) {
+                long[] budget = {1536L * 1024L * 1024L};
+                int[] files = {0};
+                for (String folder : options.extraFolders()) {
+                    Path source = serverRoot.resolve(folder).normalize();
+                    if (!source.startsWith(serverRoot) || !Files.isDirectory(source) || Files.isSymbolicLink(source)) continue;
+                    copyTreeBounded(source, workspace.resolve(folder), budget, files);
+                }
+            }
+            if (options.prepare() != null) options.prepare().accept(workspace);
             int labPort;
             try (ServerSocket socket = new ServerSocket(0)) {
                 labPort = socket.getLocalPort();
@@ -217,19 +302,20 @@ public final class IntelligenceManager {
             Files.writeString(workspace.resolve("eula.txt"), "eula=true\n", StandardCharsets.UTF_8);
 
             Path java = Path.of(System.getProperty("java.home"), "bin", isWindows() ? "java.exe" : "java");
-            ProcessBuilder builder = new ProcessBuilder(java.toString(), "-Xms256M", "-Xmx768M",
+            ProcessBuilder builder = new ProcessBuilder(java.toString(), "-Xms256M", "-Xmx" + Math.max(256, options.heapMb()) + "M",
                     "-Ddash.shadowLab=true", "-jar", "server.jar", "--nogui");
             builder.directory(workspace.toFile());
             builder.redirectErrorStream(true);
             process = builder.start();
             Process running = process;
             AtomicBoolean ready = new AtomicBoolean(false);
+            int outputLimit = Math.max(8_000, options.maxOutputChars());
             Thread reader = Thread.startVirtualThread(() -> {
                 try (BufferedReader lines = new BufferedReader(new InputStreamReader(running.getInputStream(), StandardCharsets.UTF_8))) {
                     String line;
                     while ((line = lines.readLine()) != null) {
                         synchronized (output) {
-                            if (output.length() < 64_000) output.append(line).append('\n');
+                            if (output.length() < outputLimit) output.append(line).append('\n');
                         }
                         String lower = line.toLowerCase(Locale.ROOT);
                         if ((lower.contains("done (") && lower.contains("for help"))
@@ -238,28 +324,30 @@ public final class IntelligenceManager {
                 } catch (IOException ignored) {
                 }
             });
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(90);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(Math.max(10, options.timeoutSeconds()));
             while (process.isAlive() && !ready.get() && System.nanoTime() < deadline) Thread.sleep(200L);
-            if (ready.get()) {
-                try (BufferedWriter stdin = process.outputWriter(StandardCharsets.UTF_8)) {
-                    stdin.write("stop\n");
-                    stdin.flush();
+            boolean reached = ready.get();
+            boolean timedOut = !reached && process.isAlive();
+            if (reached) {
+                long settleUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(Math.max(0, options.settleSeconds()));
+                while (process.isAlive() && System.nanoTime() < settleUntil) Thread.sleep(200L);
+                if (process.isAlive()) {
+                    try (BufferedWriter stdin = process.outputWriter(StandardCharsets.UTF_8)) {
+                        stdin.write("stop\n");
+                        stdin.flush();
+                    }
+                    if (!process.waitFor(20, TimeUnit.SECONDS)) process.destroyForcibly();
                 }
-                if (!process.waitFor(20, TimeUnit.SECONDS)) process.destroyForcibly();
-                status = "passed";
-                summary = "Isolated server reached ready state on loopback and shut down cleanly.";
             } else {
                 if (process.isAlive()) process.destroyForcibly();
                 process.waitFor(10, TimeUnit.SECONDS);
-                summary = "Isolated server did not reach ready state within 90 seconds.";
             }
             reader.join(2_000L);
+            return new LabResult(true, reached, timedOut, System.currentTimeMillis() - started, outputLines(output),
+                    reached ? "" : timedOut ? "The boot did not finish within " + options.timeoutSeconds() + " seconds." : "The server exited before it was ready.");
         } catch (Exception ex) {
-            summary = "Shadow startup failed safely: " + clean(ex.getMessage(), 500, "unknown error");
             if (process != null && process.isAlive()) process.destroyForcibly();
-        } finally {
-            finishShadowLab(id, status, summary, output.toString());
-            deleteTree(workspace);
+            throw ex;
         }
     }
 
@@ -340,46 +428,198 @@ public final class IntelligenceManager {
     // Root Cause Explorer
 
     public RootCauseReport rootCauseReport() {
+        AutopilotEngine engine = autopilot;
+        AutopilotModels.Analysis analysis = engine != null ? engine.diagnose() : autopilotAnalysis();
         List<String> evidence = new ArrayList<>();
         List<String> recommendations = new ArrayList<>();
         String severity = "info";
         String summary = "No strong failure signature was detected in the current log window.";
-        List<String> lines = recentLogLines(2_000);
-        Map<String, String> signatures = new LinkedHashMap<>();
-        signatures.put("outofmemoryerror", "The JVM exhausted available memory.");
-        signatures.put("watchdog", "The server watchdog detected a stalled tick.");
-        signatures.put("noclassdeffounderror", "A plugin or mod dependency is missing or incompatible.");
-        signatures.put("mixin apply failed", "A mod mixin could not be applied to this game version.");
-        signatures.put("failed to load plugin", "A plugin failed during loader initialization.");
-        signatures.put("address already in use", "The configured network port is already occupied.");
-        signatures.put("no space left on device", "The server storage volume is full.");
-        signatures.put("corrupt", "A file or world resource appears corrupted.");
-        signatures.put("exception", "An unhandled exception appears in the recent server log.");
-        for (int i = lines.size() - 1; i >= 0; i--) {
-            String line = lines.get(i);
-            String lower = line.toLowerCase(Locale.ROOT);
-            for (Map.Entry<String, String> signature : signatures.entrySet()) {
-                if (lower.contains(signature.getKey())) {
-                    if (evidence.size() < 12) evidence.add(clean(line, 500, ""));
-                    if ("info".equals(severity)) {
-                        severity = signature.getKey().equals("exception") ? "warning" : "critical";
-                        summary = signature.getValue();
-                    }
+        List<AutopilotModels.Diagnosis> diagnoses = analysis.diagnoses();
+        if (!diagnoses.isEmpty()) {
+            AutopilotModels.Diagnosis top = diagnoses.get(0);
+            severity = "critical".equals(top.severity()) ? "critical" : "warning";
+            summary = top.title() + (top.culprit().isArtifact() ? " (" + top.confidence() + "% sure)" : "");
+            for (AutopilotModels.Diagnosis diagnosis : diagnoses.stream().limit(3).toList()) {
+                for (AutopilotModels.EvidenceLine line : diagnosis.evidence()) {
+                    if (evidence.size() < 12) evidence.add(clean(line.text(), 500, ""));
+                }
+                for (AutopilotModels.RecommendedAction action : diagnosis.recommendedActions()) {
+                    String text = action.reason() + " (" + diagnosis.confidence() + "% sure)";
+                    if (!recommendations.contains(text) && recommendations.size() < 6) recommendations.add(text);
                 }
             }
         }
         List<Path> changed = recentlyChangedStateFiles(TimeUnit.HOURS.toMillis(24), 12);
         for (Path path : changed) evidence.add("Changed recently: " + relative(path));
-        if (summary.contains("memory")) recommendations.add("Increase the memory ceiling only after checking plugin resource attribution.");
-        if (summary.contains("dependency") || summary.contains("mixin")) recommendations.add("Review the Dependency & Impact Map and Supply Chain Center before restart.");
-        if (summary.contains("port")) recommendations.add("Choose a free server port or stop the conflicting process.");
-        if (summary.contains("storage")) recommendations.add("Open Storage Intelligence and apply the retention preview.");
+        String category = diagnoses.isEmpty() ? "" : diagnoses.get(0).category();
+        if ("MEMORY".equals(category)) recommendations.add("Increase the memory ceiling only after checking plugin resource attribution.");
+        if ("DEPENDENCY".equals(category) || "MIXIN".equals(category)) recommendations.add("Review the Dependency & Impact Map and Supply Chain Center before restart.");
+        if ("PORT".equals(category)) recommendations.add("Choose a free server port or stop the conflicting process.");
+        if ("DISK".equals(category)) recommendations.add("Open Storage Intelligence and apply the retention preview.");
         if (changed.stream().anyMatch(path -> path.getFileName().toString().endsWith(".jar"))) {
             recommendations.add("Run Shadow Boot Lab or Guided Safe Mode for the recently changed artifact.");
         }
         if (recommendations.isEmpty()) recommendations.add("Capture a State Time Machine snapshot before further diagnosis.");
         return new RootCauseReport(severity, summary, List.copyOf(evidence.stream().limit(20).toList()),
                 List.copyOf(recommendations));
+    }
+
+    // Autopilot integration: platform callbacks for AutopilotEngine and its diagnosis input
+
+    private static final Pattern PLUGIN_MAIN = Pattern.compile("(?im)^\\s*main\\s*:\\s*['\"]?([\\w.$]+)");
+    private static final Pattern PLUGIN_PREFIX = Pattern.compile("(?im)^\\s*prefix\\s*:\\s*['\"]?([^'\"\\r\\n#]+)");
+    private static final Pattern FABRIC_ENTRYPOINT = Pattern.compile("\"(?:main|server|client|init)\"\\s*:\\s*\\[?\\s*\"([\\w.$]+)\"");
+    private static final Pattern FABRIC_MIXIN = Pattern.compile("\"([\\w.\\-]+?)\\.mixins?\\.json\"");
+    private static final List<String> SHADED_LIBRARY_PREFIXES = List.of("com.google.", "org.apache.", "org.slf4j.", "kotlin.",
+            "kotlinx.", "org.jetbrains.", "javax.", "io.netty.", "org.json.", "org.yaml.", "com.zaxxer.", "org.intellij.",
+            "net.kyori.", "org.checkerframework.", "com.mysql.", "org.sqlite.", "org.mariadb.", "org.bstats.", "com.fasterxml.");
+
+    private record CachedArtifact(long modified, long size, AutopilotModels.ArtifactInfo info) { }
+
+    private final java.util.Map<String, CachedArtifact> artifactInfoCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile AutopilotEngine autopilot;
+
+    /** Diagnosis of the current log window with this manager's own log and artifact data; no side effects. */
+    public AutopilotModels.Analysis autopilotAnalysis() {
+        return AutopilotDiagnosis.analyze(recentLogLines(AutopilotEngine.LOG_WINDOW_LINES), autopilotArtifacts(),
+                System.currentTimeMillis(), ZoneId.systemDefault(), AutopilotModels.Hints.none(),
+                lastModifiedSafe(serverRoot.resolve("logs/latest.log")));
+    }
+
+    /** Installed plugins and mods with the descriptor data the diagnosis needs, cached per file version. */
+    public List<AutopilotModels.ArtifactInfo> autopilotArtifacts() {
+        List<AutopilotModels.ArtifactInfo> rows = new ArrayList<>();
+        for (Path artifact : artifactPaths()) rows.add(autopilotInfo(artifact));
+        return List.copyOf(rows);
+    }
+
+    private AutopilotModels.ArtifactInfo autopilotInfo(Path artifact) {
+        long modified = lastModifiedSafe(artifact);
+        long size;
+        try { size = Files.size(artifact); } catch (IOException ex) { size = -1L; }
+        CachedArtifact cached = artifactInfoCache.get(artifact.toString());
+        if (cached != null && cached.modified() == modified && cached.size() == size) return cached.info();
+        ArtifactDescriptor descriptor = descriptor(artifact);
+        String fileName = artifact.getFileName().toString();
+        Set<String> aliases = new LinkedHashSet<>();
+        Set<String> mainPackages = new LinkedHashSet<>();
+        Map<String, Integer> packageCounts = new HashMap<>();
+        try (JarFile jar = new JarFile(artifact.toFile(), false)) {
+            for (String name : List.of("plugin.yml", "paper-plugin.yml")) {
+                JarEntry plugin = jar.getJarEntry(name);
+                if (plugin == null) continue;
+                String text = readTextBounded(jar.getInputStream(plugin), 512_000L);
+                Matcher main = PLUGIN_MAIN.matcher(text);
+                if (main.find()) mainPackages.add(packageOf(main.group(1)));
+                Matcher prefix = PLUGIN_PREFIX.matcher(text);
+                if (prefix.find()) aliases.add(clean(prefix.group(1), 60, ""));
+            }
+            JarEntry fabric = jar.getJarEntry("fabric.mod.json");
+            if (fabric != null) {
+                String text = readTextBounded(jar.getInputStream(fabric), 512_000L);
+                Matcher entry = FABRIC_ENTRYPOINT.matcher(text);
+                while (entry.find()) mainPackages.add(packageOf(entry.group(1)));
+                Matcher mixin = FABRIC_MIXIN.matcher(text);
+                while (mixin.find()) aliases.add(mixin.group(1));
+            }
+            var entries = jar.entries();
+            int scanned = 0;
+            while (entries.hasMoreElements() && scanned++ < 30_000) {
+                String name = entries.nextElement().getName();
+                if (!name.endsWith(".class")) continue;
+                String[] parts = name.substring(0, name.length() - ".class".length()).split("/");
+                if (parts.length < 2) continue;
+                String pkg = String.join(".", java.util.Arrays.copyOf(parts, Math.min(3, parts.length - 1)));
+                if (SHADED_LIBRARY_PREFIXES.stream().anyMatch(prefix -> (pkg + ".").startsWith(prefix))) continue;
+                packageCounts.merge(pkg, 1, Integer::sum);
+            }
+        } catch (Exception ignored) {
+        }
+        List<String> packages = packageCounts.entrySet().stream()
+                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                .limit(6).map(Map.Entry::getKey).toList();
+        if (mainPackages.isEmpty() && !packages.isEmpty()) mainPackages.add(packages.get(0));
+        mainPackages.removeIf(String::isBlank);
+        AutopilotModels.ArtifactInfo info = new AutopilotModels.ArtifactInfo(fileName, artifact.getParent().getFileName().toString(),
+                descriptor.id(), descriptor.loader(), List.copyOf(aliases), List.copyOf(mainPackages), packages,
+                descriptor.dependencies(), descriptor.optionalDependencies(), modified);
+        artifactInfoCache.put(artifact.toString(), new CachedArtifact(modified, size, info));
+        return info;
+    }
+
+    private static String packageOf(String className) {
+        int dot = className.lastIndexOf('.');
+        return dot > 0 ? className.substring(0, dot) : className;
+    }
+
+    /**
+     * Creates the Autopilot engine wired to this manager (log, artifacts, snapshots, quarantine, retention, guardrails).
+     * The host supplies configuration, runtime facts, notification delivery and the restart call.
+     */
+    public AutopilotEngine createAutopilotEngine(AutopilotModels.Config config, AutopilotModels.RuntimeInfo runtime,
+            AutopilotModels.Notifier notifier, java.util.function.Function<String, AutopilotModels.ActionOutcome> restarter) {
+        return createAutopilotEngine(config, runtime, notifier, restarter, java.time.Clock.systemDefaultZone());
+    }
+
+    public AutopilotEngine createAutopilotEngine(AutopilotModels.Config config, AutopilotModels.RuntimeInfo runtime,
+            AutopilotModels.Notifier notifier, java.util.function.Function<String, AutopilotModels.ActionOutcome> restarter,
+            java.time.Clock clock) {
+        AutopilotModels.LogSource log = new AutopilotModels.LogSource() {
+            @Override public List<String> recentLines(int limit) { return recentLogLines(limit); }
+            @Override public long lastModifiedMillis() { return lastModifiedSafe(serverRoot.resolve("logs/latest.log")); }
+        };
+        AutopilotModels.ActionBackend backend = new AutopilotModels.ActionBackend() {
+            @Override public Optional<String> captureSnapshot(String label, String actor) {
+                return captureStateSnapshot(label, actor).map(StateSnapshot::id);
+            }
+
+            @Override public AutopilotModels.ActionOutcome quarantine(String artifactFile, String actor) {
+                return quarantineArtifactTracked(artifactFile, actor);
+            }
+
+            @Override public AutopilotModels.ActionOutcome restoreQuarantine(String quarantineId, String actor) {
+                String message = restoreQuarantinedArtifact(quarantineId);
+                return new AutopilotModels.ActionOutcome(message.startsWith("Quarantined artifact restored"), message, "");
+            }
+
+            @Override public AutopilotModels.ActionOutcome restoreSnapshot(String snapshotId, String actor) {
+                String message = restoreState(snapshotId, actor);
+                return new AutopilotModels.ActionOutcome(message.startsWith("State Time Machine restored"), message, "");
+            }
+
+            @Override public Optional<String> latestSnapshotBefore(long timeMillis) {
+                try (Connection connection = connect(); PreparedStatement ps = connection.prepareStatement(
+                        "SELECT id FROM intel_snapshots WHERE created_at<? ORDER BY created_at DESC LIMIT 1")) {
+                    ps.setLong(1, timeMillis);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        return rs.next() ? Optional.of(rs.getString(1)) : Optional.empty();
+                    }
+                } catch (SQLException ex) {
+                    return Optional.empty();
+                }
+            }
+
+            @Override public int retentionCandidates() { return retentionPreview().files(); }
+
+            @Override public AutopilotModels.ActionOutcome applyRetention(String actor) {
+                return AutopilotModels.ActionOutcome.ok(IntelligenceManager.this.applyRetention(actor));
+            }
+
+            @Override public AutopilotModels.ActionOutcome restartServer(String actor) {
+                return restarter == null ? AutopilotModels.ActionOutcome.fail("Restarting is not available on this platform.")
+                        : restarter.apply(actor);
+            }
+
+            @Override public AutopilotModels.GuardOutcome authorize(String action, String actor, String reason,
+                    Map<String, String> payload) {
+                GuardDecision decision = authorizeAction(action, actor, reason, runtime.onlinePlayers(), payload);
+                return new AutopilotModels.GuardOutcome(decision.allowed(), decision.message(), decision.approvalId());
+            }
+        };
+        AutopilotEngine engine = new AutopilotEngine(new AutopilotModels.Platform(this::connect, log,
+                this::autopilotArtifacts, backend, config, runtime, notifier, clock));
+        this.autopilot = engine;
+        return engine;
     }
 
     // State Time Machine
@@ -390,6 +630,15 @@ public final class IntelligenceManager {
             return "State snapshot captured: " + snapshot.id().substring(0, 8) + ".";
         } catch (Exception ex) {
             return "State snapshot failed safely: " + clean(ex.getMessage(), 500, "unknown error");
+        }
+    }
+
+    /** Like {@link #captureState} but returns the full snapshot (id needed for undo); empty when the capture failed. */
+    public synchronized Optional<StateSnapshot> captureStateSnapshot(String label, String actor) {
+        try {
+            return Optional.of(captureStateInternal(clean(label, 100, "Manual snapshot"), actor));
+        } catch (Exception ex) {
+            return Optional.empty();
         }
     }
 
@@ -818,19 +1067,24 @@ public final class IntelligenceManager {
     // Guided Safe Mode
 
     public synchronized String quarantineArtifact(String artifactName, String actor) {
+        return quarantineArtifactTracked(artifactName, actor).message();
+    }
+
+    /** Quarantines an artifact and reports the quarantine id as {@code ref}, the token needed to undo it. */
+    public synchronized AutopilotModels.ActionOutcome quarantineArtifactTracked(String artifactName, String actor) {
         String safeName = safeArtifactName(artifactName);
-        if (safeName.isBlank()) return "Choose a valid plugin or mod JAR.";
+        if (safeName.isBlank()) return AutopilotModels.ActionOutcome.fail("Choose a valid plugin or mod JAR.");
         String lower = safeName.toLowerCase(Locale.ROOT);
         if (lower.contains("dash") || lower.contains("fabric-loader") || lower.contains("neoforge")) {
-            return "The dashboard and loader artifacts cannot be quarantined from their own interface.";
+            return AutopilotModels.ActionOutcome.fail("The dashboard and loader artifacts cannot be quarantined from their own interface.");
         }
         Path source = artifactPaths().stream()
                 .filter(path -> path.getFileName().toString().equalsIgnoreCase(safeName))
                 .findFirst().orElse(null);
-        if (source == null) return "Artifact was not found in plugins or mods.";
+        if (source == null) return AutopilotModels.ActionOutcome.fail("Artifact was not found in plugins or mods.");
         String id = UUID.randomUUID().toString();
         Path target = quarantineDir.resolve(id).resolve(source.getParent().getFileName()).resolve(safeName).normalize();
-        if (!target.startsWith(quarantineDir)) return "Safe Mode path was rejected.";
+        if (!target.startsWith(quarantineDir)) return AutopilotModels.ActionOutcome.fail("Safe Mode path was rejected.");
         try {
             Files.createDirectories(target.getParent());
             moveAtomic(source, target);
@@ -847,9 +1101,24 @@ public final class IntelligenceManager {
                 moveAtomic(target, source);
                 throw ex;
             }
-            return "Guided Safe Mode quarantined " + safeName + "; restart the server to test without it.";
+            return AutopilotModels.ActionOutcome.ok("Guided Safe Mode quarantined " + safeName + "; restart the server to test without it.", id);
         } catch (Exception ex) {
-            return "Safe Mode failed safely: " + clean(ex.getMessage(), 400, "unknown error");
+            deleteEmptyDirectories(target.getParent(), quarantineDir);
+            if (ex instanceof java.nio.file.FileSystemException fs && !(ex instanceof java.nio.file.NoSuchFileException)
+                    && fs.getMessage() != null && fs.getMessage().toLowerCase(Locale.ROOT).contains("being used by another process")) {
+                return AutopilotModels.ActionOutcome.fail("Safe Mode failed safely: the running server still has " + safeName
+                        + " open and Windows does not allow moving it. Nothing was changed; stop the server and move the file by hand.");
+            }
+            return AutopilotModels.ActionOutcome.fail("Safe Mode failed safely: " + clean(ex.getMessage(), 400, "unknown error"));
+        }
+    }
+
+    /** Removes the (empty) directories a failed move left behind, never above {@code stop}. */
+    private static void deleteEmptyDirectories(Path from, Path stop) {
+        Path dir = from;
+        while (dir != null && !dir.equals(stop) && dir.startsWith(stop)) {
+            try { Files.delete(dir); } catch (IOException ignored) { return; }
+            dir = dir.getParent();
         }
     }
 
@@ -2074,13 +2343,34 @@ public final class IntelligenceManager {
         }
     }
 
+    /** Closes a war room and publishes the resolution on the status page (the historic behaviour). */
     public synchronized String closeWarRoom(String id, String actor, String resolution) {
+        return closeWarRoom(id, actor, resolution, true);
+    }
+
+    /**
+     * Closes a war room. The resolution always lands in the war room timeline; it only replaces the public status
+     * message when {@code publish} is set, so closing an incident cannot silently re-publish an unpublished text.
+     */
+    public synchronized String closeWarRoom(String id, String actor, String resolution, boolean publish) {
         String safeResolution = clean(resolution, 4_000, "");
-        if (safeResolution.isBlank()) return "A public incident resolution is required.";
-        try (Connection connection = connect(); PreparedStatement ps = connection.prepareStatement(
-                "UPDATE intel_war_rooms SET status='closed',closed_at=?,public_message=? WHERE id=? AND status='open'")) {
-            ps.setLong(1, System.currentTimeMillis()); ps.setString(2, safeResolution); ps.setString(3, clean(id, 80, ""));
-            return ps.executeUpdate() == 1 ? "War room closed and public resolution updated." : "Open war room not found.";
+        if (safeResolution.isBlank()) return "An incident resolution is required.";
+        if (!publish) {
+            String recorded = addWarRoomUpdate(id, actor, safeResolution, "resolution", false);
+            if (!recorded.startsWith("War room update added")) return "Open war room not found.";
+        }
+        try (Connection connection = connect(); PreparedStatement ps = connection.prepareStatement(publish
+                ? "UPDATE intel_war_rooms SET status='closed',closed_at=?,public_message=? WHERE id=? AND status='open'"
+                : "UPDATE intel_war_rooms SET status='closed',closed_at=? WHERE id=? AND status='open'")) {
+            ps.setLong(1, System.currentTimeMillis());
+            if (publish) {
+                ps.setString(2, safeResolution);
+                ps.setString(3, clean(id, 80, ""));
+            } else {
+                ps.setString(2, clean(id, 80, ""));
+            }
+            if (ps.executeUpdate() != 1) return "Open war room not found.";
+            return publish ? "War room closed and public resolution updated." : "War room closed; the resolution was not published.";
         } catch (SQLException ex) {
             return "War room could not be closed.";
         }
@@ -2113,10 +2403,13 @@ public final class IntelligenceManager {
         return List.copyOf(rows);
     }
 
+    private static final Set<String> STATUS_STATES = Set.of("operational", "degraded", "partial-outage", "major-outage", "maintenance");
+
     public synchronized String updateStatusComponent(String component, String status, String message, String actor) {
         String safeComponent = clean(component, 100, "");
-        String safeStatus = normalizeChoice(status, Set.of("operational", "degraded", "partial-outage", "major-outage", "maintenance"), "");
+        String safeStatus = normalizeChoice(status, STATUS_STATES, "");
         if (safeComponent.isBlank() || safeStatus.isBlank()) return "Status component or state is invalid.";
+        safeComponent = existingComponentName(safeComponent);
         try (Connection connection = connect(); PreparedStatement ps = connection.prepareStatement(
                 "INSERT INTO intel_status(component,status,message,updated_by,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(component) DO UPDATE SET status=excluded.status,message=excluded.message,updated_by=excluded.updated_by,updated_at=excluded.updated_at")) {
             ps.setString(1, safeComponent); ps.setString(2, safeStatus); ps.setString(3, clean(message, 500, ""));
@@ -2125,6 +2418,125 @@ public final class IntelligenceManager {
         } catch (SQLException ex) {
             return "Public status could not be updated.";
         }
+    }
+
+    /** Re-uses the stored spelling so "minecraft server" updates the existing "Minecraft Server" row. */
+    private String existingComponentName(String component) {
+        try (Connection connection = connect(); PreparedStatement ps = connection.prepareStatement(
+                "SELECT component FROM intel_status WHERE lower(component)=lower(?) LIMIT 1")) {
+            ps.setString(1, component);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) return rs.getString(1);
+            }
+        } catch (SQLException ignored) {
+        }
+        return component;
+    }
+
+    public synchronized String deleteStatusComponent(String component) {
+        String safe = clean(component, 100, "");
+        if (safe.isBlank()) return "Choose a component to remove.";
+        try (Connection connection = connect(); PreparedStatement ps = connection.prepareStatement(
+                "DELETE FROM intel_status WHERE lower(component)=lower(?)")) {
+            ps.setString(1, safe);
+            return ps.executeUpdate() > 0 ? "Component removed from the status page." : "Component not found.";
+        } catch (SQLException ex) {
+            return "Component could not be removed.";
+        }
+    }
+
+    /**
+     * Posts a public status update. With {@code applyOverall} the update also becomes the page's overall state
+     * (manual mode), so a new "Operational" message immediately clears an older outage.
+     */
+    public synchronized String postStatusNotice(String status, String title, String message, boolean applyOverall, String actor) {
+        String safeStatus = normalizeChoice(status, STATUS_STATES, "");
+        String safeTitle = clean(title, 140, "");
+        String safeMessage = clean(message, 2000, "");
+        if (safeStatus.isBlank()) return "Choose a status for the update.";
+        if (safeTitle.isBlank() && safeMessage.isBlank()) return "Write a headline or a message for the update.";
+        try (Connection connection = connect(); PreparedStatement ps = connection.prepareStatement(
+                "INSERT INTO intel_status_notices(id,status,title,message,author,created_at) VALUES(?,?,?,?,?,?)")) {
+            ps.setString(1, UUID.randomUUID().toString());
+            ps.setString(2, safeStatus);
+            ps.setString(3, safeTitle.isBlank() ? humanStatus(safeStatus) : safeTitle);
+            ps.setString(4, safeMessage);
+            ps.setString(5, clean(actor, 64, "web"));
+            ps.setLong(6, System.currentTimeMillis());
+            ps.executeUpdate();
+        } catch (SQLException ex) {
+            return "The status update could not be published.";
+        }
+        if (applyOverall) {
+            setStatusOverride(safeStatus, safeTitle.isBlank() ? safeMessage : safeTitle, actor);
+        }
+        return applyOverall ? "Status update published and applied to the overall status." : "Status update published.";
+    }
+
+    public synchronized String deleteStatusNotice(String id) {
+        String safe = clean(id, 64, "");
+        if (safe.isBlank()) return "Choose an update to delete.";
+        try (Connection connection = connect(); PreparedStatement ps = connection.prepareStatement(
+                "DELETE FROM intel_status_notices WHERE id=?")) {
+            ps.setString(1, safe);
+            return ps.executeUpdate() > 0 ? "Status update deleted." : "Status update not found.";
+        } catch (SQLException ex) {
+            return "The status update could not be deleted.";
+        }
+    }
+
+    /** {@code status} "auto" returns to the computed state; any other valid state pins the overall status. */
+    public synchronized String setStatusOverride(String status, String message, String actor) {
+        String value = status == null ? "" : status.trim().toLowerCase(Locale.ROOT);
+        try (Connection connection = connect()) {
+            if ("auto".equals(value) || value.isBlank()) {
+                try (PreparedStatement ps = connection.prepareStatement("DELETE FROM intel_status_meta WHERE key IN ('overall_status','overall_message','overall_by','overall_at')")) {
+                    ps.executeUpdate();
+                }
+                return "The overall status is calculated automatically again.";
+            }
+            String safe = normalizeChoice(value, STATUS_STATES, "");
+            if (safe.isBlank()) return "Unknown status.";
+            putMeta(connection, "overall_status", safe);
+            putMeta(connection, "overall_message", clean(message, 300, ""));
+            putMeta(connection, "overall_by", clean(actor, 64, "web"));
+            putMeta(connection, "overall_at", Long.toString(System.currentTimeMillis()));
+            return "Overall status set to " + humanStatus(safe) + ".";
+        } catch (SQLException ex) {
+            return "The overall status could not be saved.";
+        }
+    }
+
+    /** Takes an incident's public message off the status page without touching the private war room. */
+    public synchronized String unpublishIncident(String roomId) {
+        String safe = clean(roomId, 64, "");
+        if (safe.isBlank()) return "Choose an incident.";
+        try (Connection connection = connect(); PreparedStatement ps = connection.prepareStatement(
+                "UPDATE intel_war_rooms SET public_message='' WHERE id=?")) {
+            ps.setString(1, safe);
+            return ps.executeUpdate() > 0 ? "Incident removed from the status page." : "Incident not found.";
+        } catch (SQLException ex) {
+            return "The incident could not be removed from the status page.";
+        }
+    }
+
+    private void putMeta(Connection connection, String key, String value) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement(
+                "INSERT INTO intel_status_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")) {
+            ps.setString(1, key);
+            ps.setString(2, value == null ? "" : value);
+            ps.executeUpdate();
+        }
+    }
+
+    private static String humanStatus(String status) {
+        return switch (status) {
+            case "major-outage" -> "Major outage";
+            case "partial-outage" -> "Partial outage";
+            case "degraded" -> "Degraded performance";
+            case "maintenance" -> "Maintenance";
+            default -> "All systems operational";
+        };
     }
 
     public PublicStatus publicStatus() {
@@ -2149,7 +2561,21 @@ public final class IntelligenceManager {
                 .max(Comparator.comparingInt(this::statusWeight)).orElse("operational");
         String overall = statusWeight(componentOverall) >= statusWeight(incidentOverall)
                 ? componentOverall : incidentOverall;
-        return new PublicStatus(overall, List.copyOf(components), List.copyOf(incidents), System.currentTimeMillis());
+        Map<String, String> meta = new LinkedHashMap<>();
+        List<StatusNotice> notices = new ArrayList<>();
+        try (Connection connection = connect(); Statement statement = connection.createStatement()) {
+            try (ResultSet rs = statement.executeQuery("SELECT key,value FROM intel_status_meta")) {
+                while (rs.next()) meta.put(rs.getString(1), rs.getString(2));
+            }
+            try (ResultSet rs = statement.executeQuery("SELECT id,status,title,message,author,created_at FROM intel_status_notices ORDER BY created_at DESC LIMIT 30")) {
+                while (rs.next()) notices.add(new StatusNotice(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getLong(6)));
+            }
+        } catch (SQLException ignored) {
+        }
+        String manual = meta.getOrDefault("overall_status", "");
+        boolean pinned = STATUS_STATES.contains(manual);
+        return new PublicStatus(pinned ? manual : overall, List.copyOf(components), List.copyOf(incidents), System.currentTimeMillis(),
+                pinned ? meta.getOrDefault("overall_message", "") : "", List.copyOf(notices), pinned, overall);
     }
 
     // Shared bounded filesystem and persistence helpers
@@ -2347,6 +2773,14 @@ public final class IntelligenceManager {
         for (String part : value.split("/", -1)) if (part.equals(".") || part.equals("..")) throw new IOException("Unsafe server path.");
         Path resolved = serverRoot.resolve(value).normalize();
         if (!resolved.startsWith(serverRoot)) throw new IOException("Server path escaped its root.");
+        // Intelligence reads, restores and edits server files; the panel's own data folder (the parent of this
+        // manager's data dir: password hashes, bridge secret, sessions, databases) must stay out of that reach.
+        Path panelData = dataDir == null || dataDir.getParent() == null ? null : dataDir.getParent().toAbsolutePath().normalize();
+        Path rootAbsolute = serverRoot.toAbsolutePath().normalize();
+        if (panelData != null && !panelData.equals(rootAbsolute) && panelData.startsWith(rootAbsolute)
+                && resolved.toAbsolutePath().normalize().startsWith(panelData)) {
+            throw new IOException("The panel data folder cannot be accessed through the server file tools.");
+        }
         Path parent = resolved.getParent();
         if (parent != null) {
             Path cursor = serverRoot;
@@ -2706,6 +3140,13 @@ public final class IntelligenceManager {
     public record StatusComponent(String component, String status, String message, long updatedAt) { }
     public record PublicIncident(String title, String severity, String status, String message,
             long startedAt, long resolvedAt) { }
+    public record StatusNotice(String id, String status, String title, String message, String author, long createdAt) { }
+    /** {@code computed} is the automatic state; {@code overall} equals it unless {@code manual} pins another one. */
     public record PublicStatus(String overall, List<StatusComponent> components,
-            List<PublicIncident> incidents, long generatedAt) { }
+            List<PublicIncident> incidents, long generatedAt, String headline, List<StatusNotice> notices,
+            boolean manual, String computed) {
+        public PublicStatus(String overall, List<StatusComponent> components, List<PublicIncident> incidents, long generatedAt) {
+            this(overall, components, incidents, generatedAt, "", List.of(), false, overall);
+        }
+    }
 }

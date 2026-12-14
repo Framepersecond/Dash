@@ -7,9 +7,15 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.file.Files;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
 
+/** File manager screen of the "Dash M3 Expressive v2" design, plus the text editor. */
 public class FilesPage {
 
     private static final String[] EDITABLE_EXTENSIONS = {
@@ -18,14 +24,20 @@ public class FilesPage {
             ".java", ".kt", ".kts", ".js", ".ts", ".html", ".css", ".sql"
     };
 
+    private static File serverRoot() {
+        return Bukkit.getWorldContainer();
+    }
+
     public static String render(String currentPath) {
         boolean canWriteFiles = HtmlTemplate.can("dash.web.files.write");
-
-        File serverDir = Bukkit.getWorldContainer();
-        File targetDir = new File(serverDir, currentPath == null ? "" : currentPath);
-
+        File serverDir = serverRoot();
+        if (currentPath == null) currentPath = "";
+        currentPath = currentPath.replace('\\', '/');
+        while (currentPath.startsWith("/")) currentPath = currentPath.substring(1);
+        while (currentPath.endsWith("/")) currentPath = currentPath.substring(0, currentPath.length() - 1);
+        File targetDir = new File(serverDir, currentPath);
         try {
-            if (!targetDir.getCanonicalFile().toPath().startsWith(serverDir.getCanonicalFile().toPath())) {
+            if (!targetDir.getCanonicalFile().toPath().startsWith(serverDir.getCanonicalFile().toPath()) || !targetDir.isDirectory()) {
                 targetDir = serverDir;
                 currentPath = "";
             }
@@ -34,312 +46,163 @@ public class FilesPage {
             currentPath = "";
         }
 
-        StringBuilder fileListHtml = new StringBuilder();
-
-        if (currentPath != null && !currentPath.isEmpty()) {
-            String parent = new File(currentPath).getParent();
-            if (parent == null)
-                parent = "";
-            fileListHtml.append("<a href='/files?path=").append(url(parent)).append(
-                    "' class=\"flex items-center gap-3 p-3 rounded-xl hover:bg-white/10 transition-colors border border-transparent hover:border-white/10\">\n")
-                    .append("<span class=\"material-symbols-outlined text-slate-400\">arrow_upward</span>\n")
-                    .append("<span class=\"text-slate-300\">..</span>\n")
-                    .append("</a>\n");
+        StringBuilder html = new StringBuilder(24_000);
+        html.append("<div data-screen-label=\"Files\" style=\"display:flex;flex-direction:column;gap:16px\">")
+                .append("<div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\"><div class=\"m3-grow-m\" style=\"display:flex;align-items:center;gap:4px;flex-wrap:wrap;flex:1;min-width:0\">");
+        List<String[]> crumbs = new ArrayList<>();
+        crumbs.add(new String[]{"server", "home", ""});
+        if (!currentPath.isEmpty()) {
+            StringBuilder acc = new StringBuilder();
+            for (String part : currentPath.split("/")) {
+                if (part.isEmpty()) continue;
+                if (acc.length() > 0) acc.append('/');
+                acc.append(part);
+                crumbs.add(new String[]{part, "folder", acc.toString()});
+            }
         }
+        for (int i = 0; i < crumbs.size(); i++) {
+            String[] c = crumbs.get(i);
+            boolean last = i == crumbs.size() - 1;
+            html.append("<a href=\"").append(c[2].isEmpty() ? "/files" : "/files?path=" + url(c[2])).append("\" class=\"m3b\" style=\"height:48px;padding:0 16px;border:0;border-radius:24px;background:")
+                    .append(last ? "var(--sc2)" : "transparent").append(";color:").append(last ? "var(--osc2)" : "var(--onv)")
+                    .append(";font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px\"><span class=\"material-symbols-rounded\" style=\"font-size:18px\">")
+                    .append(c[1]).append("</span>").append(M3.esc(c[0])).append("</a>");
+            if (!last) {
+                html.append("<span class=\"material-symbols-rounded\" style=\"color:var(--ol);font-size:18px\">chevron_right</span>");
+            }
+        }
+        html.append("</div>");
+        if (canWriteFiles) {
+            html.append("<label class=\"m3b m3-half-m\" style=\"height:48px;padding:0 18px;border:0;border-radius:24px;background:var(--sc2);color:var(--osc2);font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer;position:relative;overflow:hidden;box-sizing:border-box\"><input type=\"file\" id=\"folder-upload\" webkitdirectory directory multiple class=\"m3-sr-focus\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">drive_folder_upload</span>Upload folder</label>")
+                    .append("<label class=\"m3b m3-half-m\" style=\"height:48px;padding:0 20px;border:0;border-radius:16px;background:var(--p);color:var(--op);font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer;position:relative;overflow:hidden;box-sizing:border-box\" style-hover=\"border-radius:24px\"><input type=\"file\" id=\"file-upload\" multiple class=\"m3-sr-focus\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">upload</span>Upload files</label>");
+        }
+        html.append("</div>");
 
         File[] files = targetDir.listFiles();
+        List<File> entries = new ArrayList<>();
         if (files != null) {
-            Arrays.sort(files, Comparator
-                    .comparing(File::isFile)
-                    .thenComparing(f -> f.getName().toLowerCase()));
-
-            int itemId = 0;
-            for (File file : files) {
-                if (file.isDirectory() && !file.getName().startsWith(".")) {
-                    String path = currentPath == null || currentPath.isEmpty() ? file.getName()
-                            : currentPath + "/" + file.getName();
-                    String displayName = escapeHtml(file.getName());
-                    itemId++;
-                    fileListHtml.append("<div data-file-row data-open-href='/files?path=").append(url(path))
-                            .append("' role='link' tabindex='0' aria-label='Open folder ").append(displayName)
-                            .append("' class=\"relative flex items-center gap-2 p-3 rounded-xl hover:bg-white/10 transition-colors border border-transparent hover:border-white/10 dash-hover-lift cursor-pointer\">\n")
-                            .append("<a href='/files?path=").append(url(path)).append("' class=\"flex items-center gap-3 flex-1 min-w-0\">\n")
-                            .append("<span class=\"material-symbols-outlined text-amber-400\">folder</span>\n")
-                            .append("<span class=\"text-white truncate\">").append(displayName).append("</span>\n")
-                            .append("</a>\n");
-                    fileListHtml.append("<a href='/api/files/download?path=").append(url(path))
-                            .append("' title='Download folder as ZIP' aria-label='Download ").append(displayName)
-                            .append(" as ZIP' class=\"h-8 w-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-cyan-400 hover:bg-white/10 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100\">")
-                            .append("<span class=\"material-symbols-outlined text-[18px]\">folder_zip</span></a>\n");
-                    if (canWriteFiles) {
-                        appendItemMenu(fileListHtml, itemId, path, file.getName(), true);
-                    }
-                    fileListHtml.append("</div>\n");
-                }
-            }
-            for (File file : files) {
-                if (file.isFile() && !file.getName().startsWith(".")) {
-                    String path = currentPath == null || currentPath.isEmpty() ? file.getName()
-                            : currentPath + "/" + file.getName();
-                    String displayName = escapeHtml(file.getName());
-                    String icon = getFileIcon(file.getName());
-                    long size = file.length();
-                    String sizeStr = formatSize(size);
-                    boolean editable = isEditableFile(file.getName());
-                    boolean isJar = file.getName().toLowerCase().endsWith(".jar");
-                    itemId++;
-
-                    if (editable) {
-                        fileListHtml.append("<div data-file-row data-open-href='/files/edit?path=").append(url(path))
-                                .append("' role='link' tabindex='0' aria-label='Edit ").append(displayName)
-                                .append("' class=\"relative flex items-center gap-2 p-3 rounded-xl hover:bg-white/10 transition-colors border border-transparent hover:border-white/10 group dash-hover-lift cursor-pointer\">\n")
-                                .append("<a href='/files/edit?path=").append(url(path)).append("' class=\"flex items-center gap-3 flex-1 min-w-0\">\n");
-                    } else {
-                        fileListHtml.append("<div data-file-row data-open-href='/api/files/download?path=").append(url(path))
-                                .append("' role='link' tabindex='0' aria-label='Download ").append(displayName)
-                                .append("' class=\"relative flex items-center gap-2 p-3 rounded-xl bg-black/10 border border-white/5 group dash-hover-lift cursor-pointer\" title=\"Binary/non-text file\">\n")
-                                .append("<div class=\"flex items-center gap-3 flex-1 min-w-0\">\n");
-                    }
-
-                    fileListHtml
-                            .append("<span class=\"material-symbols-outlined ").append(icon)
-                            .append("\">description</span>\n")
-                            .append("<div class=\"flex-1 min-w-0\">\n")
-                            .append("<div class=\"flex items-center gap-2 min-w-0\">\n")
-                            .append("<span class=\"text-white truncate\">").append(displayName).append("</span>\n")
-                            .append("<span class=\"text-slate-500 text-xs whitespace-nowrap\">").append(sizeStr).append("</span>\n")
-                            .append("</div>\n")
-                            .append("</div>\n");
-
-                    if (editable) {
-                        fileListHtml.append("<span class=\"material-symbols-outlined text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity\">edit</span>\n")
-                                .append("</a>\n");
-                    } else {
-                        if (!isJar) {
-                            fileListHtml.append("<span class=\"text-[11px] text-slate-500 uppercase tracking-wider\">Binary</span>\n");
-                        }
-                        fileListHtml.append("</div>\n");
-                    }
-
-                    fileListHtml.append("<a href='/api/files/download?path=").append(url(path))
-                            .append("' title='Download' aria-label='Download ").append(displayName)
-                            .append("' class=\"h-8 w-8 rounded-lg flex items-center justify-center text-slate-500 hover:text-cyan-400 hover:bg-white/10 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100\">")
-                            .append("<span class=\"material-symbols-outlined text-[18px]\">download</span>")
-                            .append("</a>\n");
-
-                    if (canWriteFiles) {
-                        appendItemMenu(fileListHtml, itemId, path, file.getName(), false);
-                    }
-
-                    fileListHtml.append("</div>\n");
-                }
+            Arrays.sort(files, Comparator.comparing(File::isFile).thenComparing(f -> f.getName().toLowerCase(Locale.ROOT)));
+            for (File f : files) {
+                if (!f.getName().startsWith(".")) entries.add(f);
             }
         }
-
-        if (fileListHtml.length() == 0) {
-            fileListHtml.append("<p class=\"text-slate-500 text-center py-8\">No files or folders</p>\n");
+        html.append("<div id=\"files-grid\" style=\"display:").append(entries.isEmpty() ? "none" : "grid").append(";grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:8px\">");
+        for (File file : entries) {
+            String path = currentPath.isEmpty() ? file.getName() : currentPath + "/" + file.getName();
+            html.append(tile(file, path, canWriteFiles));
         }
-
-        StringBuilder breadcrumb = new StringBuilder();
-        breadcrumb.append("<a href='/files' class=\"text-primary hover:underline\">Server</a>");
-        if (currentPath != null && !currentPath.isEmpty()) {
-            String[] parts = currentPath.split("/");
-            StringBuilder pathBuilder = new StringBuilder();
-            for (String part : parts) {
-                if (pathBuilder.length() > 0)
-                    pathBuilder.append("/");
-                pathBuilder.append(part);
-                breadcrumb.append(" <span class=\"text-slate-500\">/</span> ");
-                breadcrumb.append("<a href='/files?path=").append(url(pathBuilder.toString()))
-                        .append("' class=\"text-primary hover:underline\">").append(escapeHtml(part)).append("</a>");
-            }
-        }
-
-        String uploadControls = canWriteFiles
-                ? "<label class=\"cursor-pointer flex items-center gap-2 px-3 py-1.5 rounded-lg bg-primary/20 text-primary hover:bg-primary hover:text-black transition-colors text-sm font-medium\">\n"
-                        +
-                        "<input type=\"file\" id=\"file-upload\" class=\"hidden\" multiple>\n" +
-                        "<span class=\"material-symbols-outlined text-[18px]\">upload_file</span>\n" +
-                        "<span>Files</span>\n" +
-                        "</label>\n" +
-                        "<label class=\"cursor-pointer flex items-center gap-2 px-3 py-1.5 rounded-lg bg-amber-500/20 text-amber-400 hover:bg-amber-500 hover:text-black transition-colors text-sm font-medium\">\n"
-                        +
-                        "<input type=\"file\" id=\"folder-upload\" class=\"hidden\" webkitdirectory directory multiple>\n"
-                        +
-                        "<span class=\"material-symbols-outlined text-[18px]\">folder_open</span>\n" +
-                        "<span>Folder</span>\n" +
-                        "</label>\n"
-                : "<label class=\"flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-800 text-slate-500 text-sm font-medium cursor-not-allowed\">\n"
-                        + "<span class=\"material-symbols-outlined text-[18px]\">upload_file</span>\n"
-                        + "<span>Files</span>\n"
-                        + "</label>\n"
-                        + "<label class=\"flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-800 text-slate-500 text-sm font-medium cursor-not-allowed\">\n"
-                        + "<span class=\"material-symbols-outlined text-[18px]\">folder_open</span>\n"
-                        + "<span>Folder</span>\n"
-                        + "</label>\n";
-
-        String uploadScript = canWriteFiles
-                ? "document.getElementById('file-upload').addEventListener('change', e => {\n" +
-                        "  const files = e.target.files;\n" +
-                        "  if (!files.length) return;\n" +
-                        "  uploadFiles(files);\n" +
-                        "}, {signal: dashFileSignal});\n" +
-                        "document.getElementById('folder-upload').addEventListener('change', e => {\n" +
-                        "  const files = e.target.files;\n" +
-                        "  if (!files.length) return;\n" +
-                        "  uploadFiles(files);\n" +
-                        "}, {signal: dashFileSignal});\n"
-                : "";
-
-        String content = HtmlTemplate.statsHeader() +
-                "<style>@keyframes fileMenuIn{from{opacity:0;transform:scale(.92) translateY(-6px)}to{opacity:1;transform:none}}</style>\n" +
-                "<main class=\"flex-1 min-w-0 p-6\">\n" +
-                "<div class=\"rounded-3xl bg-glass-surface backdrop-blur-xl border border-glass-border overflow-hidden\">\n"
-                +
-                "<div class=\"flex items-center justify-between px-6 py-4 border-b border-white/5\">\n" +
-                "<div class=\"flex items-center gap-3\">\n" +
-                "<span class=\"material-symbols-outlined text-primary\">folder_open</span>\n" +
-                "<h2 class=\"text-lg font-bold text-white\">File Manager</h2>\n" +
-                "</div>\n" +
-                "<div class=\"flex items-center gap-4\">\n" +
-                "<div class=\"text-sm text-slate-400\">" + breadcrumb + "</div>\n" +
-                uploadControls +
-                "</div>\n" +
-                "</div>\n" +
-                "<div class=\"w-full overflow-x-auto pb-32 bg-gray-800 rounded-lg shadow ring-1 ring-gray-700\">\n" +
-                "<div class=\"p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2\">\n" +
-                fileListHtml.toString() +
-                "</div>\n" +
-                "</div>\n" +
-                "</div>\n" +
-                "</main>\n" +
-                HtmlTemplate.statsScript() +
-                "<script>\n" +
-                "if(window.dashPageAbortController){try{window.dashPageAbortController.abort();}catch(_){}}\n" +
-                "window.dashPageAbortController=new AbortController();\n" +
-                "var dashFileSignal=window.dashPageAbortController.signal;\n" +
-                uploadScript +
-                "function isProtectedUploadPath(path) {\n" +
-                "  const p = (path || '').toLowerCase();\n" +
-                "  const base = p.split('/').pop() || p;\n" +
-                "  return base === 'session.lock' || base.endsWith('.lock') || base.endsWith('.lck') || base.endsWith('.pid');\n" +
-                "}\n" +
-                "async function uploadFiles(files) {\n" +
-                "  const currentPath = '" + escapeJs(currentPath == null ? "" : currentPath) + "';\n" +
-                "  let successCount = 0;\n" +
-                "  let skippedCount = 0;\n" +
-                "  for (let file of files) {\n" +
-                "    const formData = new FormData();\n" +
-                "    formData.append('file', file);\n" +
-                "    let relativePath = file.webkitRelativePath || file.name;\n" +
-                "    let targetPath = currentPath ? currentPath + '/' + relativePath : relativePath;\n" +
-                "    if (isProtectedUploadPath(targetPath)) { skippedCount++; continue; }\n" +
-                "    formData.append('fullpath', targetPath);\n" +
-                "    try {\n" +
-                "      const resp = await fetch('/api/upload/file', {method:'POST', body: formData});\n" +
-                "      const d = await resp.json();\n" +
-                "      if (d.success) successCount++;\n" +
-                "    } catch(e) {}\n" +
-                "  }\n" +
-                "  showToast('Uploaded ' + successCount + ' of ' + files.length + ' files' + (skippedCount ? (' (skipped ' + skippedCount + ' lock files)') : ''), successCount > 0 ? 'success' : 'error');\n" +
-                "  if(window.dashNavigate && successCount > 0){await window.dashNavigate(location.pathname+location.search,'replace',undefined,true);}\n" +
-                "}\n" +
-                "function closeItemMenus(exceptId) {\n" +
-                "  document.querySelectorAll('[id^=file-item-menu-]').forEach(menu => {\n" +
-                "    if (!exceptId || menu.id !== exceptId) {\n" +
-                "      menu.classList.add('hidden'); menu.style.animation='';\n" +
-                "      const row = menu.closest('[data-file-row]'); if (row) row.style.zIndex='';\n" +
-                "    }\n" +
-                "  });\n" +
-                "}\n" +
-                "function toggleItemMenu(id, event) {\n" +
-                "  if (event) { event.preventDefault(); event.stopPropagation(); }\n" +
-                "  closeItemMenus(id);\n" +
-                "  const menu = document.getElementById(id);\n" +
-                "  if (!menu) return;\n" +
-                "  const row = menu.closest('[data-file-row]');\n" +
-                "  if (menu.classList.contains('hidden')) {\n" +
-                "    if (row) row.style.zIndex='90';\n" +
-                "    menu.classList.remove('hidden');\n" +
-                "    menu.style.animation='none';\n" +
-                "    menu.offsetWidth;\n" +
-                "    menu.style.animation='fileMenuIn .18s cubic-bezier(.34,1.56,.64,1) both';\n" +
-                "  } else {\n" +
-                "    menu.classList.add('hidden');\n" +
-                "    menu.style.animation='';\n" +
-                "    if (row) row.style.zIndex='';\n" +
-                "  }\n" +
-                "}\n" +
-                "document.addEventListener('click', (event) => {\n" +
-                "  if (event.target && event.target.closest && event.target.closest('[id^=file-item-menu-]')) return;\n" +
-                "  closeItemMenus();\n" +
-                "}, {signal: dashFileSignal});\n" +
-                "document.addEventListener('click', (event) => {\n" +
-                "  const target = event.target && event.target.closest ? event.target : null;\n" +
-                "  const row = target ? target.closest('[data-file-row][data-open-href]') : null;\n" +
-                "  if (!row || target.closest('a,button,input,label,form,[id^=file-item-menu-]')) return;\n" +
-                "  const href = row.getAttribute('data-open-href');\n" +
-                "  if (!href) return;\n" +
-                "  event.preventDefault();\n" +
-                "  if (window.dashNavigate && href.indexOf('/api/files/download') !== 0) window.dashNavigate(href, true); else window.location.href = href;\n" +
-                "}, {signal: dashFileSignal});\n" +
-                "document.addEventListener('keydown', (event) => {\n" +
-                "  if (event.key !== 'Enter' && event.key !== ' ') return;\n" +
-                "  const row = event.target && event.target.matches ? event.target.matches('[data-file-row][data-open-href]') && event.target : null;\n" +
-                "  if (!row) return;\n" +
-                "  event.preventDefault();\n" +
-                "  const href = row.getAttribute('data-open-href');\n" +
-                "  if (window.dashNavigate && href.indexOf('/api/files/download') !== 0) window.dashNavigate(href, true); else window.location.href = href;\n" +
-                "}, {signal: dashFileSignal});\n" +
-                "function submitRename(formId, currentName) {\n" +
-                "  const next = prompt('Rename to:', currentName || '');\n" +
-                "  if (!next) return false;\n" +
-                "  const trimmed = next.trim();\n" +
-                "  if (!trimmed) return false;\n" +
-                "  const form = document.getElementById(formId);\n" +
-                "  if (!form) return false;\n" +
-                "  const input = form.querySelector('input[name=new_name]');\n" +
-                "  if (!input) return false;\n" +
-                "  input.value = trimmed;\n" +
-                "  return true;\n" +
-                "}\n" +
-                "</script>\n";
-
-        return HtmlTemplate.page("Files", "/files", content);
+        html.append("</div>");
+        html.append("<div id=\"files-empty\" style=\"padding:56px 24px;display:").append(entries.isEmpty() ? "flex" : "none")
+                .append(";flex-direction:column;align-items:center;gap:12px;background:var(--scl);border-radius:32px;color:var(--onv);transition:background .2s\"><span class=\"material-symbols-rounded\" style=\"font-size:40px\">folder_off</span><div style=\"font-size:16px;font-weight:600;color:var(--on)\">This folder is empty</div><div>")
+                .append(canWriteFiles ? "Drop files here or use Upload." : "You have read-only access to files.").append("</div></div>");
+        html.append("</div>");
+        html.append(script(currentPath, canWriteFiles));
+        return HtmlTemplate.page("Files", "/files", html.toString());
     }
 
-    private static void appendItemMenu(StringBuilder html, int itemId, String path, String name, boolean directory) {
-        String menuId = "file-item-menu-" + itemId;
-        String renameFormId = "file-rename-form-" + itemId;
-        String escapedPath = escapeHtml(path);
-        String escapedName = escapeHtml(name);
-        String jsSafeName = escapeJs(name);
-        String deletePrompt = directory ? "Delete folder and all contents?" : "Delete file?";
+    private static String tile(File file, String path, boolean canWrite) {
+        boolean dir = file.isDirectory();
+        String name = file.getName();
+        String lower = name.toLowerCase(Locale.ROOT);
+        String icon, bg, fg;
+        if (dir) {
+            icon = "folder"; bg = "var(--sc2)"; fg = "var(--osc2)";
+        } else if (lower.endsWith(".jar")) {
+            icon = "deployed_code"; bg = "var(--tc)"; fg = "var(--otc)";
+        } else if (isProtected(lower)) {
+            icon = "lock"; bg = "var(--ec)"; fg = "var(--oec)";
+        } else if (lower.matches(".*\\.(yml|yaml|properties|json|txt|md|toml|cfg|conf|ini|mcmeta|xml)$")) {
+            icon = "description"; bg = "var(--sch)"; fg = "var(--onv)";
+        } else if (lower.matches(".*\\.(zip|gz|tar|7z|rar)$")) {
+            icon = "folder_zip"; bg = "var(--sch)"; fg = "var(--onv)";
+        } else {
+            icon = "article"; bg = "var(--sch)"; fg = "var(--onv)";
+        }
+        String meta;
+        if (dir) {
+            String[] kids = file.list();
+            int n = kids == null ? 0 : kids.length;
+            meta = n == 0 ? "Empty" : n + (n == 1 ? " item" : " items");
+        } else {
+            meta = formatSize(file.length()) + " · " + (isProtected(lower) ? "protected" : relativeTime(file.lastModified()));
+        }
+        String open = dir ? "/files?path=" + url(path) : isEditableFile(name) ? "/files/edit?path=" + url(path) : "/api/files/download?path=" + url(path);
+        StringBuilder html = new StringBuilder(2_000);
+        html.append("<div data-file-row data-open=\"").append(M3.esc(open)).append("\" data-dir=\"").append(dir).append("\" tabindex=\"0\" role=\"link\" aria-label=\"")
+                .append(dir ? "Open folder " : isEditableFile(name) ? "Edit " : "Download ").append(M3.esc(name))
+                .append("\" style=\"position:relative;z-index:0;display:flex;align-items:center;gap:12px;padding:10px 6px 10px 10px;border-radius:20px;background:var(--scl);cursor:pointer;transition:background .2s,border-radius .3s var(--std)\" style-hover=\"background:var(--sch);border-radius:28px\">")
+                .append("<span style=\"width:44px;height:44px;border-radius:").append(dir ? "14px" : "50%").append(";background:").append(bg).append(";color:").append(fg)
+                .append(";display:grid;place-items:center;flex:none\"><span class=\"material-symbols-rounded\" style=\"font-variation-settings:'FILL' 1\">").append(icon).append("</span></span>")
+                .append("<div style=\"flex:1;min-width:0\"><div style=\"font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis\" title=\"").append(M3.esc(name)).append("\">")
+                .append(M3.esc(name)).append("</div><div style=\"font-size:12px;line-height:16px;color:var(--onv)\">").append(M3.esc(meta)).append("</div></div>")
+                .append("<button type=\"button\" data-file-more aria-label=\"More\" aria-haspopup=\"menu\" aria-expanded=\"false\" style=\"width:48px;height:48px;border-radius:24px;border:0;background:transparent;color:var(--onv);display:grid;place-items:center;cursor:pointer;flex:none\" style-hover=\"background:var(--schh)\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">more_vert</span></button>")
+                .append("<template data-file-menu>");
+        String item = "height:48px;border:0;border-radius:14px;background:transparent;color:%s;display:flex;align-items:center;gap:12px;padding:0 14px;font-size:14px;font-weight:500;cursor:pointer;text-align:left;text-decoration:none";
+        if (canWrite && !isProtected(lower)) {
+            html.append("<button type=\"button\" role=\"menuitem\" data-file-act=\"rename\" data-path=\"").append(M3.esc(path)).append("\" data-name=\"").append(M3.esc(name)).append("\" data-dir=\"").append(dir)
+                    .append("\" style=\"").append(String.format(item, "var(--on)")).append("\" style-hover=\"background:var(--sch)\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">edit</span>Rename</button>");
+        }
+        html.append("<a href=\"/api/files/download?path=").append(url(path)).append("\" download role=\"menuitem\" class=\"m3b\" style=\"").append(String.format(item, "var(--on)"))
+                .append("\" style-hover=\"background:var(--sch)\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">download</span>").append(dir ? "Download ZIP" : "Download").append("</a>");
+        if (canWrite && !isProtected(lower)) {
+            html.append("<button type=\"button\" role=\"menuitem\" data-file-act=\"delete\" data-path=\"").append(M3.esc(path)).append("\" data-name=\"").append(M3.esc(name)).append("\" data-dir=\"").append(dir)
+                    .append("\" style=\"").append(String.format(item, "var(--e)")).append("\" style-hover=\"background:var(--sch)\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">delete</span>Delete</button>");
+        }
+        html.append("</template></div>");
+        return html.toString();
+    }
 
-        html.append("<div class='relative z-30 shrink-0'>")
-                .append("<button type='button' class='h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-colors' onclick=\"toggleItemMenu('")
-                .append(menuId)
-                .append("', event)\">")
-                .append("<span class='material-symbols-outlined text-[18px]'>more_vert</span>")
-                .append("</button>")
-                .append("<div id='").append(menuId)
-                .append("' class='hidden pointer-events-auto absolute right-0 top-9 z-[9998] min-w-[170px] rounded-xl border border-white/10 bg-slate-900/95 backdrop-blur p-1.5 shadow-xl' onclick='event.stopPropagation()'>")
-                .append("<form id='").append(renameFormId)
-                .append("' action='/action' method='post' onsubmit=\"return submitRename('")
-                .append(renameFormId)
-                .append("','").append(jsSafeName).append("');\">")
-                .append("<input type='hidden' name='action' value='file_rename'>")
-                .append("<input type='hidden' name='path' value='").append(escapedPath).append("'>")
-                .append("<input type='hidden' name='new_name' value=''>")
-                .append("<button type='submit' class='w-full text-left px-3 py-2 rounded-lg text-sm text-slate-200 hover:bg-white/10'>Rename</button>")
-                .append("</form>")
-                .append("<form action='/action' method='post' onclick='event.stopPropagation()' onsubmit=\"return confirm('").append(deletePrompt).append("');\">")
-                .append("<input type='hidden' name='action' value='file_delete'>")
-                .append("<input type='hidden' name='path' value='").append(escapedPath).append("'>")
-                .append("<button type='submit' class='w-full text-left px-3 py-2 rounded-lg text-sm text-rose-300 hover:bg-rose-500/15'>Delete</button>")
-                .append("</form>")
-                .append("</div>")
-                .append("</div>");
+    private static String script(String currentPath, boolean canWrite) {
+        return "<script>(function(){\n"
+                + "var grid=document.getElementById('files-grid'),empty=document.getElementById('files-empty'),cur='" + escapeJs(currentPath) + "',menu=null;\n"
+                + "function closeMenu(back){if(menu){var row=menu.parentNode,mm=menu,btn=row&&row.querySelector('[data-file-more]');menu=null;if(btn)btn.setAttribute('aria-expanded','false');if(m3.reduced()||!mm.animate){mm.remove();if(row)row.style.zIndex='0';}else{mm.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.95)'}],{duration:150,easing:'cubic-bezier(.3,0,1,1)',fill:'forwards'}).finished.then(function(){mm.remove();if(row)row.style.zIndex='0';},function(){mm.remove();});}if(back===true&&btn)btn.focus({preventScroll:true});}}\n"
+                + "m3.pageOn('m3:escape',function(){closeMenu(true);});m3.pageOn('click',function(e){if(menu&&!menu.contains(e.target)&&!e.target.closest('[data-file-more]'))closeMenu();});\n"
+                + "function post(p,msg){return m3.post(p).then(function(r){if(r.cancelled)return;if(!r.ok){m3.toast('Request failed. Please try again.');return;}m3.toast(r.msg||msg);m3.reload();});}\n"
+                + "grid.addEventListener('click',function(e){var more=e.target.closest('[data-file-more]');var row=e.target.closest('[data-file-row]');if(!row)return;\n"
+                + " if(more){e.stopPropagation();var open=menu&&menu.parentNode===row;closeMenu();if(open)return;var tpl=row.querySelector('template[data-file-menu]');\n"
+                + "  menu=document.createElement('div');menu.setAttribute('role','menu');menu.style.cssText='position:absolute;right:6px;top:calc(100% - 6px);min-width:200px;background:var(--schh);border-radius:20px;padding:6px;box-shadow:0 10px 28px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:2px;transform-origin:top right;animation:m3drop .2s cubic-bezier(.2,0,0,1);z-index:5';\n"
+                + "  menu.innerHTML=tpl.innerHTML;row.appendChild(menu);row.style.zIndex='5';more.setAttribute('aria-expanded','true');var first=menu.querySelector('[role=menuitem]');if(first)first.focus({preventScroll:true});return;}\n"
+                + " var act=e.target.closest('[data-file-act]');if(act){e.stopPropagation();var path=act.getAttribute('data-path'),name=act.getAttribute('data-name'),dir=act.getAttribute('data-dir')==='true';closeMenu();\n"
+                + "  if(act.getAttribute('data-file-act')==='rename'){m3.ask({icon:'edit',title:'Rename '+(dir?'folder':'file'),input:'line',inputLabel:'New name',value:name,selectBase:!dir,cta:'Rename'}).then(function(v){if(typeof v!=='string'||!v.trim()||v.trim()===name)return;post({action:'file_rename',path:path,new_name:v.trim()},'Renamed to '+v.trim());});}\n"
+                + "  else{m3.ask({icon:'delete',title:'Delete '+name+'?',body:dir?'The folder and everything inside it is removed from the server. This cannot be undone.':'The file is removed from the server. This cannot be undone.',cta:'Delete',danger:true}).then(function(ok){if(ok)post({action:'file_delete',path:path},'Deleted '+name);});}\n"
+                + "  return;}\n"
+                + " if(e.target.closest('a,button,template'))return;if(menu){closeMenu();return;}\n"
+                + " var href=row.getAttribute('data-open');if(href.indexOf('/api/')===0){location.href=m3.url(href);}else{m3.go(href);}});\n"
+                + "grid.addEventListener('keydown',function(e){if(menu&&menu.contains(e.target)){var its=[].slice.call(menu.querySelectorAll('[role=menuitem]')),ix=its.indexOf(e.target);if(e.key==='ArrowDown'){e.preventDefault();its[(ix+1)%its.length].focus();}else if(e.key==='ArrowUp'){e.preventDefault();its[(ix-1+its.length)%its.length].focus();}else if(e.key==='Tab'){closeMenu(true);}return;}var row=e.target.closest('[data-file-row]');if(!row||e.target!==row||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();var href=row.getAttribute('data-open');if(href.indexOf('/api/')===0)location.href=m3.url(href);else m3.go(href);});\n"
+                + (canWrite ? uploadScript() : "")
+                + "})();</script>";
+    }
+
+    private static String uploadScript() {
+        return "function locked(p){var b=(p||'').toLowerCase().split('/').pop();return b==='session.lock'||/\\.(lock|lck|pid)$/.test(b);}\n"
+                + "function upload(list){var files=[].slice.call(list||[]);if(!files.length)return;m3.routing(true);var ok=0,skipped=0,errs=[];\n"
+                + " var chain=Promise.resolve();files.forEach(function(file){chain=chain.then(function(){var rel=file.webkitRelativePath||file.name,target=cur?cur+'/'+rel:rel;if(locked(target)){skipped++;return;}\n"
+                + "  var fd=new FormData();fd.append('file',file);fd.append('fullpath',target);return fetch('/api/upload/file',{method:'POST',body:fd,credentials:'same-origin'}).then(function(r){return r.json();}).then(function(d){if(d&&d.success)ok++;else if(d&&d.error)errs.push(d.error);else errs.push(file.name);}).catch(function(){errs.push(file.name);});});});\n"
+                + " chain.then(function(){m3.routing(false);m3.toast('Uploaded '+ok+' of '+files.length+(files.length===1?' file':' files')+(skipped?' (skipped '+skipped+' lock files)':'')+(errs.length?' - '+errs[0]:''),{error:errs.length>0&&ok===0});if(ok)m3.reload();});}\n"
+                + "['file-upload','folder-upload'].forEach(function(id){var el=document.getElementById(id);if(el)el.addEventListener('change',function(){upload(el.files);el.value='';});});\n"
+                + "var zone=document.getElementById('dash-content');function over(e){if(e.dataTransfer&&[].indexOf.call(e.dataTransfer.types||[],'Files')>=0){e.preventDefault();empty.style.background='var(--sch)';grid.style.outline='3px dashed var(--p)';grid.style.outlineOffset='6px';}}function offDrag(){empty.style.background='';grid.style.outline='';}\n"
+                + "m3.pageOn('dragover',over,zone);m3.pageOn('dragleave',function(e){if(!e.relatedTarget||!zone.contains(e.relatedTarget))offDrag();},zone);\n"
+                + "m3.pageOn('drop',function(e){if(!e.dataTransfer||!e.dataTransfer.files.length)return;e.preventDefault();offDrag();upload(e.dataTransfer.files);},zone);\n";
+    }
+
+    private static boolean isProtected(String lower) {
+        return lower.equals("session.lock") || lower.endsWith(".lock") || lower.endsWith(".lck") || lower.endsWith(".pid");
+    }
+
+    private static String relativeTime(long millis) {
+        long diff = System.currentTimeMillis() - millis;
+        if (diff < 60_000L) return "now";
+        if (diff < 3_600_000L) return (diff / 60_000L) + "m ago";
+        java.util.Calendar today = java.util.Calendar.getInstance();
+        java.util.Calendar then = java.util.Calendar.getInstance();
+        then.setTimeInMillis(millis);
+        if (diff < 86_400_000L) {
+            boolean sameDay = today.get(java.util.Calendar.DAY_OF_YEAR) == then.get(java.util.Calendar.DAY_OF_YEAR)
+                    && today.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR);
+            return sameDay && diff >= 6 * 3_600_000L ? "today" : (diff / 3_600_000L) + "h ago";
+        }
+        boolean sameYear = today.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR);
+        return new SimpleDateFormat(sameYear ? "MMM d" : "MMM d, yyyy", Locale.ENGLISH).format(new Date(millis));
     }
 
     private static String url(String raw) {
@@ -347,14 +210,7 @@ public class FilesPage {
     }
 
     private static String escapeHtml(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        return raw
-                .replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-                .replace("\"", "&quot;").replace("'", "&#39;");
+        return M3.esc(raw);
     }
 
     /**
@@ -383,153 +239,102 @@ public class FilesPage {
 
     public static String renderEditor(String filePath) {
         boolean canWriteFiles = HtmlTemplate.can("dash.web.files.write");
-
-        File serverDir = Bukkit.getWorldContainer();
-        File file = new File(serverDir, filePath);
-
+        File serverDir = serverRoot();
+        File file = new File(serverDir, filePath == null ? "" : filePath);
         try {
             if (!file.getCanonicalFile().toPath().startsWith(serverDir.getCanonicalFile().toPath())) {
-                return HtmlTemplate.page("Error", "/files",
-                        "<main class='flex-1 p-6'><p class='text-rose-400'>Access denied</p></main>");
+                return editorError(filePath, "Access denied", "This path is outside the server folder.");
             }
         } catch (IOException e) {
-            return HtmlTemplate.page("Error", "/files",
-                    "<main class='flex-1 p-6'><p class='text-rose-400'>Access denied</p></main>");
+            return editorError(filePath, "Access denied", "This path could not be resolved.");
         }
-
         if (!file.exists() || !isEditableFile(file.getName())) {
-            return HtmlTemplate.page("Error", "/files",
-                    "<main class='flex-1 p-6'><p class='text-rose-400'>File not found or not editable</p></main>");
+            return editorError(filePath, "File not found or not editable", "Only text files up to 1 MiB open in the editor.");
         }
 
         String content = "";
-        String editorWarning = "";
-        boolean editorReadable = true;
+        String warning = "";
+        boolean readable = true;
         try {
             if (Files.size(file.toPath()) > 1024L * 1024L) {
-                editorReadable = false;
-                editorWarning = "This file is larger than the 1 MiB editor limit. Download it to inspect it safely.";
+                readable = false;
+                warning = "This file is larger than the 1 MiB editor limit. Download it to inspect it safely.";
             } else {
                 content = Files.readString(file.toPath());
             }
         } catch (IOException e) {
-            editorReadable = false;
-            editorWarning = "The file could not be read. Saving is disabled to protect its contents.";
+            readable = false;
+            warning = "The file could not be read. Saving is disabled to protect its contents.";
         }
-
-        content = content.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-        boolean editorWritable = canWriteFiles && editorReadable;
-
-        String saveButton = editorWritable
-                ? "<button id=\"save-btn\" class=\"flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-black font-semibold hover:bg-white transition-colors\">\n"
-                        +
-                        "<span class=\"material-symbols-outlined text-[18px]\">save</span>\n" +
-                        "<span>Save</span>\n" +
-                        "</button>\n"
-                : "<button id=\"save-btn\" disabled class=\"flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-700 text-slate-400 font-semibold cursor-not-allowed\">\n"
-                        + "<span class=\"material-symbols-outlined text-[18px]\">save</span>\n"
-                        + "<span>Save</span>\n"
-                        + "</button>\n";
-
-        String saveScript = editorWritable
-                ? "document.getElementById('save-btn').addEventListener('click', async () => {\n" +
-                        "  const button = document.getElementById('save-btn');\n" +
-                        "  const content = document.getElementById('editor').value;\n" +
-                        "  const filePath = '" + escapeJs(filePath) + "';\n" +
-                        "  button.disabled = true;\n" +
-                        "  try {\n" +
-                        "    const response = await fetch('/api/files/save', {\n" +
-                        "      method: 'POST',\n" +
-                        "      headers: {'Content-Type': 'application/x-www-form-urlencoded'},\n" +
-                        "      credentials: 'same-origin',\n" +
-                        "      body: 'path=' + encodeURIComponent(filePath) + '&content=' + encodeURIComponent(content)\n" +
-                        "    });\n" +
-                        "    const data = await response.json();\n" +
-                        "    if(response.ok && data.success) showToast('File saved successfully!', 'success');\n" +
-                        "    else showToast('Error: ' + (data.error || 'Save failed'), 'error');\n" +
-                        "  } catch(e) { showToast('Error saving file', 'error'); }\n" +
-                        "  finally { button.disabled = false; }\n" +
-                        "});\n"
-                : "";
-
+        boolean writable = canWriteFiles && readable;
         String parentPath = new File(filePath).getParent();
-        if (parentPath == null) {
-            parentPath = "";
+        if (parentPath == null) parentPath = "";
+        parentPath = parentPath.replace('\\', '/');
+        long lines = content.isEmpty() ? 0 : content.chars().filter(ch -> ch == '\n').count() + 1;
+
+        StringBuilder html = new StringBuilder(content.length() + 6_000);
+        html.append("<div data-screen-label=\"File editor\" style=\"display:flex;flex-direction:column;gap:12px;height:100%;min-height:520px\">")
+                .append("<div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\">")
+                .append("<span style=\"height:40px;padding:0 14px;border-radius:20px;background:var(--sc2);color:var(--osc2);display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;max-width:100%;box-sizing:border-box\"><span class=\"material-symbols-rounded\" style=\"font-size:18px\">description</span><span style=\"white-space:nowrap;overflow:hidden;text-overflow:ellipsis\">")
+                .append(M3.esc(file.getName())).append("</span></span>")
+                .append("<span style=\"font-size:13px;color:var(--onv)\">").append(formatSize(file.length())).append(" · ").append(lines).append(lines == 1 ? " line" : " lines").append("</span>")
+                .append("<span id=\"ed-state\" style=\"font-size:13px;color:var(--onv)\"></span><span style=\"flex:1\"></span>")
+                .append("<a href=\"/api/files/download?path=").append(url(filePath)).append("\" download class=\"m3b\" style=\"height:48px;padding:0 18px;border:1px solid var(--ol);border-radius:24px;background:transparent;color:var(--onv);font-weight:600;display:flex;align-items:center;gap:6px\" style-hover=\"background:var(--scl)\"><span class=\"material-symbols-rounded\" style=\"font-size:18px\">download</span>Download</a>");
+        if (writable) {
+            html.append("<button type=\"button\" id=\"save-btn\" style=\"height:48px;padding:0 20px;border:0;border-radius:16px;background:var(--p);color:var(--op);font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer\" style-hover=\"border-radius:24px\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">save</span>Save</button>");
         }
-        String editorNotice = !editorWarning.isEmpty()
-                ? "<p class='px-6 pt-3 text-sm text-amber-300'>" + escapeHtml(editorWarning) + "</p>\n"
-                : (!canWriteFiles
-                        ? "<p class='px-6 pt-3 text-xs text-slate-500'>Read-only access: editing is disabled.</p>\n"
-                        : "");
+        html.append("</div>");
+        if (!warning.isEmpty()) {
+            html.append("<div style=\"display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:20px;background:var(--warnc);color:var(--onwarnc);font-weight:500\"><span class=\"material-symbols-rounded\">warning</span>")
+                    .append(M3.esc(warning)).append("</div>");
+        } else if (!canWriteFiles) {
+            html.append("<div style=\"display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:20px;background:var(--sch);color:var(--onv)\"><span class=\"material-symbols-rounded\">lock</span>Read-only access: editing is disabled for your role.</div>");
+        }
+        html.append("<section style=\"flex:1;min-height:360px;background:var(--scl0);border:1px solid var(--olv);border-radius:32px;display:flex;flex-direction:column;overflow:hidden\">")
+                .append("<textarea id=\"editor\" aria-label=\"File contents\"").append(writable ? "" : " readonly").append(" spellcheck=\"false\" style=\"flex:1;width:100%;box-sizing:border-box;border:0;outline:none;resize:none;background:transparent;color:var(--on);padding:18px 24px;font:13.5px/23px 'JetBrains Mono',monospace;tab-size:4\">")
+                // HTML drops one line break right after <textarea>: a file that starts with an empty line lost it on save.
+                .append("\n").append(content.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")).append("</textarea></section></div>");
+        if (writable) {
+            html.append("<script>(function(){var btn=document.getElementById('save-btn'),ed=document.getElementById('editor'),state=document.getElementById('ed-state'),path='")
+                    .append(escapeJs(filePath)).append("',saved=ed.value;\n")
+                    .append("function dirty(){var d=ed.value!==saved;state.textContent=d?'Unsaved changes':'';state.style.color=d?'var(--warn)':'var(--onv)';}\n")
+                    .append("ed.addEventListener('input',dirty);ed.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save();}if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();var s=ed.selectionStart;ed.setRangeText('    ',s,ed.selectionEnd,'end');dirty();}});\n")
+                    .append("function save(){m3.busy(btn,true);fetch('/api/files/save',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},credentials:'same-origin',body:'path='+encodeURIComponent(path)+'&content='+encodeURIComponent(ed.value)})\n")
+                    .append(".then(function(r){return r.json().then(function(d){return {ok:r.ok,d:d};});}).then(function(x){if(x.ok&&x.d.success){saved=ed.value;dirty();m3.toast('File saved');}else m3.toast('Save failed: '+(x.d.error||'unknown error'),{error:true});})\n")
+                    .append(".catch(function(){m3.toast('Save failed. Please try again.',{error:true});}).then(function(){m3.busy(btn,false);});}\n")
+                    .append("m3.leaveGuard=function(){return ed.value!==saved;};var bu=function(e){if(ed.value!==saved){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',bu);m3.onLeave(function(){window.removeEventListener('beforeunload',bu);});\n")
+                    .append("btn.addEventListener('click',save);})();</script>");
+        }
+        return HtmlTemplate.page("Edit: " + file.getName(), "/files", html.toString(),
+                new HtmlTemplate.Header("files-edit", file.getName(), parentPath.isEmpty() ? "server" : "server / " + parentPath,
+                        parentPath.isEmpty() ? "/files" : "/files?path=" + url(parentPath)));
+    }
 
-        String html = HtmlTemplate.statsHeader() +
-                "<main class=\"flex-1 p-6 flex flex-col overflow-hidden\">\n" +
-                "<div class=\"rounded-3xl bg-glass-surface backdrop-blur-xl border border-glass-border overflow-hidden flex-1 flex flex-col dash-hover-lift\">\n"
-                +
-                "<div class=\"flex items-center justify-between px-6 py-4 border-b border-white/5\">\n" +
-                "<div class=\"flex items-center gap-3\">\n" +
-                "<a href='/files?path=" + url(parentPath)
-                + "' class=\"h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-all\">\n"
-                +
-                "<span class=\"material-symbols-outlined\">arrow_back</span>\n" +
-                "</a>\n" +
-                "<span class=\"material-symbols-outlined text-primary\">edit_document</span>\n" +
-                "<h2 class=\"text-lg font-bold text-white\">" + escapeHtml(file.getName()) + "</h2>\n" +
-                "</div>\n" +
-                saveButton +
-                "</div>\n" +
-                editorNotice +
-                "<div class=\"flex-1 relative\">\n" +
-                "<textarea id=\"editor\"" + (editorWritable ? "" : " readonly") + " class=\"w-full h-full bg-black/50 text-emerald-400 font-mono text-sm p-6 resize-none focus:outline-none" + (editorWritable ? "" : " opacity-70 cursor-not-allowed") + "\" spellcheck=\"false\">"
-                + content + "</textarea>\n" +
-                "</div>\n" +
-                "</div>\n" +
-                "</main>\n" +
-                HtmlTemplate.statsScript() +
-                "<script>\n" +
-                saveScript +
-                "</script>\n";
-
-        return HtmlTemplate.page("Edit: " + file.getName(), "/files", html);
+    private static String editorError(String filePath, String title, String body) {
+        String html = "<div data-screen-label=\"File editor\" style=\"display:flex;flex-direction:column;gap:16px\"><div style=\"padding:56px 24px;display:flex;flex-direction:column;align-items:center;gap:12px;background:var(--scl);border-radius:32px;color:var(--onv);text-align:center\">"
+                + "<span class=\"material-symbols-rounded\" style=\"font-size:40px\">block</span><div style=\"font-size:16px;font-weight:600;color:var(--on)\">" + M3.esc(title) + "</div><div>" + M3.esc(body) + "</div></div></div>";
+        return HtmlTemplate.page("Error", "/files", html, new HtmlTemplate.Header("files-edit", "File editor", "server", "/files"));
     }
 
     public static boolean isEditableFile(String name) {
-        String lower = name.toLowerCase();
-        if (lower.equals("session.lock") || lower.endsWith(".lock") || lower.endsWith(".lck") || lower.endsWith(".pid")) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (isProtected(lower)) {
             return false;
         }
         for (String ext : EDITABLE_EXTENSIONS) {
-            if (name.toLowerCase().endsWith(ext))
+            if (lower.endsWith(ext))
                 return true;
         }
         return false;
-    }
-
-    private static String getFileIcon(String name) {
-        String lower = name.toLowerCase();
-        if (lower.endsWith(".yml") || lower.endsWith(".yaml"))
-            return "text-blue-400";
-        if (lower.endsWith(".properties") || lower.endsWith(".cfg") || lower.endsWith(".conf"))
-            return "text-green-400";
-        if (lower.endsWith(".json") || lower.endsWith(".mcmeta"))
-            return "text-amber-400";
-        if (lower.endsWith(".jar"))
-            return "text-purple-400";
-        if (lower.endsWith(".zip") || lower.endsWith(".gz") || lower.endsWith(".tar") || lower.endsWith(".7z")
-                || lower.endsWith(".rar"))
-            return "text-cyan-400";
-        if (lower.endsWith(".dat") || lower.endsWith(".mca"))
-            return "text-rose-300";
-        if (lower.endsWith(".log"))
-            return "text-slate-400";
-        return "text-slate-400";
     }
 
     private static String formatSize(long bytes) {
         if (bytes < 1024)
             return bytes + " B";
         if (bytes < 1024 * 1024)
-            return String.format("%.1f KB", bytes / 1024.0);
-        return String.format("%.1f MB", bytes / (1024.0 * 1024.0));
+            return String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0);
+        if (bytes < 1024L * 1024L * 1024L)
+            return String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
+        return String.format(Locale.ROOT, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0));
     }
 }

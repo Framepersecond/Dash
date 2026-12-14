@@ -8,13 +8,20 @@ bridge:
   enabled: true
   secret: ""
   master_url: ""
+  # NeoDash signs the role of the person opening this panel with the bridge secret above. When true, those
+  # people are approved right away (admins stay admins, everyone else becomes a moderator here).
+  trust_neodash_roles: true
 
-# Read-only API for other plugins and external tools.
-# Disabled by default: turn it on deliberately, then create a key in the panel.
-# Keys are stored as SHA-256 hashes in api-keys.txt and shown only once.
+# HTTP API (/api/v1) for scripts, tools and other plugins.
+# Disabled by default: turn it on deliberately (Settings > API access, main admin), then create a token there.
+# Tokens and keys are stored as SHA-256 hashes in api-keys.txt and shown only once. A token can never do more
+# than its owner may do; write scopes, expiry, address list and rate limit are chosen when it is created.
 api:
   enabled: false
   rate-limit-per-minute: 120
+  # Extra console command names that API tokens can never send (on top of stop, restart, op, deop, ban-ip,
+  # pardon-ip, whitelist off, reload ...), separated by commas or spaces.
+  denied-commands: ""
 
 # Experimental sections shown only when Beta is enabled in Settings.
 beta:
@@ -62,7 +69,7 @@ discord:
 
 # Discord webhooks for event notifications
 # Each entry has a URL and a list of subscribed events:
-# audit, chat, server_start_stop, console_warnings, sso_requests
+# audit, chat, server_start_stop, console_warnings, sso_requests, autopilot
 discord-webhooks: []
 # Example:
 # discord-webhooks:
@@ -71,8 +78,47 @@ discord-webhooks: []
 #       - audit
 #       - server_start_stop
 #       - sso_requests
+#       - autopilot
 
 # GitHub updater (public repository)
 updater:
   github-repo: "Framepersecond/Dash"
 
+# How the panel finds the browser's IP address behind a reverse proxy (nginx, Traefik, Docker, Cloudflare Tunnel).
+# auto: trust X-Forwarded-For / X-Real-IP only when the request comes from a private or loopback proxy (default)
+# forwarded: always trust them   direct: always use the socket address
+# trusted-proxies: addresses/networks of your reverse proxies (comma or new-line separated CIDR, e.g. 10.0.0.5, 172.18.0.0/16).
+#   Forwarding headers are only believed from these peers. Empty = loopback and private networks (the previous rule).
+proxy:
+  client-ip: auto
+  trusted-proxies: ""
+
+# Autopilot (Intelligence): finds the cause of a failure in the server log and can fix it safely.
+# mode: OFF (does nothing, cancels queued actions), SUGGEST (diagnoses only), APPROVE (queues fixes for an operator
+#       to approve) or AUTO (runs allow-listed, reversible fixes by itself). Only the main admin can change it in the panel.
+# min-confidence: AUTO acts only when at least this sure (50-100). max-actions-per-day: 1-20 (counts state changes).
+# cooldown-minutes: one action per culprit per cooldown (1-1440). allow-restart: AUTO may restart the server after a fix
+# (never with players online). quiet-hours: optional window for automatic restarts, e.g. 2-5 or 23:00-06:00.
+# reject-snooze: how long a rejected proposal stays quiet unless the problem gets worse: 1h, 24h (default), 7d or never.
+autopilot:
+  mode: SUGGEST
+  min-confidence: 90
+  max-actions-per-day: 3
+  cooldown-minutes: 15
+  allow-restart: false
+  quiet-hours: ""
+  reject-snooze: 24h
+
+# Public website (status page, whitelist applications, ban appeals) on its own port, so a reverse proxy or domain can point at
+# it without exposing the panel. Off by default: then the public pages stay on the panel port as before. When on, the panel port
+# no longer serves them unless also-on-panel is true. Edited by the main admin on the Status page ("Public website"); the page
+# paths are features.<module>.path and change live. bind: 127.0.0.1 (reverse proxy on this machine) or 0.0.0.0. base-url: the
+# address visitors use (https://paper.example.de), used in shared links. Behind a proxy set proxy.trusted-proxies above.
+public-site:
+  enabled: false
+  port: 8081
+  bind: 127.0.0.1
+  also-on-panel: false
+  title: ""
+  tagline: ""
+  base-url: ""

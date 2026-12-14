@@ -1,5 +1,5 @@
 name: Dash
-version: '4.5.1'
+version: '5.0.0'
 main: dash.Dash
 api-version: '1.21'
 author: Frxme
@@ -13,3 +13,12 @@ permissions:
   dash.register:
     description: Allows generating web registration codes
     default: op
+  dash.autopilot.notify:
+    description: Receive in-game Autopilot alerts (operators receive them without this permission)
+    default: false
+  dash.maintenance.bypass:
+    description: Stay online and join while Dash maintenance mode is on (linked players of panel users stay too)
+    default: op
+  dash.chat.bypass:
+    description: Exempt from Dash chat moderation (word filter, link protection, spam rules, mutes by the filter)
+    default: false

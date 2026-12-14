@@ -43,7 +43,10 @@ public final class ApiKeyCommands {
      */
     public static List<String> create(ApiKeyStore store, Path outputDirectory,
                                       String label, String scopeSpec, int days) {
-        Set<ApiScope> scopes = ApiScope.parse(scopeSpec == null || scopeSpec.isBlank() ? "*" : scopeSpec);
+        // Keys from the console are the legacy read-only kind; token scopes belong to panel users (API access).
+        Set<ApiScope> scopes = new java.util.LinkedHashSet<>(
+                ApiScope.parse(scopeSpec == null || scopeSpec.isBlank() ? "*" : scopeSpec));
+        scopes.removeIf(scope -> !scope.legacy());
         if (scopes.isEmpty()) {
             return List.of("No valid scopes given. Available: " + availableScopes());
         }
@@ -75,7 +78,7 @@ public final class ApiKeyCommands {
     }
 
     public static List<String> list(ApiKeyStore store) {
-        List<ApiKey> keys = store.list();
+        List<ApiKey> keys = store.list().stream().filter(key -> !key.isToken()).toList();
         if (keys.isEmpty()) {
             return List.of("No API keys exist yet.");
         }
@@ -111,6 +114,9 @@ public final class ApiKeyCommands {
     public static String availableScopes() {
         StringBuilder sb = new StringBuilder();
         for (ApiScope scope : ApiScope.values()) {
+            if (!scope.legacy()) {
+                continue;
+            }
             if (sb.length() > 0) {
                 sb.append(", ");
             }

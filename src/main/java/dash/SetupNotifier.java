@@ -152,6 +152,10 @@ public class SetupNotifier implements Listener {
         boolean sslEnabled = plugin.getConfig().getBoolean("ssl-enabled",
                 plugin.getConfig().getBoolean("ssl.enabled", false));
         String explicit = plugin.getConfig().getString("report-url", "").trim();
+        String viaSite = dash.community.SupportModule.reportUrlBase();
+        if (explicit.isBlank() && (viaSite.startsWith("http://") || viaSite.startsWith("https://"))) {
+            return viaSite + "?token=" + token; // the public website address (public-site.base-url) and the live report path
+        }
         String base;
         if (!explicit.isBlank()) {
             base = normalizePublicBaseUrl(explicit, true);
@@ -172,7 +176,7 @@ public class SetupNotifier implements Listener {
             base = "http://" + addPortWhenRequired(host, Dash.getWebPort(), false);
         }
         while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
-        return base + "/report?token=" + token;
+        return base + dash.community.SupportModule.reportPath() + "?token=" + token;
     }
 
     private static String addPortWhenRequired(String host, int port, boolean sslEnabled) {

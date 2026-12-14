@@ -27,7 +27,7 @@ public class DashCommand implements CommandExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
-            sender.sendMessage("Usage: /dash ticket | /dash report [player] | /dash ui | /dash register [user] [rank] | /dash update | /dash api");
+            sender.sendMessage("Usage: /dash ticket | /dash report [player] | /dash ui | /dash register [user] [rank] | /dash update | /dash api | /dash restart | /dash maintenance | /dash site");
             return true;
         }
 
@@ -39,6 +39,55 @@ public class DashCommand implements CommandExecutor {
         // console too so a headless server can mint its first key.
         if (args[0].equalsIgnoreCase("api")) {
             return handleApi(sender, args);
+        }
+
+        // Lock-out recovery for two-step verification: console and operators only.
+        if (args[0].equalsIgnoreCase("2fa")) {
+            return handleTwoFactor(sender, args);
+        }
+
+        // Offsite backups: status, upload now, restore test (console and operators).
+        if (args[0].equalsIgnoreCase("offsite")) {
+            return handleOffsite(sender, args);
+        }
+
+        // Emergency switch for the panel IP allow-list: server console only (a locked-out admin always has it).
+        if (args[0].equalsIgnoreCase("allowlist")) {
+            return handleAllowList(sender, args);
+        }
+
+        // The public website: where to find it (console and operators).
+        if (args[0].equalsIgnoreCase("site")) {
+            boolean console = sender instanceof org.bukkit.command.ConsoleCommandSender;
+            if (!console && !(sender instanceof Player op && op.isOp())) {
+                sender.sendMessage("Only operators and the console can use this.");
+                return true;
+            }
+            for (String line : dash.community.PublicSiteUi.consoleLines(dash.feature.PublicSite.any())) {
+                sender.sendMessage(line);
+            }
+            return true;
+        }
+
+        // Plugin updates: the server console can list, check, trial, apply and roll back; operators in game can only list.
+        if (args[0].equalsIgnoreCase("updates")) {
+            boolean console = sender instanceof org.bukkit.command.ConsoleCommandSender;
+            if (!console && !(sender instanceof Player op && op.isOp())) {
+                sender.sendMessage("Only operators and the console can use this.");
+                return true;
+            }
+            for (String line : dash.update.UpdateConsole.run(java.util.Arrays.copyOfRange(args, 1, args.length), console)) {
+                sender.sendMessage(line);
+            }
+            return true;
+        }
+
+        // Operations modules: restart countdown and schedule, maintenance mode (console and operators).
+        if (args[0].equalsIgnoreCase("restart")) {
+            return handleRestart(sender, args);
+        }
+        if (args[0].equalsIgnoreCase("maintenance")) {
+            return handleMaintenance(sender, args);
         }
 
         if (!(sender instanceof Player player)) {
@@ -134,19 +183,36 @@ public class DashCommand implements CommandExecutor {
         return true;
     }
 
+    private static final long REPORT_COOLDOWN_MILLIS = 5L * 60L * 1000L;
+    private static final java.util.Map<java.util.UUID, Long> REPORT_COOLDOWN = new java.util.concurrent.ConcurrentHashMap<>();
+
     private boolean openPlayerReportPage(Player player, String[] args) {
         if (!FeatureFlags.enabled("tickets")) {
             player.sendMessage(Component.text("Tickets are currently disabled.", NamedTextColor.RED));
             return true;
         }
+        // Anyone can run this command, so it is rate limited per player (every link is an open credential).
+        long now = System.currentTimeMillis();
+        Long lastReport = REPORT_COOLDOWN.get(player.getUniqueId());
+        if (lastReport != null && now - lastReport < REPORT_COOLDOWN_MILLIS) {
+            long wait = (REPORT_COOLDOWN_MILLIS - (now - lastReport) + 999L) / 1000L;
+            player.sendMessage(Component.text("Please wait " + wait + " seconds before opening another report page.",
+                    NamedTextColor.RED));
+            return true;
+        }
         boolean report = args[0].equalsIgnoreCase("report");
         String target = report && args.length >= 2 ? args[1].trim() : "";
+        if (!target.isEmpty() && !dash.security.InputRules.isPlayerName(target)) {
+            target = "";
+        }
         PublicReportLinks.CreatedLink link = PublicReportLinks.create(plugin.getDataFolder().toPath(),
                 player.getName(), 30, target, report ? "player" : "other");
         if (!link.success()) {
-            player.sendMessage(Component.text("The secure report page could not be created.", NamedTextColor.RED));
+            player.sendMessage(Component.text(link.reason() == null || link.reason().isBlank()
+                    ? "The secure report page could not be created." : link.reason(), NamedTextColor.RED));
             return true;
         }
+        REPORT_COOLDOWN.put(player.getUniqueId(), now);
         String reportUrl = SetupNotifier.buildReportUrl(plugin, player, link.token());
         if (reportUrl.isBlank()) {
             player.sendMessage(Component.text(
@@ -161,6 +227,130 @@ public class DashCommand implements CommandExecutor {
         player.sendMessage(Component.text("This private one-time link expires in 30 minutes.", NamedTextColor.YELLOW));
         WebActionLogger.log("PUBLIC_REPORT_LINK_PLAYER", "reporter=" + player.getName()
                 + (target.isBlank() ? "" : " target=" + target));
+        return true;
+    }
+
+    /** {@code /dash offsite status | upload-now | test}: console and operators. */
+    private boolean handleOffsite(CommandSender sender, String[] args) {
+        if (!(sender instanceof ConsoleCommandSender) && !sender.isOp()) {
+            sender.sendMessage(Component.text("Only OPs can manage offsite backups.", NamedTextColor.RED));
+            return true;
+        }
+        dash.offsite.OffsiteService service = dash.offsite.OffsiteService.Holder.current();
+        if (service == null) {
+            sender.sendMessage("Offsite backups are not running (the web panel is off).");
+            return true;
+        }
+        String actor = "console:" + sender.getName();
+        String action = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+        switch (action) {
+            case "status" -> service.statusLines().forEach(sender::sendMessage);
+            case "upload-now" -> sender.sendMessage(service.uploadNow(actor).message());
+            case "test" -> sender.sendMessage(service.testNow(actor).message());
+            default -> sender.sendMessage("Usage: /dash offsite status | upload-now | test");
+        }
+        return true;
+    }
+
+    /** {@code /dash allowlist off | status}: console only; switching off keeps the list and is audited. */
+    private boolean handleAllowList(CommandSender sender, String[] args) {
+        if (!(sender instanceof ConsoleCommandSender)) {
+            sender.sendMessage(Component.text("Only the server console can use /dash allowlist.", NamedTextColor.RED));
+            return true;
+        }
+        dash.access.PanelAccess access = dash.access.PanelAccess.Holder.current();
+        String action = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+        switch (action) {
+            case "status" -> sender.sendMessage("Panel " + access.describe()
+                    + (dash.access.PanelAccess.Holder.installed() ? "" : " (the panel is not running)") + ". The console is never affected.");
+            case "off" -> {
+                try {
+                    boolean changed;
+                    if (dash.access.PanelAccess.Holder.installed()) {
+                        changed = access.disable();
+                    } else {
+                        changed = plugin.getConfig().getBoolean("features.ip-allowlist.enabled", false);
+                        plugin.getConfig().set("features.ip-allowlist.enabled", false);
+                        plugin.saveConfig();
+                    }
+                    WebActionLogger.log("IP_ALLOWLIST_DISABLED_CONSOLE", "was_enabled=" + changed + " by=console:" + sender.getName(), "console", null);
+                    sender.sendMessage(changed ? "The panel IP allow-list is now OFF (the list is kept). Everybody can reach the login page again."
+                            : "The panel IP allow-list was already off.");
+                } catch (Exception ex) {
+                    sender.sendMessage(Component.text("Failed: " + ex.getMessage(), NamedTextColor.RED));
+                }
+            }
+            default -> sender.sendMessage("Usage: /dash allowlist off | status");
+        }
+        return true;
+    }
+
+    /** {@code /dash restart [schedule ...|cancel|now [seconds]]} (console and operators). */
+    private boolean handleRestart(CommandSender sender, String[] args) {
+        if (!(sender instanceof ConsoleCommandSender) && !sender.isOp()) {
+            sender.sendMessage(Component.text("Only OPs can manage restarts.", NamedTextColor.RED));
+            return true;
+        }
+        String actor = sender instanceof ConsoleCommandSender ? "console" : sender.getName();
+        String[] rest = args.length > 1 ? java.util.Arrays.copyOfRange(args, 1, args.length) : new String[0];
+        for (String line : dash.restart.RestartConsole.run(dash.restart.RestartEngine.Holder.current(), actor, rest)) {
+            sender.sendMessage(line);
+        }
+        return true;
+    }
+
+    /** {@code /dash maintenance on [minutes]|off|status} (console and operators). */
+    private boolean handleMaintenance(CommandSender sender, String[] args) {
+        if (!(sender instanceof ConsoleCommandSender) && !sender.isOp()) {
+            sender.sendMessage(Component.text("Only OPs can manage maintenance mode.", NamedTextColor.RED));
+            return true;
+        }
+        String actor = sender instanceof ConsoleCommandSender ? "console" : sender.getName();
+        String[] rest = args.length > 1 ? java.util.Arrays.copyOfRange(args, 1, args.length) : new String[0];
+        for (String line : dash.maintenance.MaintenanceConsole.run(dash.maintenance.MaintenanceEngine.Holder.current(), actor, rest)) {
+            sender.sendMessage(line);
+        }
+        return true;
+    }
+
+    /** {@code /dash 2fa status | reset <user> | reset-all | policy off} (console and operators). */
+    private boolean handleTwoFactor(CommandSender sender, String[] args) {
+        if (!(sender instanceof ConsoleCommandSender) && !sender.isOp()) {
+            sender.sendMessage(Component.text("Only OPs can manage two-step verification.", NamedTextColor.RED));
+            return true;
+        }
+        dash.mfa.TwoFactorService service = dash.mfa.TwoFactorService.forDir(plugin.getDataFolder().toPath());
+        String actor = sender.getName();
+        String action = args.length > 1 ? args[1].toLowerCase(Locale.ROOT) : "";
+        try {
+            switch (action) {
+                case "status" -> sender.sendMessage("2FA store " + (service.usable() ? "ok" : "UNREADABLE (" + service.loadProblem() + ")")
+                        + ", policy " + service.policy().mode() + ", " + service.usersWithMethod().size() + " account(s) with a second factor.");
+                case "reset" -> {
+                    if (args.length < 3) {
+                        sender.sendMessage("Usage: /dash 2fa reset <user>");
+                    } else {
+                        sender.sendMessage(service.adminReset(args[2], "console:" + actor, null)
+                                ? "Removed the second factors of " + args[2] + "." : "That user has no second factor.");
+                    }
+                }
+                case "reset-all" -> {
+                    String moved = service.resetAll("console:" + actor);
+                    sender.sendMessage("The 2FA store was reset" + (moved == null ? "." : " (old file kept as " + moved + ")."));
+                }
+                case "policy" -> {
+                    if (args.length > 2 && args[2].equalsIgnoreCase("off")) {
+                        service.setPolicy(dash.mfa.TwoFactorPolicy.OFF, "console:" + actor, null);
+                        sender.sendMessage("The two-step verification requirement is switched off.");
+                    } else {
+                        sender.sendMessage("Usage: /dash 2fa policy off");
+                    }
+                }
+                default -> sender.sendMessage("Usage: /dash 2fa status | reset <user> | reset-all | policy off");
+            }
+        } catch (java.io.IOException | RuntimeException ex) {
+            sender.sendMessage(Component.text("Failed: " + ex.getMessage(), NamedTextColor.RED));
+        }
         return true;
     }
 

@@ -18,6 +18,9 @@ import java.util.List;
 public final class PublicReportLinks {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final long MAX_TTL_MILLIS = 7L * 24L * 60L * 60L * 1000L;
+    /** One creator (a player running /dash report, or a staff member) may hold only a few open links at once. */
+    private static final int MAX_OPEN_PER_CREATOR = 3;
+    private static final int MAX_OPEN_LINKS = 500;
 
     private PublicReportLinks() {
     }
@@ -32,10 +35,47 @@ public final class PublicReportLinks {
         Link link = new Link(hash(token), expiresAt, clean(createdBy, 64), clean(target, 64),
                 StaffPage.safeCategory(category), 0L);
         List<Link> links = load(dataDir);
-        links.removeIf(existing -> existing.usedAt() > 0 || existing.expiresAt() < Instant.now().minusSeconds(86_400).toEpochMilli());
+        links.removeIf(existing -> existing.usedAt() > 0 || existing.expiresAt() < Instant.now().toEpochMilli());
+        // A link flood must neither invalidate other people's open links nor push real ones out of the file:
+        // refuse the new link instead of dropping old ones.
+        String creator = clean(createdBy, 64);
+        long openForCreator = links.stream().filter(existing -> existing.createdBy().equalsIgnoreCase(creator)).count();
+        if (openForCreator >= MAX_OPEN_PER_CREATOR) {
+            return new CreatedLink("", 0L, "You already have " + MAX_OPEN_PER_CREATOR
+                    + " open report links. Wait until one is used or expires, or revoke one.");
+        }
+        if (links.size() >= MAX_OPEN_LINKS) {
+            return new CreatedLink("", 0L, "Too many report links are open right now. Try again later.");
+        }
         links.add(0, link);
-        if (!save(dataDir, links)) return new CreatedLink("", 0L);
+        if (!save(dataDir, links)) return new CreatedLink("", 0L, "Report link could not be created.");
         return new CreatedLink(token, expiresAt);
+    }
+
+    /** An open link as shown to staff: the id is a prefix of the stored hash, never the secret itself. */
+    public record ActiveLink(String id, String createdBy, long expiresAt, String target, String category) {
+    }
+
+    public static synchronized List<ActiveLink> listActive(Path dataDir) {
+        long now = System.currentTimeMillis();
+        List<ActiveLink> out = new ArrayList<>();
+        for (Link link : load(dataDir)) {
+            if (link.usedAt() == 0L && link.expiresAt() >= now) {
+                out.add(new ActiveLink(link.tokenHash().substring(0, 8), link.createdBy(), link.expiresAt(),
+                        link.target(), link.category()));
+            }
+        }
+        return out;
+    }
+
+    /** Closes an open link by its list id. Returns true when exactly one link was revoked. */
+    public static synchronized boolean revoke(Path dataDir, String id) {
+        if (id == null || !id.matches("[a-f0-9]{8}")) return false;
+        List<Link> links = load(dataDir);
+        List<Link> matching = links.stream().filter(link -> link.tokenHash().startsWith(id) && link.usedAt() == 0L).toList();
+        if (matching.size() != 1) return false;
+        links.remove(matching.get(0));
+        return save(dataDir, links);
     }
 
     public static synchronized Link inspect(Path dataDir, String token) {
@@ -53,13 +93,17 @@ public final class PublicReportLinks {
         if (honeypot != null && !honeypot.isBlank()) return "This report link is unavailable.";
         Link valid = inspect(dataDir, token);
         if (valid == null) return "This report link is invalid, expired, or has already been used.";
-        String safeReporter = clean(reporter, 64);
+        String safeReporter = clean(reporter, 64).replace("|", "/");
         String safeContact = clean(contact, 160);
         String details = body == null ? "" : body.trim();
+        // The browser form says 8-8000 characters; the server enforces it (and leaves room for the added contact line).
+        if (details.length() < 8 || details.length() > 7_700) return "Details must be 8-7700 characters.";
         if (!safeContact.isBlank()) details += "\n\nReply contact: " + safeContact;
+        // The reporter name is free text from an anonymous visitor: it is stored as a label ("Public: Name") and
+        // can never match the author of a real panel account.
         String result = StaffPage.createDetailed(dataDir, title, details, "normal",
                 valid.target().isBlank() ? target : valid.target(),
-                safeReporter.isBlank() ? "Public report link" : safeReporter,
+                safeReporter.isBlank() ? "Public report link" : "Public: " + safeReporter,
                 category == null || category.isBlank() ? valid.category() : category);
         if (!result.toLowerCase().contains("created")) return result;
 
@@ -76,29 +120,60 @@ public final class PublicReportLinks {
     }
 
     public static String render(Path dataDir, String token, String message) {
+        return render(dataDir, token, message, "/report");
+    }
+
+    /** {@code action} is the path the form posts to (the public site may serve the report page under another path). */
+    public static String render(Path dataDir, String token, String message, String action) {
+        String formAction = action == null || !action.matches("/[a-z0-9][a-z0-9_-]{0,31}") ? "/report" : action;
         Link link = inspect(dataDir, token);
         boolean available = link != null;
-        String notice = message == null || message.isBlank() ? "" :
-                "<div class='notice' role='alert'><span>!</span><p>" + esc(message) + "</p></div>";
         boolean submitted = message != null && message.startsWith("Report submitted");
-        String form = submitted
-                ? "<section class='state-panel'><div class='state-icon success'>✓</div><p class='eyebrow'>Report received</p><h1>Thank you</h1><p>Your report is now in the private staff inbox. This one-time link has been closed.</p><div class='state-meta'>No dashboard account was created or required.</div></section>"
-                : !available
-                ? "<section class='state-panel'><div class='state-icon unavailable'>×</div><p class='eyebrow'>Secure report</p><h1>Link unavailable</h1><p>This one-time link is invalid, expired, or has already been used.</p><div class='state-meta'>Request a new link from the server team or use <b>/dash report</b> in-game.</div></section>"
-                : "<section class='report-panel'><div class='panel-head'><div><p class='eyebrow'>Reports</p><h1>Submit a report</h1><p>Send relevant details directly to the private staff inbox.</p></div><span class='status'><i></i>One-time link</span></div>"
-                + notice + "<form method='post' action='/report' id='report-form'><input type='hidden' name='token' value='" + esc(token) + "'><div class='form-grid'>"
-                + "<label><span>Your Minecraft name</span><input name='reporter' maxlength='64' autocomplete='nickname' placeholder='Player name'></label>"
-                + "<label><span>Category</span><select name='category'>" + StaffPage.categoryOptions(link.category()) + "</select></label>"
-                + "<label class='wide'><span>Short title</span><input name='title' required maxlength='160' placeholder='Briefly describe what happened'></label>"
-                + (link.target().isBlank() ? "<label><span>Player involved <small>Optional</small></span><input name='target_player' maxlength='64' placeholder='Player name'></label>"
-                    : "<input type='hidden' name='target_player' value='" + esc(link.target()) + "'><div class='bound'><span>Linked player</span><b>" + esc(link.target()) + "</b></div>")
-                + "<label><span>Reply contact <small>Optional</small></span><input name='contact' maxlength='160' placeholder='Discord or email'></label>"
-                + "<label class='wide'><span>Details</span><textarea name='body' required minlength='8' maxlength='8000' rows='7' placeholder='Include the time, place, people involved, and anything staff should verify.'></textarea><small class='hint'>Minimum 8 characters. Avoid unrelated personal information.</small></label>"
-                + "<label class='trap' aria-hidden='true'>Website <input name='website' tabindex='-1' autocomplete='off'></label>"
-                + "</div><div class='form-footer'><div class='privacy'><b>Private submission</b><span>Never include passwords, access tokens or private addresses.</span></div><button id='submit-report'><span class='button-label'>Submit report</span><span class='spinner' aria-hidden='true'></span></button></div></form></section>";
-        return "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Secure report - Dash</title>"
-                + "<style>:root{color-scheme:dark;--bg:#080914;--surface:#0d1220;--surface-2:#111827;--line:rgba(100,116,139,.3);--muted:#7f8da3;--text:#e8edf7;--cyan:#22d3ee}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}.shell{width:min(100%,960px);margin:0 auto;padding:0 22px 48px}.topbar{height:68px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(100,116,139,.2)}.brand{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:800;color:#f8fafc}.brand-mark{display:grid;place-items:center;width:30px;height:30px;border:1px solid rgba(34,211,238,.4);border-radius:6px;background:rgba(8,145,178,.14);color:#67e8f9;font-size:13px}.secure{display:flex;align-items:center;gap:7px;color:#94a3b8;font-size:11px}.secure i,.status i{width:7px;height:7px;border-radius:50%;background:#10b981;box-shadow:0 0 0 3px rgba(16,185,129,.12)}main{padding-top:34px}.page-title{margin-bottom:20px}.page-title .eyebrow{margin-bottom:7px}.page-title h2{margin:0;color:#f8fafc;font-size:22px;letter-spacing:0}.page-title p{margin:7px 0 0;color:var(--muted);font-size:13px}.report-panel,.state-panel{border:1px solid var(--line);border-radius:8px;background:var(--surface);box-shadow:0 18px 50px rgba(0,0,0,.28);overflow:hidden;animation:enter .42s cubic-bezier(.16,1,.3,1) both}.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:22px;padding:22px 24px;border-bottom:1px solid rgba(100,116,139,.2)}.eyebrow{margin:0;color:#67e8f9;font-size:10px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}.panel-head h1,.state-panel h1{margin:6px 0 0;color:#f8fafc;font-size:21px;letter-spacing:0}.panel-head p,.state-panel>p{margin:6px 0 0;color:var(--muted);font-size:12px;line-height:1.55}.status{display:flex;align-items:center;gap:8px;flex:0 0 auto;border:1px solid rgba(100,116,139,.3);border-radius:999px;padding:7px 10px;color:#cbd5e1;background:rgba(2,6,23,.35);font-size:10px;font-weight:800}.notice{display:flex;align-items:flex-start;gap:10px;margin:16px 24px 0;border:1px solid rgba(251,113,133,.35);border-radius:7px;background:rgba(244,63,94,.08);padding:11px 12px;color:#fecdd3;font-size:12px}.notice>span{display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:rgba(244,63,94,.18);font-weight:900}.notice p{margin:1px 0 0}form{padding:22px 24px 24px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px 18px}label{display:grid;align-content:start;gap:7px;color:#cbd5e1;font-size:11px;font-weight:800}label>span{display:flex;justify-content:space-between;gap:8px}label small{color:#64748b;font-size:10px;font-weight:600}.wide{grid-column:1/-1}input,select,textarea{width:100%;min-width:0;border:1px solid rgba(100,116,139,.42);border-radius:6px;background:#080d19;padding:11px 12px;color:#e2e8f0;font:inherit;font-size:13px;line-height:1.35;outline:none;transition:border-color .18s ease,box-shadow .18s ease,background .18s ease}input::placeholder,textarea::placeholder{color:#526077}select{color-scheme:dark}textarea{min-height:142px;resize:vertical}input:hover,select:hover,textarea:hover{border-color:rgba(148,163,184,.48)}input:focus,select:focus,textarea:focus{border-color:rgba(34,211,238,.72);background:#090f1d;box-shadow:0 0 0 3px rgba(34,211,238,.1)}.hint{color:#64748b;font-size:10px;font-weight:500}.bound{display:grid;align-content:center;gap:7px;min-height:65px;border:1px solid rgba(34,211,238,.25);border-radius:6px;background:rgba(8,145,178,.08);padding:10px 12px}.bound span{color:#7f8da3;font-size:10px;font-weight:800;text-transform:uppercase}.bound b{color:#a5f3fc;font-size:13px}.form-footer{display:flex;align-items:center;justify-content:space-between;gap:22px;margin-top:22px;padding-top:18px;border-top:1px solid rgba(100,116,139,.2)}.privacy{display:grid;gap:3px;font-size:10px}.privacy b{color:#cbd5e1}.privacy span{color:#64748b}button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-width:150px;min-height:39px;border:1px solid rgba(34,211,238,.5);border-radius:6px;background:rgba(8,145,178,.14);padding:0 16px;color:#67e8f9;font-size:11px;font-weight:900;cursor:pointer;transition:background .18s ease,border-color .18s ease,transform .18s ease}button:hover{border-color:#22d3ee;background:rgba(8,145,178,.24)}button:active{transform:translateY(1px)}button:disabled{cursor:wait;opacity:.7}.spinner{display:none;width:13px;height:13px;border:2px solid rgba(103,232,249,.3);border-top-color:#67e8f9;border-radius:50%;animation:spin .7s linear infinite}button.is-loading .spinner{display:block}.state-panel{max-width:620px;margin:46px auto 0;padding:32px}.state-icon{display:grid;place-items:center;width:38px;height:38px;margin-bottom:18px;border-radius:7px;font-weight:900}.state-icon.success{border:1px solid rgba(16,185,129,.35);background:rgba(16,185,129,.12);color:#6ee7b7}.state-icon.unavailable{border:1px solid rgba(251,113,133,.35);background:rgba(244,63,94,.1);color:#fda4af}.state-meta{margin-top:22px;border-top:1px solid rgba(100,116,139,.2);padding-top:16px;color:#64748b;font-size:11px}.trap{position:absolute;left:-10000px}@keyframes enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}@keyframes spin{to{transform:rotate(360deg)}}@media(max-width:640px){.shell{padding:0 14px 30px}.topbar{height:58px}.secure{font-size:0}.secure:after{content:'Private';font-size:10px}.page-title{margin-bottom:15px}main{padding-top:23px}.panel-head{padding:18px;flex-direction:column}.form-grid{grid-template-columns:1fr}.wide{grid-column:auto}form{padding:18px}.notice{margin:14px 18px 0}.form-footer{align-items:stretch;flex-direction:column}button{width:100%}.state-panel{margin-top:28px;padding:24px}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}</style></head><body><div class='shell'><header class='topbar'><div class='brand'><span class='brand-mark'>D</span><span>Dash</span></div><span class='secure'><i></i>Secure server report</span></header><main><div class='page-title'><p class='eyebrow'>Player support</p><h2>Contact the server team</h2><p>No account or dashboard access is required.</p></div>"
-                + form + "</main></div><script>(function(){var form=document.getElementById('report-form');if(!form)return;form.addEventListener('submit',function(){var button=document.getElementById('submit-report');if(!button)return;button.disabled=true;button.classList.add('is-loading');button.querySelector('.button-label').textContent='Submitting';});})();</script></body></html>";
+        String content;
+        if (submitted) {
+            content = state("task_alt", "var(--okc)", "var(--onokc)", "Report received", "Thank you",
+                    "Your report is now in the private staff inbox. This one-time link has been closed.", "No dashboard account was created or required.");
+        } else if (!available) {
+            content = state("link_off", "var(--ec)", "var(--oec)", "Secure report", "Link unavailable",
+                    "This one-time link is invalid, expired, or has already been used.", "Request a new link from the server team or use /dash report in-game.");
+        } else {
+            String notice = message == null || message.isBlank() ? "" : AuthUi.notice("error", message, true);
+            String target = link.target().isBlank()
+                    ? AuthUi.field("Player involved (optional)", "<input name='target_player' maxlength='64' placeholder='Player name' autocomplete='off'>")
+                    : "<input type='hidden' name='target_player' value='" + esc(link.target()) + "'><div style=\"display:flex;align-items:center;gap:12px;height:56px;padding:0 16px;border-radius:12px;background:var(--sc2);color:var(--osc2)\"><span class=\"material-symbols-rounded\">person</span><span style=\"font-size:12px;font-weight:600\">Linked player</span><b style=\"margin-left:auto\">" + esc(link.target()) + "</b></div>";
+            content = "<div style=\"margin:auto;width:100%;max-width:640px;background:var(--bg);border-radius:48px;padding:40px;display:flex;flex-direction:column;gap:24px;position:relative;overflow:hidden;box-sizing:border-box;animation:m3pop .5s var(--exp)\">"
+                    + M3.shapeSvg(2, 280, "var(--pc)", "position:absolute;right:-110px;top:-110px;pointer-events:none")
+                    + "<div style=\"position:relative;display:flex;align-items:center;gap:16px\"><div style=\"position:relative;width:64px;height:64px;flex:none\">" + M3.shapeSvg(0, 64, "var(--p)", "position:absolute;inset:0")
+                    + "<span class=\"material-symbols-rounded\" style=\"position:absolute;inset:0;display:grid;place-items:center;color:var(--op);font-size:30px;font-variation-settings:'FILL' 1\">flag</span></div>"
+                    + "<span style=\"height:32px;padding:0 14px;border-radius:16px;background:var(--okc);color:var(--onokc);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600\"><span class=\"material-symbols-rounded\" style=\"font-size:18px\">lock</span>One-time link</span></div>"
+                    + "<div style=\"position:relative\"><h1 style=\"margin:0;font-size:36px;line-height:44px;font-weight:650;font-variation-settings:'wdth' 118;letter-spacing:-.5px\">Submit a report</h1>"
+                    + "<p style=\"margin:8px 0 0;font-size:16px;line-height:24px;color:var(--onv)\">Send details directly to the private staff inbox. No account or dashboard access is required.</p></div>"
+                    + notice
+                    + "<form method='post' action='" + esc(formAction) + "' id='report-form' style=\"position:relative;display:flex;flex-direction:column;gap:20px;margin:0\"><input type='hidden' name='token' value='" + esc(token) + "'>"
+                    + "<div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:20px 12px\">"
+                    + AuthUi.field("Your Minecraft name", "<input name='reporter' maxlength='64' autocomplete='nickname' placeholder='Player name'>")
+                    + AuthUi.field("Category", "<select name='category'>" + StaffPage.categoryOptions(link.category()) + "</select>") + "</div>"
+                    + AuthUi.field("Short title", "<input name='title' required maxlength='160' placeholder='Briefly describe what happened' autocomplete='off'>")
+                    + "<div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:20px 12px\">" + target
+                    + AuthUi.field("Reply contact (optional)", "<input name='contact' maxlength='160' placeholder='Discord or email' autocomplete='off'>") + "</div>"
+                    + "<div>" + M3.field("Details", "<textarea name='body' required minlength='8' maxlength='7700' rows='7' placeholder='Include the time, place, people involved, and anything staff should verify.'></textarea>", "var(--bg)")
+                    + "<div style=\"font-size:12px;color:var(--onv);padding:4px 16px 0\">Minimum 8 characters. Never include passwords, access tokens or private addresses.</div></div>"
+                    + "<label aria-hidden='true' style=\"position:absolute;left:-10000px\">Website <input name='website' tabindex='-1' autocomplete='off'></label>"
+                    + "<button id='submit-report' type='submit' style=\"height:56px;border:0;border-radius:28px;background:var(--p);color:var(--op);font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer\" style-hover=\"border-radius:18px\" style-active=\"border-radius:12px\"><span class=\"material-symbols-rounded\">send</span><span class='button-label'>Submit report</span></button>"
+                    + "</form></div>"
+                    + "<script>(function(){var form=document.getElementById('report-form');if(!form)return;form.addEventListener('submit',function(){var b=document.getElementById('submit-report');if(!b)return;b.disabled=true;b.style.opacity='.7';b.querySelector('.button-label').textContent='Submitting…';});})();</script>";
+        }
+        return HtmlTemplate.authPage("Secure report", content);
+    }
+
+    private static String state(String icon, String bg, String fg, String eyebrow, String title, String body, String meta) {
+        return "<div style=\"margin:auto;width:100%;max-width:520px;background:var(--bg);border-radius:48px;padding:40px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:16px;position:relative;overflow:hidden;box-sizing:border-box;animation:m3pop .5s var(--exp)\">"
+                + "<div style=\"position:relative;width:88px;height:88px\">" + M3.shapeSvg(5, 88, bg, "position:absolute;inset:0;animation:m3spin 20s linear infinite")
+                + "<span class=\"material-symbols-rounded\" style=\"position:absolute;inset:0;display:grid;place-items:center;color:" + fg + ";font-size:40px\">" + icon + "</span></div>"
+                + "<div style=\"font-size:12px;font-weight:700;letter-spacing:.6px;color:var(--p);text-transform:uppercase\">" + esc(eyebrow) + "</div>"
+                + "<h1 style=\"margin:-8px 0 0;font-size:36px;line-height:44px;font-weight:650;font-variation-settings:'wdth' 118\">" + esc(title) + "</h1>"
+                + "<p style=\"margin:0;font-size:16px;line-height:24px;color:var(--onv)\">" + esc(body) + "</p>"
+                + "<div style=\"font-size:13px;color:var(--onv);padding-top:12px;border-top:1px solid var(--olv);align-self:stretch\">" + esc(meta) + "</div></div>";
     }
 
     private static List<Link> load(Path dataDir) {
@@ -175,7 +250,11 @@ public final class PublicReportLinks {
                 .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
     }
 
-    public record CreatedLink(String token, long expiresAt) {
+    public record CreatedLink(String token, long expiresAt, String reason) {
+        public CreatedLink(String token, long expiresAt) {
+            this(token, expiresAt, "");
+        }
+
         public boolean success() { return token != null && !token.isBlank(); }
     }
 

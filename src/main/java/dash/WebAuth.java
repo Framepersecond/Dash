@@ -15,6 +15,8 @@ import java.security.SecureRandom;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -191,6 +193,38 @@ public class WebAuth {
             save();
         }
         return new BridgeSsoResult(false, approved, normalizedUsername, token);
+    }
+
+    /**
+     * Approves a bridge (SSO) user that NeoDash vouched for with a role-bound signature made with the shared bridge
+     * secret. Whoever holds that secret already controls this server through the bridge API, so this adds no new
+     * power; it only spares people the "waiting for approval" dead end. A role a local main admin set by hand wins.
+     */
+    public AuthResult approveBridgeUserFromNeoDash(String username, String role) {
+        refreshConfigView();
+        if (username == null || !userExists(username)) {
+            return new AuthResult(false, "user_not_found");
+        }
+        String userPath = "users." + username;
+        if (!config.getBoolean(userPath + ".is_bridge_user", false)) {
+            return new AuthResult(false, "not_bridge_user");
+        }
+        boolean approved = config.getBoolean(userPath + ".bridge_approved", false);
+        String approvedBy = config.getString(userPath + ".approved_by", "");
+        if (approved && !"NeoDash".equals(approvedBy)) {
+            return new AuthResult(true, "ok");
+        }
+        String normalizedRole = normalizeRole(role);
+        if (!roleExists(normalizedRole) || "MAIN_ADMIN".equals(normalizedRole)) {
+            normalizedRole = "MODERATOR";
+        }
+        config.set(userPath + ".role", normalizedRole);
+        config.set(userPath + ".approved_by", "NeoDash");
+        persistBridgeState(username, true, true, null);
+        if (!approved) {
+            config.set(userPath + ".bridge_approved_at", System.currentTimeMillis());
+        }
+        return save() ? new AuthResult(true, "ok") : new AuthResult(false, "save_failed");
     }
 
     public AuthResult approveBridgeUserSafe(String actor, String username, String role, List<String> extraPermissions) {
@@ -389,7 +423,48 @@ public class WebAuth {
         }
     }
 
+    /** The encrypted 2FA store of this panel (null when it cannot be opened: the plain config keeps working). */
+    private dash.mfa.TwoFactorService twoFactorStore() {
+        try {
+            dash.mfa.TwoFactorService service = dash.mfa.TwoFactorService.forDir(userFile.getAbsoluteFile().getParentFile().toPath());
+            return service.usable() ? service : null;
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * The owner registration code secret. It used to live in clear text in web-users.yml; it now lives in the encrypted
+     * 2FA store. The first read after the update moves it (the value stays the same, so the code on the Users page and
+     * in the owner's app keeps working) and removes the clear copy only after reading it back.
+     */
     public String getOrCreateOwner2faSecret() {
+        dash.mfa.TwoFactorService store = twoFactorStore();
+        if (store != null) {
+            try {
+                String vaulted = store.ownerSecret();
+                if (vaulted != null) {
+                    if (config.contains("owner-2fa-secret")) {
+                        config.set("owner-2fa-secret", null);
+                        save();
+                    }
+                    return vaulted;
+                }
+                String legacy = config.getString("owner-2fa-secret", "");
+                String secret = legacy == null || legacy.isBlank() ? newOwnerSecret() : legacy;
+                store.setOwnerSecret(secret);
+                if (secret.equals(store.ownerSecret())) {
+                    if (config.contains("owner-2fa-secret")) {
+                        config.set("owner-2fa-secret", null);
+                        save();
+                        WebActionLogger.log("OWNER_2FA_MIGRATED", "owner code secret moved to the encrypted 2FA store");
+                    }
+                    return secret;
+                }
+            } catch (RuntimeException ex) {
+                // fall through to the plain config below
+            }
+        }
         String secret = config.getString("owner-2fa-secret", "");
         if (secret == null || secret.isBlank()) {
             byte[] raw = new byte[20];
@@ -401,14 +476,32 @@ public class WebAuth {
         return secret;
     }
 
+    private static String newOwnerSecret() {
+        byte[] raw = new byte[20];
+        new SecureRandom().nextBytes(raw);
+        return Base64.getEncoder().encodeToString(raw);
+    }
+
     public String regenerateOwner2faSecret(String actor) {
         if (!isMainAdmin(actor)) {
             return null;
         }
-        byte[] raw = new byte[20];
-        new SecureRandom().nextBytes(raw);
-        String secret = Base64.getEncoder().encodeToString(raw);
-        config.set("owner-2fa-secret", secret);
+        String secret = newOwnerSecret();
+        dash.mfa.TwoFactorService store = twoFactorStore();
+        boolean stored = false;
+        if (store != null) {
+            try {
+                store.setOwnerSecret(secret);
+                stored = secret.equals(store.ownerSecret());
+            } catch (RuntimeException ex) {
+                stored = false;
+            }
+        }
+        if (stored) {
+            config.set("owner-2fa-secret", null);
+        } else {
+            config.set("owner-2fa-secret", secret);
+        }
         save();
         WebActionLogger.log("OWNER_2FA_REGENERATED", "actor=" + actor);
         return secret;
@@ -430,9 +523,15 @@ public class WebAuth {
         String normalized = code.replaceAll("\\s+", "").trim();
         String secret = getOrCreateOwner2faSecret();
         long step = System.currentTimeMillis() / 30000L;
-        return normalized.equals(generateTotp(secret, step))
+        if (normalized.equals(generateTotp(secret, step))
                 || normalized.equals(generateTotp(secret, step - 1))
-                || normalized.equals(generateTotp(secret, step + 1));
+                || normalized.equals(generateTotp(secret, step + 1))) {
+            return true;
+        }
+        // The main admin's own authenticator app (set up on the Security page) works as the owner code too.
+        String mainAdmin = config.getString("main-admin", "");
+        dash.mfa.TwoFactorService store = twoFactorStore();
+        return store != null && mainAdmin != null && !mainAdmin.isBlank() && store.peekTotp(mainAdmin, normalized);
     }
 
     private boolean registerUser(String username, String password, String linkedPlayer, String linkedUuid, String role,
@@ -453,8 +552,17 @@ public class WebAuth {
     }
 
     private boolean validNewCredentials(String username, String password) {
-        return username != null && username.trim().matches("[A-Za-z0-9_.-]{3,32}")
-                && password != null && password.length() >= 12 && password.length() <= 256;
+        // No dots: the user name becomes a segment of the config path "users.<name>.hash", so "Alex.hash" would
+        // overwrite another account's settings.
+        return username != null && username.trim().matches("[A-Za-z0-9_-]{3,32}")
+                && password != null && password.length() >= 12 && password.length() <= 256
+                && dash.security.PasswordPolicy.problem(username, password) == null;
+    }
+
+    /** Permission strings that may be stored for a role or an invite: known namespace, optional trailing wildcard. */
+    public static boolean isValidPermissionString(String permission) {
+        return permission != null && permission.length() <= 80
+                && permission.matches("\\*|dash\\.\\*|dash\\.web(\\.[a-z0-9_]+)*(\\.\\*)?");
     }
 
     private boolean registerUserHash(String username, String hash, String saltStr, String linkedPlayer,
@@ -488,6 +596,20 @@ public class WebAuth {
         return saved;
     }
 
+    private static final byte[] DUMMY_SALT = new byte[16];
+
+    /**
+     * Spends the same time a real password check costs, so that "unknown user" and "wrong password" cannot be told
+     * apart by the response time.
+     */
+    private void burnHashTime(String password) {
+        try {
+            hash(password == null ? "" : password, DUMMY_SALT);
+        } catch (RuntimeException ignored) {
+            // Timing padding only.
+        }
+    }
+
     public boolean check(String username, String password) {
         if (!isRegistered())
             return false;
@@ -501,7 +623,8 @@ public class WebAuth {
             }
         }
 
-        if (!userExists(username)) {
+        if (username == null || !userExists(username)) {
+            burnHashTime(password);
             return false;
         }
 
@@ -509,6 +632,7 @@ public class WebAuth {
         String saltStr = config.getString(userPath + ".salt");
         String storedHash = config.getString(userPath + ".hash");
         if (saltStr == null || storedHash == null) {
+            burnHashTime(password);
             return false;
         }
 
@@ -562,13 +686,15 @@ public class WebAuth {
             return new AuthResult(false, "actor_not_found");
         }
 
+        if (role == null || role.isBlank()) {
+            return new AuthResult(false, "invalid_role");
+        }
         String normalized = normalizeRole(role);
         if (!roleExists(normalized)) {
             return new AuthResult(false, "role_not_found");
         }
         if (isMainAdmin(username) && !"ADMIN".equals(normalized)) {
-            WebActionLogger.log("ROLE_CHANGE_BLOCKED",
-                    "actor=" + actor + " target=" + username + " reason=main_admin_protected");
+            // The web handler records the blocked attempt (ROLE_CHANGE_BLOCKED) with the reason; no second entry here.
             return new AuthResult(false, "main_admin_protected");
         }
 
@@ -586,6 +712,67 @@ public class WebAuth {
 
         config.set("users." + username + ".role", normalized);
         return save() ? new AuthResult(true, "ok") : new AuthResult(false, "save_failed");
+    }
+
+    /**
+     * Checks an invite request: the role must exist, may not be MAIN_ADMIN or at/above the inviter's own rank, and every
+     * extra permission must be well-formed and held by the inviter. Returns null when the invite is allowed,
+     * otherwise a reason key.
+     */
+    public String validateInvite(String actor, String role, List<String> permissions) {
+        refreshConfigView();
+        String normalized = normalizeRole(role == null || role.isBlank() ? "MODERATOR" : role);
+        if (normalized.isBlank() || "MAIN_ADMIN".equals(normalized) || !roleExists(normalized)) {
+            return "invalid_role";
+        }
+        boolean main = actor != null && isMainAdmin(actor);
+        if (!main && getRoleValueInternal(normalized) >= getActorRoleValue(actor)) {
+            return "cannot_assign_same_or_higher_role";
+        }
+        if (permissions != null) {
+            for (String permission : permissions) {
+                if (!isValidPermissionString(permission)) {
+                    return "invalid_permission";
+                }
+                if (!main && !userHasPermission(actor, permission)) {
+                    return "cannot_grant_permission_you_lack";
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Checks a just-in-time permission grant: the target must be a real account, the permission well-formed, and
+     * (unless the actor is the main admin) no wildcard, no account-management right, a permission the actor holds
+     * and a target that ranks below the actor. Returns null when allowed, otherwise a sentence for the operator.
+     */
+    public String validateTemporaryGrant(String actor, String targetUser, String permission) {
+        refreshConfigView();
+        String target = targetUser == null ? "" : targetUser.trim();
+        if (target.isEmpty() || !getUsers().containsKey(target)) {
+            return "Temporary access target is not a known panel user.";
+        }
+        String wanted = permission == null ? "" : permission.trim().toLowerCase(Locale.ROOT);
+        if (!isValidPermissionString(wanted)) {
+            return "Temporary access permission is invalid.";
+        }
+        if (actor != null && isMainAdmin(actor)) {
+            return null;
+        }
+        if (wanted.contains("*")) {
+            return "Only the main admin can grant wildcard permissions.";
+        }
+        if (Set.of("dash.web.users.manage", "dash.web.settings.write", "dash.web.intelligence.write").contains(wanted)) {
+            return "Only the main admin can grant account, settings or intelligence control temporarily.";
+        }
+        if (actor == null || !userHasPermission(actor, wanted)) {
+            return "You can only grant permissions you hold yourself.";
+        }
+        if (isMainAdmin(target) || getUserRoleValue(target) >= getActorRoleValue(actor)) {
+            return "You can only grant temporary access to users below your own level.";
+        }
+        return null;
     }
 
     public AuthResult createRoleSafe(String actor, String roleName, String presetRole) {
@@ -611,6 +798,15 @@ public class WebAuth {
         }
 
         List<String> presetPermissions = new ArrayList<>(getRolePermissionsInternal(normalizedPreset));
+        if (!isMainAdmin(actor)) {
+            for (String presetPermission : presetPermissions) {
+                if (presetPermission != null && !userHasPermission(actor, presetPermission)) {
+                    WebActionLogger.log("ROLE_CREATE_BLOCKED",
+                            "actor=" + actor + " role=" + normalizedRole + " reason=preset_exceeds_actor_permissions");
+                    return new AuthResult(false, "cannot_grant_permission_you_lack");
+                }
+            }
+        }
         int presetValue = getRoleValueInternal(normalizedPreset);
         int newRoleValue = presetValue;
         if (!isMainAdmin(actor)) {
@@ -633,6 +829,9 @@ public class WebAuth {
     }
 
     public AuthResult setRoleValueSafe(String actor, String role, int value) {
+        if (role == null || role.isBlank()) {
+            return new AuthResult(false, "invalid_role");
+        }
         String normalized = normalizeRole(role);
         if (normalized.isBlank() || "MAIN_ADMIN".equals(normalized)) {
             return new AuthResult(false, "invalid_role");
@@ -668,6 +867,9 @@ public class WebAuth {
     }
 
     public AuthResult deleteRoleSafe(String actor, String role) {
+        if (role == null || role.isBlank()) {
+            return new AuthResult(false, "invalid_role");
+        }
         String normalized = normalizeRole(role);
         if (normalized.isBlank()) {
             return new AuthResult(false, "invalid_role");
@@ -706,6 +908,11 @@ public class WebAuth {
 
     public AuthResult transferMainAdmin(String actor, String newMainAdmin) {
         refreshConfigView();
+        if (actor == null || !isMainAdmin(actor)) {
+            WebActionLogger.log("MAIN_ADMIN_TRANSFER_BLOCKED",
+                    "actor=" + actor + " target=" + newMainAdmin + " reason=not_main_admin");
+            return new AuthResult(false, "main_admin_only");
+        }
         if (!userExists(newMainAdmin)) {
             return new AuthResult(false, "user_not_found");
         }
@@ -735,6 +942,19 @@ public class WebAuth {
                     "actor=" + actor + " target=" + username + " reason=main_admin_protected");
             return new AuthResult(false, "main_admin_protected");
         }
+        // Only the main admin may delete an ADMIN; everyone else needs the ADMIN role to delete anybody at all,
+        // so a moderator with the users permission cannot remove administrators.
+        if (actor != null && actor.equalsIgnoreCase(username)) {
+            return new AuthResult(false, "cannot_delete_self");
+        }
+        boolean actorIsMain = actor != null && isMainAdmin(actor);
+        String actorRole = actor == null ? "" : normalizeRole(config.getString("users." + actor + ".role", "MODERATOR"));
+        String targetRole = normalizeRole(config.getString("users." + username + ".role", "MODERATOR"));
+        if (!actorIsMain && (!"ADMIN".equals(actorRole) || "ADMIN".equals(targetRole))) {
+            WebActionLogger.log("USER_DELETE_BLOCKED",
+                    "actor=" + actor + " target=" + username + " reason=insufficient_rank");
+            return new AuthResult(false, "insufficient_rank");
+        }
 
         config.set("users." + username, null);
         boolean saved = save();
@@ -752,21 +972,21 @@ public class WebAuth {
     /** Per-user UI language code (e.g. "en", "de"). Falls back to "en" when unset. */
     public String getUserLanguage(String username) {
         if (username == null || username.isBlank()) {
-            return "en";
+            return "auto";
         }
         refreshConfigView();
         String path = "users." + username + ".ui_language";
         if (config.contains(path)) {
-            String code = config.getString(path, "en");
-            return code == null || code.isBlank() ? "en" : code.trim().toLowerCase(Locale.ROOT);
+            String code = config.getString(path, "auto");
+            return code == null || code.isBlank() ? "auto" : code.trim().toLowerCase(Locale.ROOT);
         }
         if (config.contains("admin.username")
                 && username.equals(config.getString("admin.username"))
                 && config.contains("admin.ui_language")) {
-            String code = config.getString("admin.ui_language", "en");
-            return code == null || code.isBlank() ? "en" : code.trim().toLowerCase(Locale.ROOT);
+            String code = config.getString("admin.ui_language", "auto");
+            return code == null || code.isBlank() ? "auto" : code.trim().toLowerCase(Locale.ROOT);
         }
-        return "en";
+        return "auto";
     }
 
     /** Persists a per-user UI language preference. Returns true on successful save. */
@@ -867,13 +1087,16 @@ public class WebAuth {
         return user != null && user.mainAdmin();
     }
 
+    /** Role names ordered by rank (lowest first), so a form that preselects the first entry never defaults to ADMIN. */
     public Set<String> getRoleNames() {
         if (!config.isConfigurationSection("roles")) {
-            return Set.of("ADMIN", "MODERATOR");
+            return new LinkedHashSet<>(List.of("MODERATOR", "ADMIN"));
         }
-        Set<String> roles = new LinkedHashSet<>(config.getConfigurationSection("roles").getKeys(false));
-        roles.remove("MAIN_ADMIN");
-        return Set.copyOf(roles);
+        List<String> names = new ArrayList<>(config.getConfigurationSection("roles").getKeys(false));
+        names.remove("MAIN_ADMIN");
+        names.sort(Comparator.comparingInt((String name) -> config.getInt("roles." + name + ".value", 0))
+                .thenComparing(Comparator.naturalOrder()));
+        return Collections.unmodifiableSet(new LinkedHashSet<>(names));
     }
 
     public Map<String, Integer> getRoleValues() {
@@ -941,6 +1164,10 @@ public class WebAuth {
     }
 
     public AuthResult updateRolePermissionsSafe(String actor, String role, List<String> add, List<String> remove) {
+        // A missing role must not silently fall back to MODERATOR (normalizeRole's default for registrations).
+        if (role == null || role.isBlank()) {
+            return new AuthResult(false, "invalid_role");
+        }
         String normalized = normalizeRole(role);
         if (normalized.isBlank()) {
             return new AuthResult(false, "invalid_role");
@@ -979,9 +1206,20 @@ public class WebAuth {
         }
         if (add != null) {
             for (String perm : add) {
-                if (perm != null && !perm.isBlank()) {
-                    permissions.add(perm.trim());
+                if (perm == null || perm.isBlank()) {
+                    continue;
                 }
+                String wanted = perm.trim();
+                if (!isValidPermissionString(wanted)) {
+                    return new AuthResult(false, "invalid_permission");
+                }
+                // Nobody can hand out a permission (or wildcard) they do not hold themselves.
+                if (!isMainAdmin(actor) && !userHasPermission(actor, wanted)) {
+                    WebActionLogger.log("ROLE_PERMISSIONS_BLOCKED",
+                            "actor=" + actor + " role=" + normalized + " reason=permission_not_held perm=" + wanted);
+                    return new AuthResult(false, "cannot_grant_permission_you_lack");
+                }
+                permissions.add(wanted);
             }
         }
 
@@ -1013,8 +1251,6 @@ public class WebAuth {
                             "dash.web.players.moderate",
                             "dash.web.stats.read",
                             "dash.web.console.read",
-                            "dash.web.ai.read",
-                            "dash.web.ai.use",
                             "dash.web.guardian.read",
                             "dash.web.guardian.inspect",
                             "dash.web.guardian.preview",

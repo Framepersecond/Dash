@@ -15,12 +15,22 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** Compact interface for the advanced intelligence workflows shared by all Dash platforms. */
+/**
+ * Intelligence screen of the "Dash M3 Expressive v2" design: hero, live metrics, workspace tabs, a featured
+ * insight and expandable tool cards that open the full workflows. Shared by all Dash platforms.
+ */
 public final class IntelligencePage {
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
     private static final Set<String> TABS = Set.of("lab", "change", "players", "policy", "supply",
             "reliability", "response");
+    /** Design ITABS: id, icon, label. */
+    private static final String[][] TAB_LIST = {
+            {"lab", "science", "Investigate"}, {"change", "history", "Changes"}, {"players", "diversity_3", "Player care"},
+            {"policy", "policy", "Policies"}, {"supply", "deployed_code", "Software"}, {"reliability", "monitor_heart", "Reliability"},
+            {"response", "emergency", "Incidents"}};
+    /** Card counter so tool shapes/palettes cycle like the design's shape(i)/TC[i % 3]. */
+    private static final ThreadLocal<int[]> CARD_INDEX = ThreadLocal.withInitial(() -> new int[1]);
 
     private IntelligencePage() {
     }
@@ -47,17 +57,16 @@ public final class IntelligencePage {
         IntelligenceManager.ServiceLevel service = manager.serviceLevel();
         long openCases = manager.supportCases("open", "", 300).size();
         long pendingApprovals = manager.approvals(300).stream().filter(row -> "pending".equals(row.status())).count();
+        CARD_INDEX.get()[0] = 0;
 
-        String banner = message == null || message.isBlank() ? ""
-                : "<div class='intel-banner' role='status'><span class='material-symbols-outlined'>info</span><span>"
-                        + esc(message) + "</span></div>";
-        String content = HtmlTemplate.statsHeader()
-                + styles()
-                + "<main class='intel-main flex-1 min-w-0 p-4 sm:p-6'><div class='max-w-7xl mx-auto space-y-4'>"
+        String content = styles()
+                + "<div data-screen-label=\"Intelligence\" class=\"intel-main\" style=\"display:flex;flex-direction:column;gap:16px\">"
+                + AutopilotUi.hero()
                 + header(serverId, availableServers, tab, live)
-                + banner
                 + metrics(live, service, openCases, pendingApprovals)
-                + "<section class='intel-workspace' data-intel-tab='" + tab + "'>"
+                + tabs(tab, serverId)
+                + featured(manager, tab, live, service, openCases, pendingApprovals)
+                + "<section class='intel-workspace' data-intel-tab='" + tab + "' data-autoopen='" + esc(autoOpen(tab, query)) + "'>"
                 + switch (tab) {
                     case "change" -> changePanel(manager, query, canWrite, serverId, live);
                     case "players" -> playersPanel(manager, query, canWrite, serverId, identityOverride);
@@ -67,10 +76,29 @@ public final class IntelligencePage {
                     case "response" -> responsePanel(manager, canWrite, serverId);
                     default -> labPanel(manager, query, canWrite, serverId);
                 }
-                + "</section></div></main>"
-                + script()
-                + HtmlTemplate.statsScript();
+                + "</section></div>"
+                + script();
         return HtmlTemplate.page("Intelligence Center", "/intelligence", content);
+    }
+
+    /** Tool cards opened automatically because the query targets them (search results, selections). */
+    private static String autoOpen(String tab, Map<String, String> query) {
+        List<String> open = new ArrayList<>();
+        if ("lab".equals(tab) && notBlank(query.get("backup"))) open.add("backup-content-explorer");
+        if ("change".equals(tab) && notBlank(query.get("snapshot"))) open.add("state-time-machine");
+        if ("players".equals(tab) && notBlank(query.get("player"))) {
+            open.add("cross-server-player-identity");
+            open.add("player-journey-replay");
+            open.add("player-experience-score");
+        }
+        if ("players".equals(tab) && notBlank(query.get("support_status"))) open.add("support-appeals-inbox");
+        if ("policy".equals(tab) && notBlank(query.get("config"))) open.add("config-schema-assistant");
+        if ("supply".equals(tab) && notBlank(query.get("q"))) open.add("fleet-universal-search");
+        return String.join(",", open);
+    }
+
+    private static boolean notBlank(String value) {
+        return value != null && !value.isBlank();
     }
 
     public static String renderPublicStatus(IntelligenceManager.PublicStatus status, String serverName,
@@ -81,13 +109,15 @@ public final class IntelligencePage {
                 ? new IntelligenceManager.PublicStatus("operational", List.of(), List.of(), System.currentTimeMillis())
                 : status;
         StringBuilder components = new StringBuilder();
+        int n = Math.max(1, safe.components().size());
+        int i = 0;
         for (IntelligenceManager.StatusComponent component : safe.components()) {
-            components.append("<li><span class='status-dot status-").append(cssToken(component.status()))
+            components.append("<li style='border-radius:").append(M3.stackRadius(i++, n)).append("'><span class='status-dot status-").append(cssToken(component.status()))
                     .append("'></span><span><strong>").append(esc(component.component())).append("</strong><small>")
-                    .append(esc(component.message())).append("</small></span><b>")
+                    .append(esc(component.message())).append("</small></span><b class='chip status-").append(cssToken(component.status())).append("'>")
                     .append(esc(human(component.status()))).append("</b></li>");
         }
-        if (components.isEmpty()) components.append("<li><span class='status-dot status-operational'></span><span><strong>Service</strong><small>No component notices.</small></span><b>Operational</b></li>");
+        if (components.isEmpty()) components.append("<li style='border-radius:20px'><span class='status-dot status-operational'></span><span><strong>Service</strong><small>No component notices.</small></span><b class='chip status-operational'>Operational</b></li>");
 
         StringBuilder incidents = new StringBuilder();
         for (IntelligenceManager.PublicIncident incident : safe.incidents()) {
@@ -98,64 +128,94 @@ public final class IntelligencePage {
                     .append("</p><small>").append("closed".equals(incident.status()) ? "Resolved " + time(incident.resolvedAt()) : "Monitoring in progress")
                     .append("</small></article>");
         }
-        if (incidents.isEmpty()) incidents.append("<div class='empty'>No published incidents.</div>");
+        if (incidents.isEmpty()) incidents.append("<div class='empty'><span class='material-symbols-rounded'>verified</span>No published incidents.</div>");
 
         String selector = publicServerSelector(selectedServer, servers);
         String overall = cssToken(safe.overall());
+        String heroIcon = switch (overall) {
+            case "major-outage" -> "error";
+            case "partial-outage", "degraded" -> "warning";
+            case "maintenance" -> "construction";
+            default -> "check_circle";
+        };
         return "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-                + "<meta name='color-scheme' content='dark'><title>" + esc(displayName) + " status</title>"
-                + publicStyles() + "</head><body><main><header><div class='brand'><span>" + esc(initial)
-                + "</span><strong>" + esc(displayName) + " Status</strong></div>"
-                + selector + "</header><section class='hero status-" + overall + "'><div class='pulse'><i></i></div><div><p>"
-                + esc(displayName) + "</p><h1>" + esc(human(safe.overall())) + "</h1><small>Updated "
-                + time(safe.generatedAt()) + "</small></div></section><section class='layout'><div><h2 class='section-title'>Components</h2><ul class='components'>"
+                + "<meta name='color-scheme' content='dark light'><title>" + esc(displayName) + " status</title>"
+                + "<link rel='preconnect' href='https://fonts.googleapis.com'><link href='https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@8..144,25..151,100..1000&display=swap' rel='stylesheet'>"
+                + "<link href='https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block' rel='stylesheet'>"
+                + publicStyles() + "</head><body><main><header><div class='brand'><span class='mark'><svg width='40' height='40' viewBox='0 0 40 40'><path d='" + M3.polar(9, .075, 40)
+                + "'/></svg><b>" + esc(initial) + "</b></span><strong>" + esc(displayName) + " Status</strong></div>"
+                + selector + "</header><section role='status' class='hero status-" + overall + "'><svg class='hero-shape' width='320' height='320' viewBox='0 0 320 320'><path d='" + M3.polar(12, .05, 320)
+                + "'/></svg><div class='pulse'><span class='material-symbols-rounded' aria-hidden='true'>" + heroIcon + "</span></div><div class='hero-text'><p>"
+                + esc(displayName) + "</p><h1>" + esc(human(safe.overall())) + "</h1>"
+                + (safe.headline() == null || safe.headline().isBlank() ? "" : "<div class='headline'>" + esc(safe.headline()) + "</div>")
+                + "<small>Updated " + time(safe.generatedAt()) + "</small></div></section>" + publicNotices(safe) + "<section class='layout'><div><h2 class='section-title'>Components</h2><ul class='components'>"
                 + components + "</ul></div><div><h2 class='section-title'>Incident history</h2><div class='incidents'>"
-                + incidents + "</div></div></section><footer>Live operational status</footer></main></body></html>";
+                + incidents + "</div></div></section><footer>Live operational status · powered by Dash</footer></main></body></html>";
+    }
+
+    private static String publicNotices(IntelligenceManager.PublicStatus status) {
+        if (status.notices() == null || status.notices().isEmpty()) return "";
+        StringBuilder out = new StringBuilder("<section class='notices'><h2 class='section-title'>Status updates</h2><div class='incidents'>");
+        int shown = 0;
+        for (IntelligenceManager.StatusNotice notice : status.notices()) {
+            if (shown++ >= 10) break;
+            out.append("<article><div><span class='chip status-").append(cssToken(notice.status())).append("'>").append(esc(human(notice.status())))
+                    .append("</span><time>").append(time(notice.createdAt())).append("</time></div><h2>").append(esc(notice.title())).append("</h2>")
+                    .append(notice.message().isBlank() ? "" : "<p>" + esc(notice.message()) + "</p>").append("</article>");
+        }
+        return out.append("</div></section>").toString();
     }
 
     public static String renderUnavailable(String incident) {
         String reference = clean(incident, 32, "unknown");
-        String content = HtmlTemplate.statsHeader()
-                + styles()
-                + "<main class='intel-main flex-1 min-w-0 p-4 sm:p-6'><div class='max-w-7xl mx-auto space-y-4'>"
-                + "<header class='intel-hero'><div class='intel-hero-copy'><div class='intel-kicker'>"
-                + "<span class='material-symbols-outlined'>neurology</span>Intelligence Center</div>"
-                + "<h1>Intelligence is recovering</h1><p>The dashboard caught an unexpected data condition instead of dropping the connection.</p></div></header>"
-                + "<section class='intel-workspace'><div class='intel-banner' role='alert'>"
-                + "<span class='material-symbols-outlined'>warning</span><span>Reload this page once. If it persists, search the server log for incident <b>"
-                + esc(reference) + "</b>.</span></div></section></div></main>"
-                + HtmlTemplate.statsScript();
+        String content = styles()
+                + "<div data-screen-label=\"Intelligence\" class=\"intel-main\" style=\"display:flex;flex-direction:column;gap:16px\">"
+                + "<section style=\"background:var(--tc);color:var(--otc);border-radius:48px 16px 48px 48px;padding:24px 28px;display:flex;flex-direction:column;gap:6px;position:relative;overflow:hidden\">"
+                + M3.shapeSvg(1, 220, "var(--t)", "position:absolute;right:-50px;top:-70px;opacity:.3;pointer-events:none")
+                + "<div style=\"display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;letter-spacing:.4px;position:relative\"><span class=\"material-symbols-rounded\" style=\"font-size:18px\">neurology</span>INTELLIGENCE CENTER</div>"
+                + "<div style=\"font-size:28px;line-height:36px;font-weight:700;font-variation-settings:'wdth' 115;position:relative\">Intelligence is recovering</div>"
+                + "<div style=\"font-size:15px;line-height:22px;position:relative\">The dashboard caught an unexpected data condition instead of dropping the connection.</div></section>"
+                + "<div style=\"display:flex;align-items:center;gap:12px;padding:16px 20px;border-radius:24px;background:var(--warnc);color:var(--onwarnc)\" role=\"alert\"><span class=\"material-symbols-rounded\">warning</span><span>Reload this page once. If it persists, search the server log for incident <b>"
+                + esc(reference) + "</b>.</span></div></div>";
         return HtmlTemplate.page("Intelligence Center", "/intelligence", content);
     }
 
     private static String header(long serverId, List<ServerOption> servers, String tab, RuntimeMetrics metrics) {
         String selector = serverSelector(serverId, servers, tab);
-        return "<header class='intel-hero'><div class='intel-hero-copy'><div class='intel-kicker'><span class='material-symbols-outlined'>neurology</span>Intelligence Center</div>"
-                + "<h1>Intelligence</h1><p>Investigation, player care, policy and service reliability.</p></div>"
-                + "<div class='intel-hero-actions'>" + selector
-                + "<a class='intel-status-link' href='/status" + (serverId > 0 ? "?id=" + serverId : "")
-                + "' target='_blank' rel='noopener'><span class='material-symbols-outlined'>public</span>Public status</a>"
-                + "<span class='intel-live " + (metrics.online() ? "is-online" : "is-offline") + "'><i></i>"
-                + (metrics.online() ? "Live" : "Offline") + "</span></div></header>";
+        if (selector.isEmpty()) {
+            selector = "<span style=\"height:40px;padding:0 16px;border-radius:20px;background:var(--bg);color:var(--on);display:flex;align-items:center;gap:6px;font-weight:600\"><span class=\"material-symbols-rounded\" style=\"font-size:18px\">dns</span>"
+                    + esc(HtmlTemplate.serverLabel()) + "</span>";
+        }
+        boolean online = metrics.online();
+        return "<section style=\"background:var(--tc);color:var(--otc);border-radius:48px 16px 48px 48px;padding:24px 28px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;position:relative;overflow:hidden\">"
+                + M3.shapeSvg(1, 220, "var(--t)", "position:absolute;right:-50px;top:-70px;opacity:.3;pointer-events:none")
+                + "<div style=\"flex:1 1 280px;position:relative\"><div style=\"display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;letter-spacing:.4px\"><span class=\"material-symbols-rounded\" style=\"font-size:18px\">neurology</span>INTELLIGENCE CENTER</div>"
+                + "<div style=\"font-size:28px;line-height:36px;font-weight:700;font-variation-settings:'wdth' 115;margin-top:6px;text-wrap:pretty\">Diagnose, guard changes and recover — with evidence.</div></div>"
+                + "<div style=\"display:flex;gap:8px;flex-wrap:wrap;position:relative\">" + selector
+                + "<a href='/status" + (serverId > 0 ? "?id=" + serverId : "") + "' target='_blank' rel='noopener' class=\"m3b\" style=\"height:40px;padding:0 16px;border:1px solid var(--otc);border-radius:20px;background:transparent;color:var(--otc);display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer\"><span class=\"material-symbols-rounded\" style=\"font-size:18px\">public</span>Public status</a>"
+                + "<span style=\"height:40px;padding:0 16px;border-radius:20px;background:" + (online ? "var(--okc)" : "var(--ec)") + ";color:" + (online ? "var(--onokc)" : "var(--oec)")
+                + ";display:flex;align-items:center;gap:8px;font-weight:700\"><span style=\"width:8px;height:8px;border-radius:4px;background:" + (online ? "var(--ok)" : "var(--e)") + "\"></span>"
+                + (online ? "Live" : "Offline") + "</span></div></section>";
     }
 
     private static String metrics(RuntimeMetrics metrics, IntelligenceManager.ServiceLevel service,
             long openCases, long pendingApprovals) {
         String serviceValue = service.samples() == 0 ? "Learning" : format(service.availabilityPercent(), 2) + "%";
-        return "<section class='intel-metrics' aria-label='Current intelligence metrics'>"
-                + metric("TPS", format(metrics.tps(), 1), "speed", metrics.tps() >= 18 ? "good" : "watch")
-                + metric("Players", Integer.toString(metrics.players()), "groups", "neutral")
-                + metric("30-day availability", serviceValue, "monitoring", "meeting".equals(service.status()) ? "good" : "watch")
-                + metric("Open support", Long.toString(openCases), "support_agent", openCases == 0 ? "good" : "watch")
-                + metric("Pending approvals", Long.toString(pendingApprovals), "approval", pendingApprovals == 0 ? "good" : "watch")
-                + "</section>";
+        return "<div class='intel-metrics' style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:8px\" aria-label='Current intelligence metrics'>"
+                + metric("TPS", format(metrics.tps(), 1), "speed", metrics.tps() >= 18)
+                + metric("Players", Integer.toString(metrics.players()), "groups", true)
+                + metric("30-day availability", serviceValue, "monitoring", "meeting".equals(service.status()))
+                + metric("Open support", Long.toString(openCases), "support_agent", openCases == 0)
+                + metric("Pending approvals", Long.toString(pendingApprovals), "approval", pendingApprovals == 0)
+                + "</div>";
     }
 
-    private static String metric(String label, String value, String icon, String tone) {
-        return "<div class='intel-metric tone-" + tone + "'><span class='material-symbols-outlined'>" + icon
-                + "</span><div><small>" + esc(label) + "</small><strong>" + esc(value)
-                + "</strong></div><details class='intel-help'><summary aria-label='Explain " + esc(label)
-                + "'>?</summary><p>" + esc(metricHelp(label)) + "</p></details></div>";
+    private static String metric(String label, String value, String icon, boolean good) {
+        return "<div title=\"" + esc(metricHelp(label)) + "\" style=\"background:var(--scl);border-radius:24px;padding:16px;display:flex;align-items:center;gap:12px;min-width:0\">"
+                + "<span style=\"width:44px;height:44px;border-radius:14px;background:" + (good ? "var(--okc)" : "var(--warnc)") + ";color:" + (good ? "var(--onokc)" : "var(--onwarnc)")
+                + ";display:grid;place-items:center;flex:none\"><span class=\"material-symbols-rounded\">" + icon + "</span></span>"
+                + "<div style=\"min-width:0\"><div style=\"font-size:12px;color:var(--onv);white-space:nowrap;overflow:hidden;text-overflow:ellipsis\">" + esc(label)
+                + "</div><div style=\"font-size:22px;line-height:28px;font-weight:750;font-variation-settings:'wdth' 115;white-space:nowrap;overflow:hidden;text-overflow:ellipsis\">" + esc(value) + "</div></div></div>";
     }
 
     private static String metricHelp(String label) {
@@ -169,6 +229,86 @@ public final class IntelligencePage {
         };
     }
 
+    private static String tabs(String active, long serverId) {
+        StringBuilder html = new StringBuilder("<nav aria-label='Intelligence workspaces' style=\"display:flex;gap:8px;overflow-x:auto;padding-bottom:2px\">");
+        for (String[] t : TAB_LIST) {
+            boolean on = t[0].equals(active);
+            html.append("<a href='").append(tabUrl(t[0], serverId)).append("' data-m3-soft class=\"m3b intel-tab\"").append(on ? " aria-current=\"page\"" : "")
+                    .append(" style=\"height:40px;padding:0 16px;border:1px solid ").append(on ? "var(--sc2)" : "var(--olv)").append(";border-radius:").append(on ? "12px" : "20px")
+                    .append(";background:").append(on ? "var(--sc2)" : "transparent").append(";color:").append(on ? "var(--osc2)" : "var(--onv)")
+                    .append(";font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap;flex:none;box-sizing:border-box\"><span class=\"material-symbols-rounded\" style=\"font-size:18px\">")
+                    .append(on ? "check" : t[1]).append("</span>").append(t[2]).append("</a>");
+        }
+        return html.append("</nav>").toString();
+    }
+
+    /** Design "featured" card: the most important real signal of the active workspace. */
+    private static String featured(IntelligenceManager manager, String tab, RuntimeMetrics live,
+            IntelligenceManager.ServiceLevel service, long openCases, long pendingApprovals) {
+        String kicker, title, body, cta, icon, tool;
+        switch (tab) {
+            case "change" -> {
+                IntelligenceManager.PerformanceRegression r = manager.performanceRegression();
+                kicker = "PERFORMANCE REGRESSION RADAR";
+                title = human(r.status()) + " · " + r.samples() + (r.samples() == 1 ? " sample" : " samples");
+                body = r.message();
+                cta = "Open radar"; icon = "radar"; tool = "performance-regression-radar";
+            }
+            case "players" -> {
+                List<IntelligenceManager.SupportCase> open = manager.supportCases("open", "", 50);
+                kicker = "SUPPORT & APPEALS";
+                title = openCases == 0 ? "No conversation is waiting for a reply" : openCases + (openCases == 1 ? " conversation needs a reply" : " conversations need a reply");
+                body = open.isEmpty() ? "New support cases and appeals appear here as soon as they are opened."
+                        : "Oldest open case: " + open.get(open.size() - 1).subject() + " (" + open.get(open.size() - 1).player() + ").";
+                cta = "Open inbox"; icon = "inbox"; tool = "support-appeals-inbox";
+            }
+            case "policy" -> {
+                List<IntelligenceManager.Approval> pending = manager.approvals(50).stream().filter(a -> "pending".equals(a.status())).toList();
+                kicker = "DUAL CONTROL";
+                title = pendingApprovals == 0 ? "No action is waiting for approval" : pendingApprovals + (pendingApprovals == 1 ? " action waiting for approval" : " actions waiting for approval");
+                body = pending.isEmpty() ? "Guarded actions that need a second operator are listed here with their exact payload."
+                        : pending.get(0).requestedBy() + " requested " + pending.get(0).action() + ".";
+                cta = "Review requests"; icon = "approval"; tool = "dual-control-actions";
+            }
+            case "supply" -> {
+                List<IntelligenceManager.SupplyArtifact> artifacts = manager.supplyChain();
+                long risky = artifacts.stream().filter(a -> !a.warnings().isEmpty()).count();
+                kicker = "SUPPLY CHAIN";
+                title = artifacts.isEmpty() ? "No runtime artifacts found" : risky == 0 ? "All " + artifacts.size() + " artifacts verified" : risky + " of " + artifacts.size() + " artifacts need review";
+                body = "Every JAR is fingerprinted, its readable content verified and native or executable payloads flagged.";
+                cta = "View report"; icon = "verified"; tool = "supply-chain-center";
+            }
+            case "reliability" -> {
+                kicker = "SERVICE LEVEL";
+                title = service.samples() == 0 ? "Learning your service level" : format(service.availabilityPercent(), 2) + "% over 30 days";
+                body = service.samples() + " samples · average " + format(service.averageTps(), 1) + " TPS, " + format(service.averageMspt(), 1) + " MSPT · status " + human(service.status()) + ".";
+                cta = "Open dashboard"; icon = "monitoring"; tool = "service-level-dashboard";
+            }
+            case "response" -> {
+                long rooms = manager.warRooms(40).stream().filter(r -> "open".equals(r.status())).count();
+                IntelligenceManager.PublicStatus status = manager.publicStatus();
+                kicker = "WAR ROOM";
+                title = rooms == 0 ? "No active incidents" : rooms + (rooms == 1 ? " incident in progress" : " incidents in progress");
+                body = "Your public status page shows: " + human(status.overall()) + ".";
+                cta = rooms == 0 ? "Open status page" : "Open war room"; icon = rooms == 0 ? "podcasts" : "emergency_home";
+                tool = rooms == 0 ? "public-status-page" : "operator-war-room";
+            }
+            default -> {
+                IntelligenceManager.RootCauseReport rc = manager.rootCauseReport();
+                kicker = "ROOT CAUSE EXPLORER";
+                title = rc.summary();
+                body = !rc.recommendations().isEmpty() ? rc.recommendations().get(0) : !rc.evidence().isEmpty() ? rc.evidence().get(0) : "No failure signature in the current window.";
+                cta = "Open explorer"; icon = "troubleshoot"; tool = "root-cause-explorer";
+            }
+        }
+        return "<section style=\"background:var(--pc);color:var(--opc);border-radius:32px;padding:24px;display:flex;gap:24px;flex-wrap:wrap;align-items:center\">"
+                + "<div style=\"flex:1 1 300px;display:flex;flex-direction:column;gap:8px;min-width:0\"><span style=\"font-size:12px;font-weight:700;letter-spacing:.6px\">" + esc(kicker)
+                + "</span><span style=\"font-size:24px;line-height:32px;font-weight:700;font-variation-settings:'wdth' 112;text-wrap:pretty;overflow-wrap:anywhere\">" + esc(title)
+                + "</span><span style=\"font-size:15px;line-height:22px;text-wrap:pretty;overflow-wrap:anywhere\">" + esc(body) + "</span></div>"
+                + "<div style=\"display:flex;gap:8px;flex-wrap:wrap\"><button type=\"button\" data-open-tool=\"" + tool + "\" style=\"height:48px;padding:0 20px;border:0;border-radius:24px;background:var(--p);color:var(--op);font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">"
+                + icon + "</span>" + esc(cta) + "</button></div></section>";
+    }
+
     private static String labPanel(IntelligenceManager manager, Map<String, String> query, boolean canWrite,
             long serverId) {
         IntelligenceManager.RootCauseReport rootCause = manager.rootCauseReport();
@@ -180,18 +320,23 @@ public final class IntelligencePage {
         if (!backups.contains(selectedBackup)) selectedBackup = "";
         IntelligenceManager.BackupView backup = selectedBackup.isBlank() ? null
                 : manager.browseBackup(selectedBackup, query.get("backup_q"), 120);
+        long quarantined = safeMode.stream().filter(row -> row.restoredAt() == 0).count();
 
         return "<div class='intel-grid'>"
-                + card("Shadow Boot Lab", "experiment", "Boot this server in an isolated loopback workspace before a risky rollout.",
+                + card("Shadow Boot Lab", "science", "Boot this server in an isolated loopback workspace before a risky rollout.",
+                        labs.size() + (labs.size() == 1 ? " lab" : " labs"),
                         (canWrite ? actionButton("intel_shadow_start", "lab", serverId, "science", "Run isolated boot", "primary") : readOnly())
                                 + shadowRows(labs))
                 + card("Root Cause Explorer", "troubleshoot", "Correlates current failure signatures with recent configuration and artifact changes.",
+                        human(rootCause.severity()),
                         "<div class='intel-verdict verdict-" + cssToken(rootCause.severity()) + "'><strong>"
                                 + esc(rootCause.summary()) + "</strong><span>" + esc(human(rootCause.severity())) + "</span></div>"
                                 + evidence(rootCause.evidence(), "Evidence") + evidence(rootCause.recommendations(), "Recommended next steps"))
-                + card("Guided Safe Mode", "shield_lock", "Quarantine one plugin or mod, test safely, then restore it without path ambiguity.",
+                + card("Guided Safe Mode", "health_and_safety", "Quarantine one plugin or mod, test safely, then restore it without path ambiguity.",
+                        quarantined == 0 ? "Ready" : quarantined + " quarantined",
                         safeModeForm(artifacts, canWrite, serverId) + quarantineRows(safeMode, canWrite, serverId))
-                + cardWide("Backup Content Explorer", "folder_zip", "Inspect archive contents and restore only the selected verified file.",
+                + card("Backup Content Explorer", "folder_zip", "Inspect archive contents and restore only the selected verified file.",
+                        backups.size() + (backups.size() == 1 ? " backup" : " backups"),
                         backupExplorer(backups, selectedBackup, backup, query.get("backup_q"), canWrite, serverId))
                 + "</div>";
     }
@@ -207,18 +352,32 @@ public final class IntelligencePage {
         IntelligenceManager.DependencyGraph graph = manager.dependencyGraph();
         IntelligenceManager.MaintenanceWindow window = manager.maintenanceWindow();
         return "<div class='intel-grid'>"
-                + cardWide("State Time Machine", "history", "Capture, compare and transactionally restore exact configuration and runtime state with automatic rollback.",
+                + card("State Time Machine", "history", "Capture, compare and transactionally restore exact configuration and runtime state with automatic rollback.",
+                        snapshots.size() + (snapshots.size() == 1 ? " snapshot" : " snapshots"),
                         stateMachine(snapshots, selected, diff, canWrite, serverId))
                 + card("Performance Regression Radar", "radar", "Compares live performance with a named pre-change baseline.",
+                        human(regression.status()),
                         performanceRadar(regression, metrics, canWrite, serverId))
                 + card("Dependency & Impact Map", "account_tree", "Reads loader metadata to show required, optional and missing dependencies.",
+                        graph.edges().size() + (graph.edges().size() == 1 ? " edge" : " edges"),
                         dependencyMap(graph))
                 + card("Adaptive Maintenance Window", "event_available", "Learns the quietest hour from sixty days of actual player joins.",
+                        human(window.day()).substring(0, Math.min(3, human(window.day()).length())) + " " + pad(window.hour()) + ":00",
                         "<div class='intel-big-value'><strong>" + esc(human(window.day())) + " " + pad(window.hour())
                                 + ":00</strong><span>" + percent(window.confidence()) + " confidence</span></div><p class='intel-note'>"
                                 + esc(window.message()) + "</p><div class='intel-progress'><i style='width:"
-                                + (int) Math.round(window.confidence() * 100) + "%'></i></div>" )
+                                + (int) Math.round(window.confidence() * 100) + "%'></i></div><p class='intel-note'><a href='/restart-schedule'>Plan a restart in this window</a></p>")
+                + card("Lag detective", "troubleshoot", "Collects evidence while the server lags and ranks the suspects (read-only for the Autopilot).",
+                        "Open", lagDetectiveBody())
                 + "</div>";
+    }
+
+    /** Link and the headline of the newest lag diagnosis; read-only, the Autopilot is not changed by it. */
+    private static String lagDetectiveBody() {
+        dash.lag.LagDetective detective = dash.lag.LagDetective.Holder.current();
+        java.util.Optional<dash.lag.LagDiagnosis> latest = detective == null ? java.util.Optional.empty() : detective.latest();
+        return "<p class='intel-note'>" + (latest.isPresent() ? esc(latest.get().headline()) : "No diagnosis has been run yet.")
+                + "</p><p class='intel-note'><a href='/lag-detective'>Why is it lagging now?</a></p>";
     }
 
     private static String playersPanel(IntelligenceManager manager, Map<String, String> query, boolean canWrite,
@@ -229,14 +388,19 @@ public final class IntelligencePage {
         IntelligenceManager.PlayerJourney journey = player.isBlank() ? null : manager.playerJourney(player, 120);
         IntelligenceManager.ExperienceScore experience = player.isBlank() ? null : manager.playerExperience(player);
         List<IntelligenceManager.SupportCase> support = manager.supportCases(query.get("support_status"), "", 80);
+        long open = support.stream().filter(c -> "open".equals(c.status())).count();
         return "<div class='intel-grid'>"
-                + cardWide("Cross-Server Player Identity", "badge", "Find a player by name or UUID and see one stable identity across the fleet.",
+                + card("Cross-Server Player Identity", "badge", "Find a player by name or UUID and see one stable identity across the fleet.",
+                        player.isBlank() ? "Search" : identities.size() + (identities.size() == 1 ? " match" : " matches"),
                         playerSearch(player, identities, serverId))
                 + card("Player Journey Replay", "route", "Reconstructs sessions, staff notes, Guardian activity and support touchpoints.",
+                        journey == null ? "Pick a player" : journey.events().size() + " events",
                         journey == null ? empty("Search for a player to build their journey.") : journey(journey))
                 + card("Player Experience Score", "sentiment_satisfied", "Turns abrupt sessions, short visits and related errors into a clear service signal.",
+                        experience == null ? "Pick a player" : experience.score() + " / 100",
                         experience == null ? empty("Search for a player to calculate experience quality.") : experience(experience))
-                + cardWide("Support & Appeals Inbox", "support_agent", "Own support, appeals and player-visible replies through a complete workflow.",
+                + card("Support & Appeals Inbox", "inbox", "Own support, appeals and player-visible replies through a complete workflow.",
+                        open + " open",
                         supportInbox(support, canWrite, serverId))
                 + "</div>";
     }
@@ -251,16 +415,24 @@ public final class IntelligencePage {
         List<String> configs = manager.configCandidates();
         String selectedConfig = clean(query.get("config"), 500, configs.isEmpty() ? "" : configs.get(0));
         IntelligenceManager.ConfigDocument config = selectedConfig.isBlank() ? null : manager.inspectConfig(selectedConfig);
+        long now = System.currentTimeMillis();
+        long activeGrants = grants.stream().filter(g -> g.revokedAt() == 0 && g.expiresAt() > now).count();
+        long pending = approvals.stream().filter(a -> "pending".equals(a.status())).count();
         return "<div class='intel-grid'>"
-                + cardWide("Action Guardrails", "policy", "Block unsafe mutations by player count, backup age, quiet hours, reason or second approval.",
+                + card("Action Guardrails", "gpp_good", "Block unsafe mutations by player count, backup age, quiet hours, reason or second approval.",
+                        guardrails.size() + (guardrails.size() == 1 ? " rule" : " rules"),
                         guardrailEditor(guardrails, canWrite, serverId))
-                + card("Just-in-Time Staff Access", "timer", "Grant a narrow permission for a bounded period and revoke it immediately.",
+                + card("Just-in-Time Staff Access", "key", "Grant a narrow permission for a bounded period and revoke it immediately.",
+                        activeGrants + " active",
                         accessGrants(grants, canWrite && canManageUsers, serverId))
-                + card("Dual-Control Actions", "approval", "A second operator approves the exact action payload; approvals are single-use.",
+                + card("Dual-Control Actions", "how_to_reg", "A second operator approves the exact action payload; approvals are single-use.",
+                        pending + " pending",
                         approvals(approvals, canWrite, serverId))
-                + card("Retention Center", "auto_delete", "Preview and enforce bounded log, crash and backup retention while preserving recovery generations.",
+                + card("Retention Center", "inventory", "Preview and enforce bounded log, crash and backup retention while preserving recovery generations.",
+                        retention.logDays() + " days",
                         retention(retention, preview, canWrite, serverId))
-                + cardWide("Config Schema Assistant", "data_object", "Inspect inferred scalar types and update supported formats behind an automatic safety snapshot.",
+                + card("Config Schema Assistant", "data_check", "Inspect inferred scalar types and update supported formats behind an automatic safety snapshot.",
+                        configs.size() + (configs.size() == 1 ? " file" : " files"),
                         configAssistant(configs, selectedConfig, config, canWrite, serverId))
                 + "</div>";
     }
@@ -272,13 +444,17 @@ public final class IntelligencePage {
         String search = clean(query.get("q"), 160, "");
         List<IntelligenceManager.SearchHit> hits = searchOverride != null ? searchOverride
                 : search.isBlank() ? List.of() : manager.universalSearch(search, 120);
+        long risky = supply.stream().filter(a -> !a.warnings().isEmpty()).count();
         return "<div class='intel-grid'>"
-                + cardWide("Fleet Universal Search", "search", "Search players, support, logs, configuration and runtime artifacts from one query.",
-                        universalSearch(search, hits, serverId))
-                + card("Plugin Resource Attribution", "memory", "Ranks likely resource impact using artifact inventory and recent warning evidence.",
-                        attribution(attribution))
-                + card("Supply Chain Center", "deployed_code", "Fingerprints every JAR, verifies readable content and flags native or executable payloads.",
+                + card("Supply Chain Center", "verified", "Fingerprints every JAR, verifies readable content and flags native or executable payloads.",
+                        risky + (risky == 1 ? " risk" : " risks"),
                         supplyChain(supply))
+                + card("Plugin Resource Attribution", "pie_chart", "Ranks likely resource impact using artifact inventory and recent warning evidence.",
+                        attribution.size() + " " + HtmlTemplate.PLUGINS_WORD.toLowerCase(Locale.ROOT),
+                        attribution(attribution))
+                + card("Fleet Universal Search", "search", "Search players, support, logs, configuration and runtime artifacts from one query.",
+                        search.isBlank() ? "Indexed" : hits.size() + " results",
+                        universalSearch(search, hits, serverId))
                 + "</div>";
     }
 
@@ -288,9 +464,12 @@ public final class IntelligencePage {
         IntelligenceManager.StorageReport storage = manager.storageIntelligence();
         IntelligenceManager.ServiceLevel service = manager.serviceLevel();
         return "<div class='intel-grid'>"
-                + card("World Health Center", "public", "Validates region headers and chunk locations without loading live world chunks.", worldHealth(world))
-                + cardWide("Storage Intelligence", "hard_drive", "Classifies managed storage, shows volume headroom and previews reclaimable bytes.", storage(storage))
+                + card("World Health Center", "public", "Validates region headers and chunk locations without loading live world chunks.",
+                        human(world.status()), worldHealth(world))
+                + card("Storage Intelligence", "hard_drive", "Classifies managed storage, shows volume headroom and previews reclaimable bytes.",
+                        bytes(storage.usableBytes()) + " free", storage(storage))
                 + card("Service Level Dashboard", "monitoring", "Tracks availability, TPS, MSPT and backup freshness against a thirty-day objective.",
+                        service.samples() == 0 ? "Learning" : format(service.availabilityPercent(), 2) + "%",
                         serviceLevel(service, metrics, canWrite, serverId))
                 + "</div>";
     }
@@ -298,11 +477,14 @@ public final class IntelligencePage {
     private static String responsePanel(IntelligenceManager manager, boolean canWrite, long serverId) {
         List<IntelligenceManager.WarRoom> rooms = manager.warRooms(40);
         IntelligenceManager.PublicStatus status = manager.publicStatus();
+        long open = rooms.stream().filter(r -> "open".equals(r.status())).count();
         return "<div class='intel-grid'>"
-                + cardWide("Operator War Room", "emergency_home", "Coordinate ownership, decisions, actions and a publishable incident timeline.",
+                + card("Operator War Room", "emergency", "Coordinate ownership, decisions, actions and a publishable incident timeline.",
+                        open == 0 ? "None open" : open + " open",
                         warRooms(rooms, canWrite, serverId))
-                + cardWide("Public Status Page", "public", "Publish sanitized component health and selected incident updates without exposing the admin panel.",
-                        statusEditor(status, canWrite, serverId))
+                + card("Public Status Page", "podcasts", "Publish sanitized component health and selected incident updates without exposing the admin panel.",
+                        human(status.overall()),
+                        statusEditor(status, rooms, canWrite, serverId))
                 + "</div>";
     }
 
@@ -359,6 +541,12 @@ public final class IntelligencePage {
                 + "</select></label><label><span>Find entry</span><input name='backup_q' value='" + esc(search)
                 + "' maxlength='160' placeholder='world/datapacks'></label>" + filterButton() + "</form>";
         if (view == null) return out;
+        if (canWrite) {
+            // Read-only "what would change" comparison of the whole archive with the live files (backup-diff module).
+            out += "<div class='intel-inline-form'>" + M3.linkButton("tonal", "difference", "Preview restore",
+                    "/backup-diff?backup=" + java.net.URLEncoder.encode(selected, java.nio.charset.StandardCharsets.UTF_8), null)
+                    + "<span>What would change</span></div>";
+        }
         StringBuilder rows = new StringBuilder("<div class='intel-table'><div class='intel-table-head'><span>Archive path</span><span>Live state</span><span>Size</span><span></span></div>");
         for (IntelligenceManager.BackupEntry entry : view.entries()) {
             String action = canWrite ? formStart("intel_backup_restore", "lab", serverId, "intel-row-action")
@@ -713,7 +901,7 @@ public final class IntelligencePage {
                 + field("Title", "<input name='title' required maxlength='160'>")
                 + field("Severity", select("severity", List.of("info", "warning", "critical"), "warning"))
                 + fieldWide("Situation summary", "<textarea name='summary' rows='3' required maxlength='4000'></textarea>")
-                + submit("emergency_home", "Open war room", "danger") + "</form></details>" : readOnly();
+                + submit("emergency_home", "Open war room", "primary") + "</form></details>" : readOnly();
         StringBuilder rows = new StringBuilder("<div class='intel-accordion'>");
         for (IntelligenceManager.WarRoom room : rooms) {
             rows.append("<details ").append("open".equals(room.status()) ? "open" : "").append("><summary><span>")
@@ -735,7 +923,7 @@ public final class IntelligencePage {
                         .append(checkbox("publish", "Publish")).append(submit("send", "Add update", "primary")).append("</form>")
                         .append(formStart("intel_war_close", "response", serverId, "intel-inline-form"))
                         .append(hidden("room_id", room.id())).append("<label class='grow'><span>Resolution</span><input name='resolution' required maxlength='4000'></label>")
-                        .append(submit("check_circle", "Close incident", "quiet")).append("</form></div>");
+                        .append(checkbox("publish", "Publish")).append(submit("check_circle", "Close incident", "quiet")).append("</form></div>");
             }
             rows.append("</div></details>");
         }
@@ -743,19 +931,112 @@ public final class IntelligencePage {
         return create + rows.append("</div>");
     }
 
-    private static String statusEditor(IntelligenceManager.PublicStatus status, boolean canWrite, long serverId) {
-        String editor = canWrite ? formStart("intel_status_update", "response", serverId, "intel-form-grid")
-                + field("Component", "<input name='component' maxlength='100' required placeholder='Authentication'>")
-                + field("State", select("status", List.of("operational", "degraded", "partial-outage", "major-outage", "maintenance"), "operational"))
-                + fieldWide("Public message", "<input name='message' maxlength='500' placeholder='Short, sanitized service update'>")
-                + submit("public", "Publish component", "primary") + "</form>" : readOnly();
-        StringBuilder components = new StringBuilder("<div class='intel-list'>");
-        for (IntelligenceManager.StatusComponent component : status.components()) {
-            components.append(row("circle", component.component(), component.message(), human(component.status()), component.status()));
+    private static final List<String> STATUS_STATES = List.of("operational", "degraded", "partial-outage", "major-outage", "maintenance");
+
+    private static String statusTone(String status) {
+        return switch (status == null ? "" : status) {
+            case "major-outage" -> "var(--ec);color:var(--oec)";
+            case "partial-outage", "degraded" -> "var(--warnc);color:var(--onwarnc)";
+            case "maintenance" -> "var(--sc2);color:var(--osc2)";
+            default -> "var(--okc);color:var(--onokc)";
+        };
+    }
+
+    private static String statusPill(String status) {
+        return "<span style='height:24px;padding:0 10px;border-radius:12px;background:" + statusTone(status)
+                + ";font-size:12px;font-weight:700;display:inline-flex;align-items:center;white-space:nowrap'>" + esc(human(status)) + "</span>";
+    }
+
+    private static String miniDelete(String action, String field, String value, String label, long serverId) {
+        return formStart(action, "response", serverId, "intel-inline-form") + hidden(field, value)
+                + "<button type='submit' title='" + esc(label) + "' aria-label='" + esc(label) + "' data-confirm='" + esc(label) + "?' data-confirm-body='It disappears from the public status page right away.' data-confirm-cta='Remove' data-confirm-icon='delete' data-confirm-danger"
+                + " style='width:36px;height:36px;border-radius:18px;border:0;background:transparent;color:var(--onv);display:grid;place-items:center;cursor:pointer;flex:none' style-hover='background:var(--ec);color:var(--oec)'><span class='material-symbols-outlined' style='font-size:18px'>delete</span></button></form>";
+    }
+
+    private static String statusEditor(IntelligenceManager.PublicStatus status, List<IntelligenceManager.WarRoom> rooms, boolean canWrite, long serverId) {
+        StringBuilder html = new StringBuilder(8_000);
+        String link = "/status" + (serverId > 0 ? "?id=" + serverId : "");
+        html.append("<div style='display:flex;flex-direction:column;gap:14px'>")
+                .append("<div style='display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 16px;border-radius:20px;background:").append(statusTone(status.overall())).append("'>")
+                .append("<span class='material-symbols-outlined' style='font-size:28px'>").append("operational".equals(status.overall()) ? "check_circle" : "maintenance".equals(status.overall()) ? "construction" : "warning")
+                .append("</span><div style='flex:1;min-width:0'><div style='font-size:12px;font-weight:700;letter-spacing:.5px'>OVERALL STATUS · ").append(status.manual() ? "SET MANUALLY" : "AUTOMATIC")
+                .append("</div><div style='font-size:20px;font-weight:700'>").append(esc(human(status.overall()))).append("</div>")
+                .append(status.headline().isBlank() ? "" : "<div style='font-size:13px;opacity:.9'>" + esc(status.headline()) + "</div>")
+                .append(status.manual() ? "<div style='font-size:12px;opacity:.85'>Automatic would be: " + esc(human(status.computed())) + "</div>" : "")
+                .append("</div><a href='").append(link).append("' target='_blank' rel='noopener' data-m3-full style='height:36px;padding:0 14px;border-radius:18px;background:var(--bg);color:var(--on);font-weight:600;display:flex;align-items:center;gap:6px'><span class='material-symbols-outlined' style='font-size:18px'>open_in_new</span>Open public page</a></div>");
+        if (!canWrite) {
+            html.append(readOnly());
+        } else {
+            // Pin or release the overall status
+            html.append("<div style='display:flex;flex-direction:column;gap:8px'><b style='font-size:14px'>Set the overall status</b>")
+                    .append("<small style='color:var(--onv)'>Pin a state while you work on something, or let components and open incidents decide automatically.</small>")
+                    .append("<div style='display:flex;gap:6px;flex-wrap:wrap'>");
+            for (String state : STATUS_STATES) {
+                boolean on = status.manual() && state.equals(status.overall());
+                html.append(formStart("intel_status_override", "response", serverId, "intel-inline-form")).append(hidden("status", state))
+                        .append("<button type='submit' style='height:36px;padding:0 14px;border-radius:18px;border:").append(on ? "0;background:" + statusTone(state) : "1px solid var(--olv);background:transparent;color:var(--on)")
+                        .append(";font-size:13px;font-weight:600;cursor:pointer'>").append(on ? "✓ " : "").append(esc(human(state))).append("</button></form>");
+            }
+            html.append(formStart("intel_status_override", "response", serverId, "intel-inline-form")).append(hidden("status", "auto"))
+                    .append("<button type='submit' style='height:36px;padding:0 14px;border-radius:18px;border:").append(status.manual() ? "1px solid var(--olv);background:transparent;color:var(--p)" : "0;background:var(--p);color:var(--op)")
+                    .append(";font-size:13px;font-weight:600;cursor:pointer'>").append(status.manual() ? "" : "✓ ").append("Automatic</button></form></div></div>");
+
+            // New status update
+            html.append(formStart("intel_status_notice", "response", serverId, "intel-form-grid"))
+                    .append(field("Status", select("status", STATUS_STATES, "operational")))
+                    .append(field("Headline", "<input name='title' maxlength='140' placeholder='Login issues resolved'>"))
+                    .append(fieldWide("Message", "<input name='message' maxlength='2000' placeholder='What players should know right now'>"))
+                    .append(checkbox("apply_overall", "Also set as the overall status").replace("type='checkbox'", "type='checkbox' checked"))
+                    .append(submit("campaign", "Publish update", "primary")).append("</form>");
         }
-        return "<div class='intel-public-overall verdict-" + cssToken(status.overall()) + "'><i></i><span><small>Overall status</small><strong>"
-                + esc(human(status.overall())) + "</strong></span><a href='/status" + (serverId > 0 ? "?id=" + serverId : "")
-                + "' target='_blank' rel='noopener'>Open public page</a></div>" + editor + components.append("</div>");
+
+        // Status updates timeline
+        html.append("<div style='display:flex;flex-direction:column;gap:4px'><b style='font-size:14px;padding:4px 0'>Published updates</b>");
+        for (IntelligenceManager.StatusNotice notice : status.notices()) {
+            html.append("<div style='display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:16px;background:var(--bg)'>")
+                    .append("<div style='flex:1;min-width:0'><div style='display:flex;align-items:center;gap:8px;flex-wrap:wrap'><strong>").append(esc(notice.title())).append("</strong>")
+                    .append(statusPill(notice.status())).append("</div>")
+                    .append(notice.message().isBlank() ? "" : "<div style='font-size:13px;color:var(--onv);margin-top:2px'>" + esc(notice.message()) + "</div>")
+                    .append("<small style='color:var(--onv)'>").append(time(notice.createdAt())).append(" · ").append(esc(notice.author())).append("</small></div>")
+                    .append(canWrite ? miniDelete("intel_status_notice_delete", "notice_id", notice.id(), "Delete this update", serverId) : "")
+                    .append("</div>");
+        }
+        if (status.notices().isEmpty()) html.append("<div class='empty'>No status updates published yet.</div>");
+        html.append("</div>");
+
+        // Components
+        html.append("<div style='display:flex;flex-direction:column;gap:4px'><b style='font-size:14px;padding:4px 0'>Components</b>");
+        for (IntelligenceManager.StatusComponent component : status.components()) {
+            html.append("<div style='display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:16px;background:var(--bg)'>")
+                    .append("<div style='flex:1;min-width:0'><strong>").append(esc(component.component())).append("</strong><small style='display:block;color:var(--onv)'>")
+                    .append(esc(component.message())).append("</small></div>").append(statusPill(component.status()))
+                    .append(canWrite ? miniDelete("intel_status_component_delete", "component", component.component(), "Remove " + component.component(), serverId) : "")
+                    .append("</div>");
+        }
+        if (status.components().isEmpty()) html.append("<div class='empty'>No components listed.</div>");
+        if (canWrite) {
+            html.append(formStart("intel_status_update", "response", serverId, "intel-form-grid"))
+                    .append(field("Component", "<input name='component' maxlength='100' required placeholder='Authentication'>"))
+                    .append(field("State", select("status", STATUS_STATES, "operational")))
+                    .append(fieldWide("Public message", "<input name='message' maxlength='500' placeholder='Short, sanitized service update'>"))
+                    .append(submit("public", "Add or update component", "quiet")).append("</form>");
+        }
+        html.append("</div>");
+
+        // Published incidents
+        StringBuilder published = new StringBuilder();
+        for (IntelligenceManager.WarRoom room : rooms) {
+            if (room.publicMessage() == null || room.publicMessage().isBlank()) continue;
+            published.append("<div style='display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:16px;background:var(--bg)'><div style='flex:1;min-width:0'><strong>")
+                    .append(esc(room.title())).append("</strong> ").append(statusPill("closed".equals(room.status()) ? "operational" : "critical".equals(room.severity()) ? "major-outage" : "degraded"))
+                    .append("<div style='font-size:13px;color:var(--onv);margin-top:2px'>").append(esc(room.publicMessage())).append("</div></div>")
+                    .append(canWrite ? miniDelete("intel_status_unpublish", "room_id", room.id(), "Remove this incident from the status page", serverId) : "")
+                    .append("</div>");
+        }
+        if (published.length() > 0) {
+            html.append("<div style='display:flex;flex-direction:column;gap:4px'><b style='font-size:14px;padding:4px 0'>Incidents on the status page</b>").append(published).append("</div>");
+        }
+        return html.append("</div>").toString();
     }
 
     private static String actionButton(String action, String tab, long serverId, String icon, String label,
@@ -768,8 +1049,23 @@ public final class IntelligencePage {
                 + hidden("action", action) + hidden("return_to", tabUrl(tab, serverId)) + serverHidden(serverId);
     }
 
+    /** Body text for the confirmation dialog of a destructive submit button. */
+    private static String confirmBody(String label) {
+        String l = label.toLowerCase(Locale.ROOT);
+        if (l.contains("restore")) return "The server state is rolled back to the selected snapshot. Current data may be replaced.";
+        if (l.contains("quarantine")) return "The artifact is blocked at the next restart.";
+        if (l.contains("remove")) return "The previewed files are deleted from disk and cannot be restored.";
+        if (l.contains("revoke")) return "The grant ends immediately.";
+        if (l.contains("reject")) return "The request is declined and the decision is recorded.";
+        if (l.contains("delete")) return "This cannot be undone.";
+        return "This action is applied immediately and recorded in the audit log.";
+    }
+
     private static String submit(String icon, String label, String tone) {
-        return "<button class='intel-button button-" + cssToken(tone) + "'><span class='intel-button-label'><span class='material-symbols-outlined'>"
+        String confirm = "danger".equals(tone)
+                ? " data-confirm='" + esc(label) + "?' data-confirm-body='" + esc(confirmBody(label)) + "' data-confirm-cta='" + esc(label)
+                + "' data-confirm-icon='" + esc(icon) + "' data-confirm-danger" : "";
+        return "<button class='intel-button button-" + cssToken(tone) + "'" + confirm + "><span class='intel-button-label'><span class='material-symbols-outlined'>"
                 + icon + "</span>" + esc(label) + "</span><span class='intel-spinner' aria-hidden='true'></span></button>";
     }
 
@@ -815,16 +1111,24 @@ public final class IntelligencePage {
         return serverId > 0 ? hidden("id", Long.toString(serverId)) : "";
     }
 
-    private static String card(String title, String icon, String description, String body) {
-        return "<article class='intel-card'><header><span class='material-symbols-outlined'>" + icon
-                + "</span><div><h2>" + esc(title) + "</h2><p>" + esc(description)
-                + "</p></div><details class='intel-help intel-card-help'><summary aria-label='Explain " + esc(title)
-                + "'>?</summary><p>" + esc(description) + "</p></details></header><div class='intel-card-body'>"
-                + body + "</div></article>";
+    /** Design tool card; the full workflow lives in its expandable body. */
+    private static String card(String title, String icon, String description, String stat, String body) {
+        int i = CARD_INDEX.get()[0]++;
+        String[] pal = M3.TC[i % 3];
+        String id = slug(title);
+        return "<article class='intel-card' data-tool='" + id + "' id='tool-" + id + "' style=\"background:var(--scl);border-radius:28px;padding:20px;display:flex;flex-direction:column;gap:12px;min-width:0;transition:border-radius .3s var(--std),background .2s\" style-hover=\"border-radius:32px;background:var(--scn)\">"
+                + "<div style=\"display:flex;align-items:center;gap:12px\">" + M3.shapeIcon(i, 48, pal[0], pal[1], icon, 0, false)
+                + "<h2 style=\"margin:0;font-size:17px;line-height:22px;font-weight:650;flex:1\">" + esc(title) + "</h2></div>"
+                + "<p style=\"margin:0;color:var(--onv);font-size:14px;line-height:20px;text-wrap:pretty\">" + esc(description) + "</p>"
+                + "<div style=\"display:flex;align-items:center;gap:8px;margin-top:auto\"><span style=\"height:28px;padding:0 10px;border-radius:8px;background:var(--sch);color:var(--onv);font-size:12px;font-weight:600;display:flex;align-items:center;white-space:nowrap\">"
+                + esc(stat) + "</span><span style=\"flex:1\"></span>"
+                + "<button type=\"button\" data-tool-toggle aria-expanded=\"false\" aria-controls=\"tool-body-" + id + "\" style=\"height:48px;padding:0 16px;border:0;border-radius:24px;background:var(--sc2);color:var(--osc2);font-weight:600;cursor:pointer;display:flex;align-items:center;gap:4px\"><span data-tool-label>Open</span><span class=\"material-symbols-rounded\" aria-hidden=\"true\" data-tool-icon style=\"font-size:18px\">arrow_forward</span></button></div>"
+                + "<div class='intel-card-body' id='tool-body-" + id + "' data-tool-body hidden>" + body + "</div></article>";
     }
 
-    private static String cardWide(String title, String icon, String description, String body) {
-        return card(title, icon, description, body).replaceFirst("intel-card'", "intel-card intel-card-wide'");
+    private static String slug(String title) {
+        String s = title.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-");
+        return s.replaceAll("^-+|-+$", "");
     }
 
     private static String row(String icon, String title, String detail, String meta, String tone) {
@@ -948,40 +1252,242 @@ public final class IntelligencePage {
         return String.format(Locale.ROOT, "%02d", Math.max(0, Math.min(23, hour)));
     }
 
+    /** Material 3 Expressive skin for the workflow bodies inside the tool cards. */
     private static String styles() {
-        return "<style>"
-                + ".intel-main{--intel-ease:cubic-bezier(.16,1,.3,1);--intel-border:rgba(100,116,139,.3);--intel-surface:rgba(15,23,42,.56);color:#e2e8f0}"
-                + ".intel-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:1.25rem;padding:1.25rem;border:1px solid var(--intel-border);background:linear-gradient(135deg,rgba(8,47,73,.56),rgba(15,23,42,.72) 48%,rgba(6,78,59,.28));border-radius:8px;overflow:hidden;position:relative}"
-                + ".intel-hero:after{content:'';position:absolute;inset:auto -10% -75% 45%;height:220px;background:radial-gradient(ellipse,rgba(34,211,238,.12),transparent 68%);pointer-events:none}.intel-hero-copy,.intel-hero-actions{position:relative;z-index:1}.intel-kicker{display:inline-flex;align-items:center;gap:.4rem;color:#67e8f9;font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em}.intel-kicker .material-symbols-outlined{font-size:17px}.intel-hero h1{margin:.55rem 0 .3rem;max-width:780px;font-size:clamp(1.4rem,2.5vw,2.15rem);line-height:1.12;font-weight:800;color:#fff;letter-spacing:0}.intel-hero p{font-size:.83rem;color:#94a3b8}.intel-hero-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:.55rem;min-width:min(100%,330px)}"
-                + ".intel-server-select,.intel-status-link,.intel-live{height:40px;display:inline-flex;align-items:center;gap:.45rem;border:1px solid var(--intel-border);background:rgba(2,6,23,.58);padding:0 .7rem;border-radius:7px;font-size:.75rem;font-weight:700;color:#cbd5e1}.intel-server-select select{border:0!important;background:transparent!important;padding:.2rem 1.6rem .2rem .1rem!important;min-width:140px}.intel-server-select .material-symbols-outlined,.intel-status-link .material-symbols-outlined{font-size:17px;color:#67e8f9}.intel-live i{width:7px;height:7px;border-radius:50%;background:#fb7185}.intel-live.is-online i{background:#34d399;box-shadow:0 0 0 5px rgba(52,211,153,.12);animation:intelPulse 2.4s ease-out infinite}"
-                + ".intel-banner{display:flex;align-items:center;gap:.6rem;border:1px solid rgba(34,211,238,.3);background:rgba(6,182,212,.1);padding:.75rem .9rem;border-radius:7px;color:#cffafe;font-size:.8rem}.intel-banner .material-symbols-outlined{font-size:18px}"
-                + ".intel-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.6rem}.intel-metric{position:relative;display:flex;align-items:center;gap:.7rem;min-width:0;padding:.75rem 2.1rem .75rem .85rem;border:1px solid var(--intel-border);background:var(--intel-surface);border-radius:7px}.intel-metric>.material-symbols-outlined{font-size:20px;color:#94a3b8}.intel-metric small,.intel-metric strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.intel-metric small{font-size:.64rem;color:#64748b;text-transform:uppercase;letter-spacing:.05em}.intel-metric strong{margin-top:.1rem;font-size:1rem;color:#fff}.intel-metric.tone-good>.material-symbols-outlined{color:#34d399}.intel-metric.tone-watch>.material-symbols-outlined{color:#fbbf24}.intel-help{position:absolute;right:.6rem;top:.6rem;z-index:25}.intel-help summary{display:grid;place-items:center;width:19px;height:19px;border:1px solid rgba(100,116,139,.4);border-radius:50%;color:#94a3b8;font-size:11px;font-weight:800;cursor:pointer;list-style:none}.intel-help summary::-webkit-details-marker{display:none}.intel-help[open] summary{border-color:#22d3ee;color:#67e8f9;background:rgba(34,211,238,.08)}.intel-help>p{position:absolute;right:0;top:24px;width:min(260px,75vw);margin:0!important;border:1px solid rgba(100,116,139,.42);border-radius:7px;background:#0b1423;padding:.65rem .75rem;color:#cbd5e1!important;font-size:.66rem!important;line-height:1.45;box-shadow:0 18px 38px rgba(0,0,0,.45)}"
-                + ".intel-workspace{min-width:0}"
-                + ".intel-workspace{view-transition-name:intelligence-workspace}.intel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}.intel-card{min-width:0;border:1px solid var(--intel-border);background:var(--intel-surface);border-radius:8px;overflow:visible;content-visibility:auto;contain-intrinsic-size:360px;animation:intelCardIn .34s var(--intel-ease) both}.intel-card:nth-child(2){animation-delay:30ms}.intel-card:nth-child(3){animation-delay:60ms}.intel-card:nth-child(4){animation-delay:90ms}.intel-card:nth-child(5){animation-delay:120ms}.intel-card-wide{grid-column:1/-1}.intel-card>header{position:relative;display:flex;gap:.75rem;align-items:flex-start;padding:.9rem 3rem .9rem 1rem;border-bottom:1px solid rgba(100,116,139,.2)}.intel-card>header>.material-symbols-outlined{display:grid;place-items:center;width:34px;height:34px;flex:0 0 auto;border-radius:7px;background:rgba(34,211,238,.1);color:#67e8f9;font-size:19px}.intel-card h2{font-size:.92rem;font-weight:800;color:#fff}.intel-card header p{margin-top:.18rem;font-size:.71rem;line-height:1.45;color:#64748b}.intel-card-body{padding:1rem}.intel-card-body>*+*{margin-top:.8rem}.intel-card-help{right:1rem;top:1rem}"
-                + ".intel-main label{display:flex;flex-direction:column;gap:.3rem;min-width:0}.intel-main label>span{font-size:.66rem;font-weight:700;color:#94a3b8}.intel-main input:not([type=checkbox]),.intel-main textarea,.intel-main select{width:100%;min-height:38px;border:1px solid rgba(100,116,139,.4);background:rgba(2,6,23,.62);border-radius:6px;padding:.55rem .65rem;color:#e2e8f0;font-size:.76rem;outline:none;transition:border-color .2s,box-shadow .2s}.intel-main textarea{resize:vertical}.intel-main input:focus,.intel-main textarea:focus,.intel-main select:focus{border-color:#22d3ee;box-shadow:0 0 0 3px rgba(34,211,238,.1)}.intel-main label small{font-size:.61rem;color:#475569}"
-                + ".intel-button{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-height:38px;border:1px solid transparent;border-radius:6px;padding:.52rem .8rem;font-size:.72rem;font-weight:800;transition:transform .18s var(--intel-ease),filter .18s,border-color .18s}.intel-button:hover{transform:translateY(-1px);filter:brightness(1.08)}.intel-button-label{display:inline-flex;align-items:center;gap:.4rem}.intel-button .material-symbols-outlined{font-size:17px}.button-primary{background:#22d3ee;color:#06202a}.button-quiet{border-color:rgba(100,116,139,.45);background:rgba(30,41,59,.66);color:#e2e8f0}.button-danger{border-color:rgba(244,63,94,.35);background:rgba(244,63,94,.12);color:#fda4af}.intel-spinner{display:none;width:15px;height:15px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:intelSpin .65s linear infinite}.is-submitting .intel-button-label{opacity:.65}.is-submitting .intel-spinner{display:block}.is-submitting .intel-button{pointer-events:none}"
-                + ".intel-action-form{display:flex}.intel-inline-form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:.55rem}.intel-inline-form>label{flex:1 1 160px}.intel-stack-form{display:grid;gap:.6rem}.intel-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}.intel-field-wide,.intel-form-grid>.intel-button,.intel-form-grid>.intel-check-grid{grid-column:1/-1}.intel-form-grid.compact{grid-template-columns:repeat(2,minmax(0,1fr))}.intel-filter{display:flex;align-items:flex-end;gap:.55rem;flex-wrap:wrap}.intel-filter label{flex:1 1 210px}.intel-search{display:flex;align-items:center;gap:.5rem;border:1px solid rgba(100,116,139,.35);background:rgba(2,6,23,.45);border-radius:7px;padding:.45rem}.intel-search>.material-symbols-outlined{margin-left:.35rem;color:#67e8f9}.intel-search input{border:0!important;background:transparent!important;box-shadow:none!important}.intel-search button{height:36px;white-space:nowrap;border-radius:6px;background:#22d3ee;padding:0 .85rem;color:#06202a;font-size:.72rem;font-weight:800}.intel-button-pair{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}.grow{flex:1 1 220px!important}.intel-reason{min-width:220px}.intel-field-label{display:flex!important;align-items:center;gap:.35rem}.intel-pattern-help{position:relative;display:inline-block}.intel-pattern-help summary{display:grid;place-items:center;width:17px;height:17px;border:1px solid rgba(34,211,238,.4);border-radius:50%;color:#67e8f9;font-size:10px;cursor:pointer;list-style:none}.intel-pattern-help summary::-webkit-details-marker{display:none}.intel-pattern-help>div{position:absolute;left:0;top:24px;z-index:30;display:grid;width:min(300px,75vw);gap:.32rem;border:1px solid rgba(100,116,139,.4);border-radius:7px;background:#0f172a;padding:.75rem;box-shadow:0 18px 45px rgba(0,0,0,.45)}.intel-pattern-help b{font-size:.62rem;color:#cbd5e1}.intel-pattern-help code{border-radius:4px;background:#020617;padding:.25rem .4rem;color:#67e8f9;font-size:.65rem}.intel-pattern-help small{margin-top:.25rem;font-size:.6rem;line-height:1.45;color:#94a3b8}"
-                + ".intel-check-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem}.intel-check{display:flex!important;flex-direction:row!important;align-items:center!important;gap:.45rem!important;min-height:36px;border:1px solid rgba(100,116,139,.25);background:rgba(2,6,23,.35);padding:.5rem .6rem;border-radius:6px}.intel-check input{accent-color:#22d3ee}.intel-check span{font-size:.68rem!important;color:#cbd5e1!important}.intel-composer{border:1px solid rgba(34,211,238,.2);border-radius:7px;background:rgba(8,145,178,.06)}.intel-composer>summary{display:flex;align-items:center;gap:.4rem;padding:.65rem .75rem;cursor:pointer;color:#a5f3fc;font-size:.72rem;font-weight:800}.intel-composer>summary .material-symbols-outlined{font-size:17px}.intel-composer>form{padding:0 .75rem .75rem}"
-                + ".intel-list{display:grid;gap:.45rem;max-height:400px;overflow:auto;overscroll-behavior:contain}.intel-row{display:flex;align-items:center;gap:.65rem;min-width:0;padding:.62rem .7rem;border:1px solid rgba(100,116,139,.23);background:rgba(2,6,23,.34);border-radius:6px}.intel-row>.material-symbols-outlined{font-size:18px;color:#67e8f9}.intel-row>div{min-width:0;flex:1}.intel-row strong,.intel-row small{display:block}.intel-row strong{overflow:hidden;text-overflow:ellipsis;font-size:.75rem;color:#e2e8f0}.intel-row small{margin-top:.15rem;font-size:.64rem;color:#64748b;line-height:1.35}.intel-row>span:last-child{font-size:.64rem;color:#94a3b8}.intel-row-wrap{align-items:flex-start;flex-wrap:wrap}.intel-row-action{display:inline-flex;align-items:flex-end;gap:.45rem}.intel-row-action .intel-button{min-height:31px;padding:.38rem .55rem}.intel-readonly{display:flex;align-items:center;gap:.4rem;color:#64748b;font-size:.7rem}.intel-readonly .material-symbols-outlined{font-size:16px}.empty{display:flex;align-items:center;justify-content:center;gap:.45rem;min-height:62px;padding:.75rem;text-align:center;color:#64748b;font-size:.71rem}.empty .material-symbols-outlined{font-size:18px}"
-                + ".intel-verdict{display:flex;align-items:center;justify-content:space-between;gap:.8rem;border-left:3px solid #64748b;background:rgba(100,116,139,.08);padding:.7rem .8rem;border-radius:5px}.intel-verdict strong{font-size:.77rem;color:#e2e8f0}.intel-verdict span{font-size:.64rem;font-weight:800;text-transform:uppercase;color:#94a3b8}.verdict-critical,.verdict-major-outage,.verdict-regression,.verdict-degraded{border-color:#fb7185;background:rgba(244,63,94,.09)}.verdict-warning,.verdict-watch,.verdict-at-risk,.verdict-partial-outage,.verdict-learning,.verdict-maintenance{border-color:#fbbf24;background:rgba(245,158,11,.08)}.verdict-passed,.verdict-stable,.verdict-healthy,.verdict-meeting,.verdict-operational,.verdict-excellent{border-color:#34d399;background:rgba(16,185,129,.08)}.intel-evidence>b{font-size:.67rem;color:#94a3b8}.intel-evidence ul{display:grid;gap:.32rem;margin-top:.4rem}.intel-evidence li{position:relative;padding-left:.8rem;font-size:.68rem;line-height:1.45;color:#94a3b8}.intel-evidence li:before{content:'';position:absolute;left:0;top:.48rem;width:4px;height:4px;border-radius:50%;background:#22d3ee}.intel-note{font-size:.7rem;line-height:1.5;color:#94a3b8}"
-                + ".intel-summary,.intel-storage-summary{display:flex;align-items:center;flex-wrap:wrap;gap:.8rem;color:#64748b;font-size:.68rem}.intel-summary b{color:#cbd5e1}.intel-table{min-width:0;overflow-x:auto;border:1px solid rgba(100,116,139,.2);border-radius:7px}.intel-table-head,.intel-table-row{display:grid;grid-template-columns:minmax(220px,1.6fr) minmax(100px,.7fr) minmax(80px,.5fr) minmax(70px,.35fr);align-items:center;gap:.65rem;min-width:620px;padding:.58rem .7rem}.intel-table-head{background:rgba(2,6,23,.54);color:#64748b;font-size:.62rem;font-weight:800;text-transform:uppercase}.intel-table-row{border-top:1px solid rgba(100,116,139,.16);font-size:.69rem;color:#94a3b8}.intel-table-row strong,.intel-table-row small{display:block}.intel-table-row strong{color:#e2e8f0}.intel-table-row small{margin-top:.15rem;color:#64748b}.intel-path{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;color:#cbd5e1}.identity-head,.identity-row{grid-template-columns:minmax(210px,1.4fr) minmax(100px,.6fr) 70px 120px}.guard-head,.guard-row{grid-template-columns:minmax(160px,.7fr) minmax(220px,1.3fr) 120px 80px}.config-head,.config-row{grid-template-columns:minmax(170px,.7fr) minmax(240px,1.2fr) minmax(170px,.8fr) 20px}.search-head,.search-row{grid-template-columns:minmax(220px,1.4fr) 110px minmax(110px,.6fr) 55px}.storage-head,.storage-row{grid-template-columns:minmax(190px,1fr) 120px 100px 110px}.intel-config-form{display:flex;align-items:center;gap:.4rem}.intel-config-form input{min-width:150px}.intel-config-form .intel-button{min-height:34px;padding:.35rem .5rem}"
-                + ".intel-timeline{display:grid;gap:.4rem;max-height:330px;overflow:auto}.intel-timeline a{display:flex;align-items:flex-start;gap:.55rem;padding:.55rem;border:1px solid rgba(100,116,139,.22);border-radius:6px}.intel-timeline a>i{width:8px;height:8px;margin-top:.27rem;flex:0 0 auto;border:2px solid #64748b;border-radius:50%}.intel-timeline a.is-selected{border-color:rgba(34,211,238,.45);background:rgba(8,145,178,.09)}.intel-timeline a.is-selected>i{border-color:#22d3ee;background:#22d3ee;box-shadow:0 0 0 4px rgba(34,211,238,.1)}.intel-timeline strong,.intel-timeline small{display:block}.intel-timeline strong{font-size:.72rem;color:#e2e8f0}.intel-timeline small{margin-top:.15rem;font-size:.62rem;color:#64748b}.intel-split{display:grid;grid-template-columns:minmax(230px,.8fr) minmax(280px,1.2fr);gap:.8rem}.intel-diff{min-width:0}.intel-diff-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem}.intel-diff-metrics>span{padding:.55rem;border:1px solid rgba(100,116,139,.22);border-radius:6px;text-align:center}.intel-diff-metrics strong,.intel-diff-metrics small{display:block}.intel-diff-metrics strong{font-size:1rem;color:#fff}.intel-diff-metrics small{font-size:.6rem;color:#64748b}.intel-big-value{display:flex;align-items:baseline;gap:.55rem}.intel-big-value strong{font-size:1.4rem;color:#fff}.intel-big-value span{font-size:.68rem;color:#64748b}.intel-progress{height:5px;overflow:hidden;border-radius:4px;background:rgba(100,116,139,.17)}.intel-progress i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#0891b2,#22d3ee,#34d399);transform-origin:left;animation:intelGrow .65s var(--intel-ease) both}.intel-delta-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem}.intel-delta-grid>span{padding:.55rem;border:1px solid rgba(100,116,139,.2);border-radius:6px}.intel-delta-grid small,.intel-delta-grid strong{display:block}.intel-delta-grid small{font-size:.6rem;color:#64748b}.intel-delta-grid strong{margin-top:.12rem;font-size:.82rem;color:#e2e8f0}.delta-up strong{color:#fb7185!important}.delta-down strong{color:#34d399!important}"
-                + ".intel-journey{display:grid;gap:0;max-height:420px;overflow:auto}.intel-journey>div{display:flex;gap:.65rem;position:relative;padding:0 0 .8rem}.intel-journey>div:before{content:'';position:absolute;left:4px;top:10px;bottom:0;width:1px;background:rgba(100,116,139,.35)}.intel-journey i{position:relative;z-index:1;width:9px;height:9px;margin-top:5px;flex:0 0 auto;border-radius:50%;background:#22d3ee;box-shadow:0 0 0 4px #0f172a}.intel-journey strong,.intel-journey small{display:block}.intel-journey small{font-size:.6rem;color:#64748b}.intel-journey strong{margin-top:.1rem;font-size:.73rem;color:#e2e8f0}.intel-journey p{margin-top:.18rem;font-size:.66rem;color:#94a3b8}.journey-guardian{background:#fbbf24!important}.journey-support{background:#c084fc!important}.journey-staff{background:#fb7185!important}.intel-score{display:flex;align-items:center;gap:.8rem}.intel-score>div{--score:0;display:grid;place-content:center;width:72px;height:72px;flex:0 0 auto;border-radius:50%;background:radial-gradient(circle at center,#0f172a 57%,transparent 59%),conic-gradient(#22d3ee calc(var(--score)*1%),rgba(100,116,139,.2) 0)}.intel-score>div strong{font-size:1rem;color:#fff}.intel-score>div span{font-size:.55rem;color:#64748b;text-align:center}.intel-score section b,.intel-score section small{display:block}.intel-score section b{font-size:.85rem;color:#e2e8f0}.intel-score section small{margin-top:.2rem;font-size:.65rem;color:#64748b}"
-                + ".intel-accordion{display:grid;gap:.45rem;max-height:560px;overflow:auto}.intel-accordion>details{border:1px solid rgba(100,116,139,.23);border-radius:6px;background:rgba(2,6,23,.28)}.intel-accordion>details>summary{display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:.65rem .7rem;cursor:pointer}.intel-accordion summary>span:first-child{min-width:0}.intel-accordion summary strong,.intel-accordion summary small{display:block}.intel-accordion summary strong{margin-top:.22rem;font-size:.73rem;color:#e2e8f0}.intel-accordion summary small{margin-top:.13rem;font-size:.61rem;color:#64748b}.intel-case-body{padding:.15rem .7rem .75rem}.intel-case-body>p{font-size:.7rem;line-height:1.5;color:#94a3b8;white-space:pre-wrap}.intel-case-body blockquote{margin-top:.5rem;border-left:2px solid #22d3ee;background:rgba(8,145,178,.06);padding:.5rem}.intel-case-body blockquote b{font-size:.6rem;color:#67e8f9}.intel-case-body blockquote p{margin-top:.2rem;font-size:.68rem;color:#cbd5e1}.intel-case-body code{display:block;overflow-wrap:anywhere;padding:.5rem;border-radius:5px;background:rgba(2,6,23,.62);font-size:.62rem;color:#94a3b8}.intel-case-actions{display:grid;gap:.55rem;margin-top:.65rem;padding-top:.65rem;border-top:1px solid rgba(100,116,139,.2)}.intel-badge{display:inline-flex;align-items:center;width:max-content;margin-right:.35rem;border:1px solid rgba(100,116,139,.35);border-radius:99px;padding:.16rem .4rem;font-size:.56rem;font-weight:800;color:#94a3b8}.badge-critical,.badge-major-outage,.badge-blocked,.badge-rejected,.badge-degraded{border-color:rgba(244,63,94,.35);color:#fda4af}.badge-warning,.badge-review,.badge-pending,.badge-partial-outage,.badge-maintenance,.badge-watch{border-color:rgba(245,158,11,.35);color:#fcd34d}.badge-operational,.badge-healthy,.badge-meeting,.badge-approved,.badge-passed,.badge-signed,.badge-resolved,.badge-used{border-color:rgba(16,185,129,.35);color:#6ee7b7}"
-                + ".intel-resource{padding:.6rem;border:1px solid rgba(100,116,139,.22);border-radius:6px}.intel-resource>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:.5rem}.intel-resource strong{font-size:.72rem;color:#e2e8f0}.intel-resource .intel-progress{margin-top:.5rem}.intel-resource>small{display:block;margin-top:.35rem;font-size:.6rem;color:#64748b}.intel-storage-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem}.intel-storage-summary>span{padding:.65rem;border:1px solid rgba(100,116,139,.22);border-radius:6px}.intel-storage-summary small,.intel-storage-summary strong{display:block}.intel-storage-summary small{font-size:.6rem;color:#64748b}.intel-storage-summary strong{margin-top:.18rem;font-size:.85rem;color:#e2e8f0}.intel-war-timeline{display:grid;gap:.35rem;margin-top:.65rem}.intel-war-timeline>div{display:grid;grid-template-columns:150px 1fr 115px;gap:.5rem;border-top:1px solid rgba(100,116,139,.16);padding-top:.4rem;font-size:.63rem}.intel-war-timeline b{color:#cbd5e1}.intel-war-timeline span{color:#94a3b8}.intel-war-timeline small{color:#64748b}.intel-public-overall{display:flex;align-items:center;gap:.6rem;border-left:3px solid #64748b;padding:.65rem .75rem;background:rgba(100,116,139,.08);border-radius:5px}.intel-public-overall>i{width:9px;height:9px;border-radius:50%;background:#64748b}.intel-public-overall span{flex:1}.intel-public-overall small,.intel-public-overall strong{display:block}.intel-public-overall small{font-size:.59rem;color:#64748b}.intel-public-overall strong{font-size:.8rem;color:#e2e8f0}.intel-public-overall a{font-size:.68rem;font-weight:800;color:#67e8f9}"
-                + "@keyframes intelCardIn{from{opacity:.86;transform:translateY(4px) scale(.998)}to{opacity:1;transform:none}}@keyframes intelPulse{0%{box-shadow:0 0 0 0 rgba(52,211,153,.28)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}@keyframes intelSpin{to{transform:rotate(1turn)}}@keyframes intelGrow{from{transform:scaleX(0)}}"
-                + "@media(max-width:1050px){.intel-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.intel-hero{align-items:flex-start;flex-direction:column}.intel-hero-actions{justify-content:flex-start;width:100%}}"
-                + "@media(max-width:760px){.intel-main{padding:.75rem!important}.intel-grid{grid-template-columns:1fr}.intel-card-wide{grid-column:auto}.intel-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.intel-split{grid-template-columns:1fr}.intel-form-grid,.intel-form-grid.compact{grid-template-columns:1fr}.intel-field-wide,.intel-form-grid>.intel-button,.intel-form-grid>.intel-check-grid{grid-column:auto}.intel-check-grid{grid-template-columns:1fr}.intel-inline-form{align-items:stretch}.intel-inline-form>.intel-button{width:100%}.intel-search{flex-wrap:wrap}.intel-search input{width:calc(100% - 42px)!important}.intel-search button{width:100%}.intel-hero-actions{display:grid;grid-template-columns:1fr 1fr}.intel-server-select{grid-column:1/-1}.intel-server-select select{width:100%}.intel-live{justify-content:center}.intel-metric:nth-child(3){grid-column:1/-1}.intel-war-timeline{grid-template-columns:1fr}.intel-war-timeline>div{grid-template-columns:1fr}.intel-card>header,.intel-card-body{padding:.8rem}}"
-                + "@media(prefers-reduced-motion:reduce){.intel-card,.intel-live i,.intel-progress i{animation:none!important}.intel-tab,.intel-button{transition:none!important}}"
-                + "</style>";
+        return """
+                <style>
+                .intel-main .intel-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:12px;align-items:start}
+                .intel-main .intel-card[data-open]{grid-column:1/-1}
+                .intel-main .intel-card[data-open],.intel-main .intel-card[data-open]:hover{border-radius:32px!important;background:var(--scl)!important}
+                .intel-main .intel-card-body{display:flex;flex-direction:column;gap:12px;padding-top:8px;border-top:1px solid var(--olv);margin-top:4px;padding-top:16px;min-width:0}
+                .intel-main label{display:flex;flex-direction:column;gap:6px;min-width:0;color:var(--onv);font-size:12px;font-weight:500}
+                .intel-main label>span{font-size:12px;font-weight:500;color:var(--onv)}
+                .intel-main input:not([type=checkbox]):not([type=hidden]),.intel-main textarea,.intel-main select{width:100%;min-height:48px;border:1px solid var(--ol);background:transparent;border-radius:12px;padding:0 14px;color:var(--on);font:inherit;font-size:15px;outline:none;box-sizing:border-box;box-shadow:none;transition:border-color .2s}
+                .intel-main textarea{padding:12px 14px;line-height:22px;resize:vertical}
+                .intel-main input:not([type=checkbox]):focus,.intel-main textarea:focus,.intel-main select:focus{border:2px solid var(--p);padding-left:13px;padding-right:13px}
+                .intel-main textarea:focus{padding-top:11px;padding-bottom:11px}
+                .intel-main label small{font-size:11px;color:var(--ol)}
+                .intel-main .intel-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;border:0;border-radius:20px;padding:0 18px;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+                .intel-main .intel-button:hover{border-radius:14px}
+                .intel-main .intel-button-label{display:inline-flex;align-items:center;gap:8px}
+                .intel-main .intel-button .material-symbols-outlined,.intel-main .intel-button .material-symbols-rounded{font-size:18px}
+                .intel-main .button-primary{background:var(--p);color:var(--op)}
+                .intel-main .button-quiet{background:var(--sc2);color:var(--osc2)}
+                .intel-main .button-danger{background:var(--ec);color:var(--oec)}
+                .intel-main .intel-spinner{display:none}
+                .intel-main .intel-action-form{display:flex}
+                .intel-main .intel-inline-form{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px}
+                .intel-main .intel-inline-form>label{flex:1 1 180px}
+                .intel-main .intel-stack-form{display:grid;gap:12px}
+                .intel-main .intel-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}
+                .intel-main .intel-field-wide,.intel-main .intel-form-grid>.intel-button,.intel-main .intel-form-grid>.intel-check-grid{grid-column:1/-1}
+                .intel-main .intel-form-grid>.intel-button{justify-self:end}
+                .intel-main .intel-filter{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+                .intel-main .intel-filter label{flex:1 1 220px}
+                .intel-main .intel-search{display:flex;align-items:center;gap:10px;height:52px;border-radius:26px;background:var(--sch);padding:0 6px 0 18px;color:var(--onv)}
+                .intel-main .intel-search input{border:0!important;background:none!important;min-height:0!important;height:auto;padding:0!important;font-size:15px}
+                .intel-main .intel-search button{height:40px;border:0;border-radius:20px;background:var(--p);color:var(--op);padding:0 18px;font-weight:600;cursor:pointer;white-space:nowrap}
+                .intel-main .intel-button-pair{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+                .intel-main .grow{flex:1 1 220px!important}
+                .intel-main .intel-reason{min-width:220px}
+                .intel-main .intel-field-label{display:flex!important;align-items:center;gap:6px}
+                .intel-main .intel-pattern-help{position:relative;display:inline-block}
+                .intel-main .intel-pattern-help summary{display:grid;place-items:center;width:20px;height:20px;border-radius:10px;background:var(--sch);color:var(--p);font-size:11px;font-weight:700;cursor:pointer;list-style:none}
+                .intel-main .intel-pattern-help summary::-webkit-details-marker{display:none}
+                .intel-main .intel-pattern-help>div{position:absolute;left:0;top:26px;z-index:30;display:grid;width:min(300px,75vw);gap:6px;border-radius:20px;background:var(--schh);padding:14px;box-shadow:0 10px 28px rgba(0,0,0,.3);animation:m3drop .3s cubic-bezier(.2,0,0,1);transform-origin:top left}
+                .intel-main .intel-pattern-help b{font-size:12px;color:var(--on)}
+                .intel-main .intel-pattern-help code{border-radius:8px;background:var(--bg);padding:4px 8px;color:var(--p);font:12px 'JetBrains Mono',monospace}
+                .intel-main .intel-pattern-help small{font-size:12px;line-height:17px;color:var(--onv)}
+                .intel-main .intel-check-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px}
+                .intel-main .intel-check{display:flex!important;flex-direction:row!important;align-items:center!important;gap:10px!important;min-height:44px;border-radius:14px;background:var(--bg);padding:0 14px;cursor:pointer}
+                .intel-main .intel-check input{accent-color:var(--p);width:18px;height:18px;margin:0}
+                .intel-main .intel-check span{font-size:14px!important;color:var(--on)!important}
+                .intel-main details.intel-composer{border-radius:20px;background:var(--bg)}
+                .intel-main .intel-composer>summary{display:flex;align-items:center;gap:8px;padding:14px 16px;cursor:pointer;color:var(--p);font-size:14px;font-weight:600;list-style:none}
+                .intel-main .intel-composer>summary::-webkit-details-marker{display:none}
+                .intel-main .intel-composer>form{padding:0 16px 16px}
+                .intel-main .intel-list{display:flex;flex-direction:column;gap:4px;max-height:420px;overflow:auto;overscroll-behavior:contain}
+                .intel-main .intel-row{display:flex;align-items:center;gap:12px;min-width:0;padding:10px 14px;border-radius:16px;background:var(--bg)}
+                .intel-main .intel-row>.material-symbols-outlined,.intel-main .intel-row>.material-symbols-rounded{font-size:20px;color:var(--onv)}
+                .intel-main .intel-row>div{min-width:0;flex:1}
+                .intel-main .intel-row strong,.intel-main .intel-row small{display:block}
+                .intel-main .intel-row strong{overflow:hidden;text-overflow:ellipsis;overflow-wrap:anywhere;font-size:14px;font-weight:600;color:var(--on)}
+                .intel-main .intel-row small{margin-top:2px;font-size:12px;color:var(--onv);line-height:16px}
+                .intel-main .intel-row>span:last-child{font-size:12px;color:var(--onv)}
+                .intel-main .intel-row-wrap{align-items:flex-start;flex-wrap:wrap}
+                .intel-main .intel-row-action{display:inline-flex;align-items:flex-end;gap:8px}
+                .intel-main .intel-row-action .intel-button{height:36px;padding:0 14px}
+                .intel-main .intel-readonly{display:flex;align-items:center;gap:8px;color:var(--onv);font-size:13px}
+                .intel-main .empty{display:flex;align-items:center;justify-content:center;gap:8px;min-height:64px;padding:16px;text-align:center;color:var(--onv);font-size:14px;border-radius:16px;background:var(--bg)}
+                .intel-main .intel-verdict{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--sch);color:var(--on);padding:14px 16px;border-radius:20px}
+                .intel-main .intel-verdict strong{font-size:15px;font-weight:600}
+                .intel-main .intel-verdict span{height:24px;padding:0 10px;border-radius:12px;background:rgba(0,0,0,.14);font-size:11.5px;font-weight:700;display:flex;align-items:center;flex:none}
+                .intel-main :is(.verdict-critical,.verdict-major-outage,.verdict-regression,.verdict-degraded){background:var(--ec);color:var(--oec)}
+                .intel-main :is(.verdict-warning,.verdict-watch,.verdict-at-risk,.verdict-partial-outage,.verdict-learning,.verdict-maintenance){background:var(--warnc);color:var(--onwarnc)}
+                .intel-main :is(.verdict-passed,.verdict-stable,.verdict-healthy,.verdict-meeting,.verdict-operational,.verdict-excellent){background:var(--okc);color:var(--onokc)}
+                .intel-main .intel-evidence>b{font-size:12px;font-weight:600;letter-spacing:.4px;color:var(--onv);text-transform:uppercase}
+                .intel-main .intel-evidence ul{display:grid;gap:6px;margin:8px 0 0;padding:0;list-style:none}
+                .intel-main .intel-evidence li{position:relative;padding-left:16px;font-size:14px;line-height:20px;color:var(--on)}
+                .intel-main .intel-evidence li:before{content:'';position:absolute;left:2px;top:8px;width:6px;height:6px;border-radius:3px;background:var(--p)}
+                .intel-main .intel-note{margin:0;font-size:14px;line-height:20px;color:var(--onv)}
+                .intel-main .intel-summary{display:flex;align-items:center;flex-wrap:wrap;gap:12px;color:var(--onv);font-size:13px}
+                .intel-main .intel-summary b{color:var(--on)}
+                .intel-main .intel-table{min-width:0;overflow-x:auto;border-radius:20px;background:var(--bg);padding:0 8px 8px}
+                .intel-main .intel-table-head,.intel-main .intel-table-row{display:grid;grid-template-columns:minmax(220px,1.6fr) minmax(100px,.7fr) minmax(80px,.5fr) minmax(70px,.35fr);align-items:center;gap:12px;min-width:620px;padding:10px 12px}
+                .intel-main .intel-table-head{color:var(--onv);font-size:12px;font-weight:600;letter-spacing:.4px;text-transform:uppercase}
+                .intel-main .intel-table-row{border-radius:16px;font-size:13px;color:var(--onv);transition:background .15s}
+                .intel-main .intel-table-row:hover{background:var(--sch)}
+                .intel-main .intel-table-row strong,.intel-main .intel-table-row small{display:block}
+                .intel-main .intel-table-row strong{color:var(--on);font-weight:600}
+                .intel-main .intel-table-row small{margin-top:2px;color:var(--onv);font-size:12px}
+                .intel-main .intel-path{font:13px 'JetBrains Mono',monospace;overflow-wrap:anywhere;color:var(--on)}
+                .intel-main .identity-head,.intel-main .identity-row{grid-template-columns:minmax(210px,1.4fr) minmax(100px,.6fr) 70px 140px}
+                .intel-main .guard-head,.intel-main .guard-row{grid-template-columns:minmax(160px,.7fr) minmax(220px,1.3fr) 140px 110px}
+                .intel-main .config-head,.intel-main .config-row{grid-template-columns:minmax(170px,.7fr) minmax(260px,1.2fr) minmax(170px,.8fr) 0}
+                .intel-main .search-head,.intel-main .search-row{grid-template-columns:minmax(220px,1.4fr) 120px minmax(110px,.6fr) 60px}
+                .intel-main .storage-head,.intel-main .storage-row{grid-template-columns:minmax(190px,1fr) 130px 100px 120px}
+                .intel-main .intel-config-form{display:flex;align-items:center;gap:8px}
+                .intel-main .intel-config-form input{min-width:150px;min-height:40px!important}
+                .intel-main .intel-config-form .intel-button{height:40px}
+                .intel-main .intel-timeline{display:flex;flex-direction:column;gap:4px;max-height:360px;overflow:auto}
+                .intel-main .intel-timeline a{display:flex;align-items:flex-start;gap:10px;padding:10px 14px;border-radius:16px;background:var(--bg);color:var(--on);text-decoration:none;transition:background .2s}
+                .intel-main .intel-timeline a:hover{background:var(--sch)}
+                .intel-main .intel-timeline a>i{width:10px;height:10px;margin-top:5px;flex:none;border:2px solid var(--ol);border-radius:50%;box-sizing:border-box}
+                .intel-main .intel-timeline a.is-selected{background:var(--sc2);color:var(--osc2)}
+                .intel-main .intel-timeline a.is-selected>i{border-color:var(--p);background:var(--p)}
+                .intel-main .intel-timeline strong,.intel-main .intel-timeline small{display:block}
+                .intel-main .intel-timeline strong{font-size:14px;font-weight:600}
+                .intel-main .intel-timeline small{margin-top:2px;font-size:12px;opacity:.8}
+                .intel-main .intel-split{display:grid;grid-template-columns:minmax(230px,.8fr) minmax(280px,1.2fr);gap:12px}
+                .intel-main .intel-diff{display:flex;flex-direction:column;gap:12px;min-width:0}
+                .intel-main .intel-diff-metrics,.intel-main .intel-delta-grid,.intel-main .intel-storage-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+                .intel-main :is(.intel-diff-metrics,.intel-delta-grid,.intel-storage-summary)>span{padding:12px 14px;border-radius:16px;background:var(--bg)}
+                .intel-main :is(.intel-diff-metrics,.intel-delta-grid,.intel-storage-summary) :is(small,strong){display:block}
+                .intel-main :is(.intel-diff-metrics,.intel-delta-grid,.intel-storage-summary) small{font-size:11px;font-weight:600;letter-spacing:.5px;color:var(--onv);text-transform:uppercase}
+                .intel-main :is(.intel-diff-metrics,.intel-delta-grid,.intel-storage-summary) strong{margin-top:2px;font-size:20px;line-height:28px;font-weight:700;font-variation-settings:'wdth' 112;color:var(--on)}
+                .intel-main .delta-up strong{color:var(--e)!important}
+                .intel-main .delta-down strong{color:var(--ok)!important}
+                .intel-main .intel-big-value{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+                .intel-main .intel-big-value strong{font-size:32px;line-height:40px;font-weight:800;font-variation-settings:'wdth' 125;color:var(--p)}
+                .intel-main .intel-big-value span{font-size:13px;color:var(--onv)}
+                .intel-main .intel-progress{height:8px;overflow:hidden;border-radius:4px;background:var(--sc2)}
+                .intel-main .intel-progress i{display:block;height:100%;border-radius:inherit;background:var(--p);transform-origin:left;animation:intelGrow .9s cubic-bezier(.2,0,0,1) both}
+                .intel-main .intel-journey{display:flex;flex-direction:column;max-height:440px;overflow:auto}
+                .intel-main .intel-journey>div{display:flex;gap:12px;position:relative;padding:0 0 14px}
+                .intel-main .intel-journey>div:before{content:'';position:absolute;left:5px;top:14px;bottom:0;width:2px;background:var(--olv)}
+                .intel-main .intel-journey i{position:relative;z-index:1;width:12px;height:12px;margin-top:4px;flex:none;border-radius:50%;background:var(--p)}
+                .intel-main .intel-journey strong,.intel-main .intel-journey small{display:block}
+                .intel-main .intel-journey small{font-size:12px;color:var(--onv)}
+                .intel-main .intel-journey strong{margin-top:2px;font-size:14px;color:var(--on)}
+                .intel-main .intel-journey p{margin:2px 0 0;font-size:13px;color:var(--onv)}
+                .intel-main .journey-guardian{background:var(--warn)!important}
+                .intel-main .journey-support{background:var(--t)!important}
+                .intel-main .journey-staff{background:var(--e)!important}
+                .intel-main .intel-score{display:flex;align-items:center;gap:16px}
+                .intel-main .intel-score>div{--score:0;display:grid;place-content:center;justify-items:center;width:88px;height:88px;flex:none;border-radius:50%;background:radial-gradient(circle at center,var(--scl) 60%,transparent 62%),conic-gradient(var(--p) calc(var(--score)*1%),var(--sc2) 0)}
+                .intel-main .intel-score>div strong{font-size:22px;font-weight:800;color:var(--on)}
+                .intel-main .intel-score>div span{font-size:11px;color:var(--onv)}
+                .intel-main .intel-score section b,.intel-main .intel-score section small{display:block}
+                .intel-main .intel-score section b{font-size:16px;color:var(--on)}
+                .intel-main .intel-score section small{margin-top:2px;font-size:13px;color:var(--onv)}
+                .intel-main .intel-accordion{display:flex;flex-direction:column;gap:4px;max-height:600px;overflow:auto}
+                .intel-main .intel-accordion>details{border-radius:16px;background:var(--bg)}
+                .intel-main .intel-accordion>details[open]{background:var(--sch)}
+                .intel-main .intel-accordion>details>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;cursor:pointer;list-style:none}
+                .intel-main .intel-accordion>details>summary::-webkit-details-marker{display:none}
+                .intel-main .intel-accordion summary>span:first-child{min-width:0}
+                .intel-main .intel-accordion summary strong,.intel-main .intel-accordion summary small{display:block}
+                .intel-main .intel-accordion summary strong{margin-top:4px;font-size:14px;font-weight:600;color:var(--on)}
+                .intel-main .intel-accordion summary small{margin-top:2px;font-size:12px;color:var(--onv)}
+                .intel-main .intel-case-body{display:flex;flex-direction:column;gap:10px;padding:0 14px 14px}
+                .intel-main .intel-case-body>p{margin:0;font-size:14px;line-height:20px;color:var(--on);white-space:pre-wrap}
+                .intel-main .intel-case-body blockquote{margin:0;border-radius:16px 16px 16px 6px;background:var(--tc);color:var(--otc);padding:10px 14px}
+                .intel-main .intel-case-body blockquote b{font-size:12px;font-weight:600;opacity:.9}
+                .intel-main .intel-case-body blockquote p{margin:2px 0 0;font-size:14px;line-height:20px}
+                .intel-main .intel-case-body code{display:block;overflow-wrap:anywhere;padding:10px 12px;border-radius:12px;background:var(--scl0);font:12px 'JetBrains Mono',monospace;color:var(--onv)}
+                .intel-main .intel-case-actions{display:grid;gap:10px;padding-top:12px;border-top:1px solid var(--olv)}
+                .intel-main .intel-badge{display:inline-flex;align-items:center;width:max-content;height:24px;margin-right:6px;border-radius:12px;padding:0 10px;font-size:11.5px;font-weight:700;background:var(--schh);color:var(--onv)}
+                .intel-main :is(.badge-critical,.badge-major-outage,.badge-blocked,.badge-rejected,.badge-degraded){background:var(--ec);color:var(--oec)}
+                .intel-main :is(.badge-warning,.badge-review,.badge-pending,.badge-partial-outage,.badge-maintenance,.badge-watch,.badge-open,.badge-investigating,.badge-waiting){background:var(--warnc);color:var(--onwarnc)}
+                .intel-main :is(.badge-operational,.badge-healthy,.badge-meeting,.badge-approved,.badge-passed,.badge-signed,.badge-resolved,.badge-used,.badge-trusted,.badge-closed){background:var(--okc);color:var(--onokc)}
+                .intel-main :is(.badge-support,.badge-appeal,.badge-bug,.badge-billing,.badge-other,.badge-info){background:var(--sc2);color:var(--osc2)}
+                .intel-main .intel-resource{padding:12px 14px;border-radius:16px;background:var(--bg)}
+                .intel-main .intel-resource>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:8px}
+                .intel-main .intel-resource strong{font-size:14px;font-weight:600;color:var(--on)}
+                .intel-main .intel-resource .intel-progress{margin-top:8px}
+                .intel-main .intel-resource>small{display:block;margin-top:6px;font-size:12px;color:var(--onv)}
+                .intel-main .intel-war-timeline{display:flex;flex-direction:column;gap:6px}
+                .intel-main .intel-war-timeline>div>*,.intel-main .intel-case-body p,.intel-main .intel-case-body blockquote,.intel-main .intel-row>*{min-width:0;overflow-wrap:anywhere}
+                @media (pointer:coarse){.intel-main :is(.intel-button,.intel-tab,[data-tool-toggle],.intel-row-action .intel-button){min-height:48px}.intel-main .intel-pattern-help summary{width:32px;height:32px;font-size:13px}.intel-main .intel-check{min-height:48px;display:flex;flex-direction:row;align-items:center}}
+                @media (max-width:760px){.intel-main .intel-war-timeline>div{grid-template-columns:1fr}}
+                .intel-main .intel-war-timeline>div{display:grid;grid-template-columns:160px 1fr 130px;gap:10px;padding:10px 14px;border-radius:14px;background:var(--bg);font-size:13px}
+                .intel-main .intel-war-timeline b{color:var(--on);font-weight:600}
+                .intel-main .intel-war-timeline span{color:var(--on)}
+                .intel-main .intel-war-timeline small{color:var(--onv)}
+                .intel-main .intel-public-overall{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:20px;background:var(--sch)}
+                .intel-main .intel-public-overall>i{width:10px;height:10px;border-radius:5px;background:currentColor;flex:none}
+                .intel-main .intel-public-overall span{flex:1}
+                .intel-main .intel-public-overall small,.intel-main .intel-public-overall strong{display:block}
+                .intel-main .intel-public-overall small{font-size:12px;opacity:.8}
+                .intel-main .intel-public-overall strong{font-size:16px}
+                .intel-main .intel-public-overall a{height:36px;padding:0 14px;border-radius:18px;background:var(--p);color:var(--op);font-weight:600;display:flex;align-items:center;text-decoration:none}
+                .intel-main .intel-server-select{height:40px;display:inline-flex;align-items:center;gap:6px;border-radius:20px;background:var(--bg);color:var(--on);padding:0 6px 0 14px;font-weight:600}
+                .intel-main .intel-server-select select{border:0;background:transparent;min-height:0;height:36px;padding:0 4px;color:var(--on);font-weight:600;min-width:120px}
+                .intel-main .intel-server-select .dash-select-button{border:0!important;min-height:36px;padding:0 4px!important;background:transparent!important;font-weight:600}
+                @keyframes intelGrow{from{transform:scaleX(0)}}
+                @media(max-width:760px){.intel-main .intel-form-grid{grid-template-columns:1fr}.intel-main .intel-split{grid-template-columns:1fr}.intel-main :is(.intel-diff-metrics,.intel-delta-grid,.intel-storage-summary){grid-template-columns:1fr}.intel-main .intel-war-timeline>div{grid-template-columns:1fr}.intel-main .intel-inline-form>.intel-button{width:100%}}
+                @media(prefers-reduced-motion:reduce){.intel-main .intel-progress i{animation:none!important}}
+                </style>
+                """;
     }
 
     private static String script() {
-        return "<script>(()=>{document.querySelectorAll('[data-intel-form]').forEach(form=>{if(form.dataset.intelReady)return;form.dataset.intelReady='1';form.addEventListener('submit',()=>{form.classList.add('is-submitting');form.querySelectorAll('button').forEach(button=>button.setAttribute('aria-busy','true'));},{once:true});});})();</script>";
+        return "<script>(function(){var ws=document.querySelector('.intel-workspace');if(!ws)return;var tab=ws.getAttribute('data-intel-tab'),key='dash.intel.open.'+tab;\n"
+                + "function saved(){try{return JSON.parse(sessionStorage.getItem(key)||'[]');}catch(_){return [];}}\n"
+                + "function persist(){var ids=[].map.call(ws.querySelectorAll('[data-tool][data-open]'),function(c){return c.getAttribute('data-tool');});try{sessionStorage.setItem(key,JSON.stringify(ids));}catch(_){}}\n"
+                + "function setOpen(card,open,animate){var body=card.querySelector('[data-tool-body]'),btn=card.querySelector('[data-tool-toggle]');if(!body||!btn)return;\n"
+                + " btn.setAttribute('aria-expanded',String(open));btn.querySelector('[data-tool-label]').textContent=open?'Close':'Open';btn.querySelector('[data-tool-icon]').textContent=open?'close':'arrow_forward';\n"
+                + " if(open){card.setAttribute('data-open','');body.hidden=false;if(animate&&!m3.reduced())body.animate([{opacity:0,transform:'translateY(-8px)'},{opacity:1,transform:'none'}],{duration:350,easing:m3.STD});}\n"
+                + " else if(animate&&!m3.reduced()&&!body.hidden){body.animate([{opacity:1},{opacity:0}],{duration:150,easing:'cubic-bezier(.3,0,1,1)'}).finished.then(function(){card.removeAttribute('data-open');body.hidden=true;persist();},function(){card.removeAttribute('data-open');body.hidden=true;persist();});}\n"
+                + " else{card.removeAttribute('data-open');body.hidden=true;}}\n"
+                + "var auto=(ws.getAttribute('data-autoopen')||'').split(',').filter(Boolean),keep=saved();\n"
+                + "[].forEach.call(ws.querySelectorAll('[data-tool]'),function(c){var id=c.getAttribute('data-tool');if(auto.indexOf(id)>=0||keep.indexOf(id)>=0)setOpen(c,true,false);});\n"
+                + "function reveal(c){setTimeout(function(){c.scrollIntoView({behavior:m3.reduced()?'auto':'smooth',block:'start'});},60);}\n"
+                + "ws.addEventListener('click',function(e){var b=e.target.closest('[data-tool-toggle]');if(!b)return;var c=b.closest('[data-tool]');var open=!c.hasAttribute('data-open');setOpen(c,open,true);persist();if(open)reveal(c);});\n"
+                + "[].forEach.call(document.querySelectorAll('[data-open-tool]'),function(b){b.addEventListener('click',function(){var c=ws.querySelector('[data-tool=\"'+b.getAttribute('data-open-tool')+'\"]');if(!c)return;if(!c.hasAttribute('data-open')){setOpen(c,true,true);persist();}reveal(c);});});\n"
+                + "})();</script>";
     }
 
     private static String publicStyles() {
-        return "<style>:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,sans-serif;background:#050b14;color:#e2e8f0}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -20%,#123047 0,#07111e 42%,#050b14 75%);min-height:100vh}main{width:min(920px,calc(100% - 28px));margin:auto;padding:24px 0 40px}header{display:flex;align-items:center;justify-content:space-between;margin-bottom:42px}.brand{display:flex;align-items:center;gap:10px}.brand>span{display:grid;place-items:center;width:30px;height:30px;border-radius:7px;background:#22d3ee;color:#06202a;font-weight:900}.brand strong{font-size:14px}header select{border:1px solid #26364b;background:#0b1726;color:#cbd5e1;border-radius:7px;padding:9px 28px 9px 10px}.hero{display:flex;align-items:center;gap:20px;border:1px solid #24354b;background:rgba(11,23,38,.72);border-radius:8px;padding:26px}.hero p{margin:0 0 5px;color:#64748b;font-size:12px;text-transform:uppercase;letter-spacing:.08em}.hero h1{margin:0;font-size:clamp(25px,5vw,40px);letter-spacing:0}.hero small{display:block;margin-top:7px;color:#64748b}.pulse{display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:rgba(52,211,153,.1)}.pulse i{width:17px;height:17px;border-radius:50%;background:#34d399;box-shadow:0 0 0 0 rgba(52,211,153,.35);animation:pulse 2.4s infinite}.status-degraded .pulse,.status-partial-outage .pulse,.status-maintenance .pulse{background:rgba(251,191,36,.1)}.status-degraded .pulse i,.status-partial-outage .pulse i,.status-maintenance .pulse i{background:#fbbf24}.status-major-outage .pulse{background:rgba(251,113,133,.1)}.status-major-outage .pulse i{background:#fb7185}.layout{display:grid;grid-template-columns:1fr 1fr;gap:34px;margin-top:34px}.section-title{margin:0 0 12px;color:#94a3b8;font-size:12px;text-transform:uppercase;letter-spacing:.08em}.components{list-style:none;margin:0;padding:0;border:1px solid #1e2c3f;border-radius:8px;overflow:hidden}.components li{display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:11px;padding:14px;border-top:1px solid #1e2c3f}.components li:first-child{border-top:0}.components strong,.components small{display:block}.components strong{font-size:13px}.components small{margin-top:3px;color:#64748b;font-size:11px}.components b{color:#94a3b8;font-size:11px}.status-dot{width:7px;height:7px;border-radius:50%;background:#34d399}.status-dot.status-degraded,.status-dot.status-partial-outage,.status-dot.status-maintenance{background:#fbbf24}.status-dot.status-major-outage{background:#fb7185}.incidents{display:grid;gap:10px}.incidents article{border:1px solid #1e2c3f;border-radius:8px;padding:14px;background:rgba(11,23,38,.42)}.incidents article>div{display:flex;align-items:center;justify-content:space-between}.incident-severity{border:1px solid #334155;border-radius:99px;padding:3px 7px;color:#94a3b8;font-size:9px;font-weight:800;text-transform:uppercase}.severity-critical{border-color:#7f1d1d;color:#fda4af}.incidents time,.incidents small{font-size:10px;color:#64748b}.incidents h2{margin:10px 0 5px;font-size:14px}.incidents p{margin:0 0 9px;color:#94a3b8;font-size:12px;line-height:1.5}.empty{display:grid;place-items:center;min-height:92px;border:1px dashed #26364b;border-radius:8px;color:#64748b;font-size:12px}footer{text-align:center;margin-top:38px;color:#475569;font-size:10px}@keyframes pulse{70%{box-shadow:0 0 0 11px transparent}}@media(max-width:680px){header{margin-bottom:24px}.layout{grid-template-columns:1fr}.hero{padding:19px}.components li{grid-template-columns:10px 1fr}.components b{grid-column:2}}@media(prefers-reduced-motion:reduce){.pulse i{animation:none}}</style>";
+        return "<style>"
+                + ":root{--bg:#0e1415;--scl:#161d1e;--sch:#252b2c;--on:#dee3e5;--onv:#bfc8ca;--olv:#3f484a;--ol:#899294;--p:#4fd8eb;--op:#00363d;--pc:#004f58;--opc:#97f0ff;--ok:#7ddc95;--okc:#1f5130;--onokc:#a8f5b8;--warn:#ffb951;--warnc:#5c4000;--onwarnc:#ffddb3;--e:#ffb4ab;--ec:#93000a;--oec:#ffdad6;--sc2:#334b4f;--osc2:#cde7ec;--exp:cubic-bezier(.38,1.21,.22,1);color-scheme:dark}"
+                + "@media(prefers-color-scheme:light){:root{--bg:#f5fafb;--scl:#eff5f6;--sch:#e3e9ea;--on:#171d1e;--onv:#3f484a;--olv:#bfc8ca;--ol:#687273;--p:#006874;--op:#fff;--pc:#97f0ff;--opc:#001f24;--ok:#1e6b38;--okc:#a8f5b8;--onokc:#00210c;--warn:#7d5700;--warnc:#ffddb3;--onwarnc:#271900;--e:#ba1a1a;--ec:#ffdad6;--oec:#410002;--sc2:#cde7ec;--osc2:#051f23;color-scheme:light}}"
+                + "*{box-sizing:border-box}body{margin:0;min-height:100vh;background:var(--bg);color:var(--on);font-family:'Roboto Flex',system-ui,sans-serif}"
+                + ".material-symbols-rounded{font-family:'Material Symbols Rounded';font-weight:normal;font-style:normal;font-size:24px;line-height:1;display:inline-block;white-space:nowrap;-webkit-font-feature-settings:'liga';font-feature-settings:'liga';-webkit-font-smoothing:antialiased;font-variation-settings:'FILL' 1}"
+                + "main{width:min(980px,calc(100% - 32px));margin:auto;padding:24px 0 48px;overflow-wrap:anywhere}header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:28px}"
+                + ".brand{display:flex;align-items:center;gap:12px}.mark{position:relative;width:40px;height:40px}.mark svg{position:absolute;inset:0;fill:var(--p);animation:spin 20s linear infinite}.mark b{position:absolute;inset:0;display:grid;place-items:center;color:var(--op);font-weight:800}"
+                + ".brand strong{font-size:18px;font-weight:650;font-variation-settings:'wdth' 112}header select{height:48px;border-radius:24px;border:1px solid var(--ol);background:transparent;color:var(--on);padding:0 14px;font:inherit;font-weight:600}"
+                + ".hero{position:relative;overflow:hidden;display:flex;align-items:center;gap:24px;border-radius:48px 48px 48px 16px;padding:32px;background:var(--okc);color:var(--onokc);animation:pop .5s var(--exp)}"
+                + ".hero-shape{position:absolute;right:-90px;bottom:-130px;fill:var(--ok);opacity:.25;animation:spin 60s linear infinite;pointer-events:none}"
+                + ".hero.status-degraded,.hero.status-partial-outage,.hero.status-maintenance{background:var(--warnc);color:var(--onwarnc)}.hero.status-degraded .hero-shape,.hero.status-partial-outage .hero-shape,.hero.status-maintenance .hero-shape{fill:var(--warn)}"
+                + ".hero.status-major-outage{background:var(--ec);color:var(--oec)}.hero.status-major-outage .hero-shape{fill:var(--e)}"
+                + ".pulse{position:relative;display:grid;place-items:center;width:72px;height:72px;border-radius:24px;background:var(--bg);color:var(--ok);flex:none;animation:breathe 2.4s ease-in-out infinite}.pulse span{font-size:40px}"
+                + ".status-degraded .pulse,.status-partial-outage .pulse,.status-maintenance .pulse{color:var(--warn)}.status-major-outage .pulse{color:var(--e)}"
+                + ".hero-text{position:relative}.hero p{margin:0 0 4px;font-size:13px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;opacity:.85}.hero h1{margin:0;font-size:clamp(32px,6vw,52px);line-height:1.1;font-weight:800;font-variation-settings:'wdth' 130;letter-spacing:-1px;text-transform:capitalize}.hero small{display:block;margin-top:8px;font-size:13px;opacity:.85}.hero .headline{margin-top:6px;font-size:16px;font-weight:600}.notices{margin-top:16px;background:var(--scl);border-radius:32px;padding:20px}"
+                + ".layout{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}.layout>div{background:var(--scl);border-radius:32px;padding:20px;min-width:0}.section-title{margin:0 0 12px;font-size:16px;font-weight:600}"
+                + ".components{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}.components li{display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:12px;padding:12px 14px;background:var(--bg)}"
+                + ".components strong,.components small{display:block}.components strong{font-size:14px;font-weight:600}.components small{margin-top:2px;color:var(--onv);font-size:12px}"
+                + ".chip{height:24px;padding:0 10px;border-radius:12px;background:var(--okc);color:var(--onokc);font-size:12px;font-weight:700;display:inline-flex;align-items:center;white-space:nowrap;text-transform:capitalize}"
+                + ".chip.status-degraded,.chip.status-partial-outage,.chip.status-maintenance{background:var(--warnc);color:var(--onwarnc)}.chip.status-major-outage{background:var(--ec);color:var(--oec)}"
+                + ".status-dot{width:10px;height:10px;border-radius:5px;background:var(--ok)}.status-dot.status-degraded,.status-dot.status-partial-outage,.status-dot.status-maintenance{background:var(--warn)}.status-dot.status-major-outage{background:var(--e)}"
+                + ".incidents{display:flex;flex-direction:column;gap:8px}.incidents article{border-radius:20px;padding:14px 16px;background:var(--bg);animation:pop .4s var(--exp) both}.incidents article>div{display:flex;align-items:center;justify-content:space-between;gap:8px}"
+                + ".incident-severity{height:24px;padding:0 10px;border-radius:12px;background:var(--sc2);color:var(--osc2);font-size:12px;font-weight:700;display:inline-flex;align-items:center;text-transform:capitalize}.severity-critical,.severity-major{background:var(--ec);color:var(--oec)}"
+                + ".incidents time,.incidents small{font-size:12px;color:var(--onv)}.incidents h2{margin:10px 0 4px;font-size:15px;font-weight:650}.incidents p{margin:0 0 8px;color:var(--onv);font-size:14px;line-height:1.5}"
+                + ".empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:120px;border-radius:20px;background:var(--bg);color:var(--onv);font-size:14px}.empty span{font-size:32px;color:var(--ok)}"
+                + "footer{text-align:center;margin-top:28px;color:var(--onv);font-size:12px}"
+                + "@keyframes spin{to{transform:rotate(360deg)}}@keyframes pop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}@keyframes breathe{50%{transform:scale(1.05)}}"
+                + "@media(max-width:720px){.layout{grid-template-columns:1fr}.hero{padding:24px;flex-direction:column;align-items:flex-start}.components li{grid-template-columns:10px 1fr}.components b{grid-column:2;justify-self:start}}"
+                + "@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}</style>";
     }
 
     public record ServerOption(long id, String name, boolean online) {

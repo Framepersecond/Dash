@@ -6,171 +6,73 @@ import dash.data.ScheduledTaskManager.ScheduledTask;
 
 import java.util.List;
 
-/**
- * Renders the Scheduled Tasks management page — list existing tasks, toggle/delete, add new ones.
- */
+/** Scheduled tasks in the "Dash M3 Expressive v2" design language. */
 public class ScheduledTasksPage {
 
     public static String render(String message) {
         boolean canWrite = HtmlTemplate.can("dash.web.tasks.write");
         ScheduledTaskManager mgr = Dash.getScheduledTaskManager();
         List<ScheduledTask> tasks = mgr != null ? mgr.getAllTasks() : List.of();
+        long active = tasks.stream().filter(ScheduledTask::enabled).count();
 
-        StringBuilder taskRows = new StringBuilder();
-        for (ScheduledTask task : tasks) {
-            String statusColor = task.enabled()
-                    ? "bg-emerald-500/20 text-emerald-400"
-                    : "bg-slate-600/50 text-slate-400";
-            String statusLabel = task.enabled() ? "Active" : "Paused";
+        StringBuilder html = new StringBuilder(10_000);
+        html.append("<div data-screen-label=\"Tasks\" style=\"display:flex;flex-direction:column;gap:16px\">")
+                .append("<div style=\"display:flex;gap:2px;flex-wrap:wrap\">")
+                .append(stat("TASKS", String.valueOf(tasks.size()), "var(--pc)", "var(--opc)", "32px 8px 8px 32px"))
+                .append(stat("ACTIVE", String.valueOf(active), "var(--okc)", "var(--onokc)", "8px"))
+                .append(stat("PAUSED", String.valueOf(tasks.size() - active), "var(--sc2)", "var(--osc2)", "8px 32px 32px 8px"))
+                .append("</div>");
+
+        StringBuilder rows = new StringBuilder();
+        for (int i = 0; i < tasks.size(); i++) {
+            ScheduledTask task = tasks.get(i);
             boolean running = mgr != null && mgr.isRunning(task.id());
-
-            taskRows.append("<tr class=\"border-b border-white/5 hover:bg-white/5 transition-colors\">\n")
-                    .append("<td class=\"px-4 py-3 text-sm text-slate-300 font-mono whitespace-nowrap\">#").append(task.id()).append("</td>\n")
-                    .append("<td class=\"px-4 py-3 whitespace-nowrap\">\n")
-                    .append("<span class=\"px-2 py-0.5 rounded-full text-xs font-semibold ")
-                    .append("command".equals(task.taskType()) ? "bg-amber-500/20 text-amber-400" : "bg-sky-500/20 text-sky-400")
-                    .append("\">").append(escapeHtml(task.getFormattedType())).append("</span>\n")
-                    .append("</td>\n")
-                    .append("<td class=\"px-4 py-3 text-sm text-white font-mono max-w-xs truncate whitespace-nowrap\" title=\"")
-                    .append(escapeHtml(task.payload())).append("\">")
-                    .append(escapeHtml(truncate(task.payload(), 60))).append("</td>\n")
-                    .append("<td class=\"px-4 py-3 text-sm text-slate-300 whitespace-nowrap\">").append(task.getFormattedInterval()).append("</td>\n")
-                    .append("<td class=\"px-4 py-3 whitespace-nowrap\">\n")
-                    .append("<span class=\"px-2 py-0.5 rounded-full text-xs font-semibold ").append(statusColor)
-                    .append("\">").append(statusLabel).append("</span>\n")
-                    .append(running ? "<span class=\"ml-2 text-[10px] text-emerald-500 animate-pulse\">● running</span>" : "")
-                    .append("</td>\n")
-                    .append("<td class=\"px-4 py-3 whitespace-nowrap\">\n");
-
+            boolean command = "command".equals(task.taskType());
+            String trailing = M3.chip(task.getFormattedType(), command ? "warn" : "info")
+                    + (running ? M3.chip("Running", "ok") : "") + (!task.enabled() && canWrite ? M3.chip("Paused", "neutral") : "");
             if (canWrite) {
-                // Toggle button
-                taskRows.append("<form action=\"/action\" method=\"post\" style=\"display:inline\">\n")
-                        .append("<input type=\"hidden\" name=\"action\" value=\"task_toggle\">\n")
-                        .append("<input type=\"hidden\" name=\"task_id\" value=\"").append(task.id()).append("\">\n")
-                        .append("<input type=\"hidden\" name=\"enabled\" value=\"").append(!task.enabled()).append("\">\n")
-                        .append("<button class=\"px-2.5 py-1 rounded-lg text-xs font-medium ")
-                        .append(task.enabled()
-                                ? "bg-amber-500/20 text-amber-400 hover:bg-amber-500/30"
-                                : "bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30")
-                        .append(" transition-colors whitespace-nowrap\">")
-                        .append(task.enabled() ? "Pause" : "Resume")
-                        .append("</button></form>\n");
-
-                // Delete button
-                taskRows.append("<form action=\"/action\" method=\"post\" style=\"display:inline\" onsubmit=\"return confirm('Delete task #")
-                        .append(task.id()).append("?');\">\n")
-                        .append("<input type=\"hidden\" name=\"action\" value=\"task_delete\">\n")
-                        .append("<input type=\"hidden\" name=\"task_id\" value=\"").append(task.id()).append("\">\n")
-                        .append("<button class=\"px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-500/20 text-rose-400 hover:bg-rose-500/30 transition-colors ml-1 whitespace-nowrap\">Delete</button></form>\n");
+                trailing += M3.actionForm("task_toggle", "data-toast=\"Task #" + task.id() + (task.enabled() ? " paused" : " resumed") + "\"",
+                        M3.switchButton(task.enabled(), (task.enabled() ? "Pause" : "Resume") + " task " + task.id(), "data-m3-nobusy", true),
+                        "task_id", String.valueOf(task.id()), "enabled", String.valueOf(!task.enabled()))
+                        + M3.actionForm("task_delete", M3.confirm("delete", "Delete task #" + task.id() + " (" + shortPayload(task.payload()) + ")?", "The schedule is removed; nothing runs from it any more.", "Delete", true),
+                        "<button type=\"submit\" aria-label=\"Delete task\" data-m3-nobusy style=\"width:48px;height:48px;border-radius:24px;border:0;background:transparent;color:var(--onv);display:grid;place-items:center;cursor:pointer;flex:none\" style-hover=\"background:var(--ec);color:var(--oec)\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">delete</span></button>",
+                        "task_id", String.valueOf(task.id()));
             } else {
-                taskRows.append("<span class=\"text-xs text-slate-500\">Read only</span>\n");
+                trailing += M3.chip(task.enabled() ? "Active" : "Paused", task.enabled() ? "ok" : "neutral");
             }
-
-            taskRows.append("</td>\n</tr>\n");
+            rows.append("<div style=\"display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:").append(M3.stackRadius(i, tasks.size()))
+                    .append(";background:var(--bg);flex-wrap:wrap\"><span class=\"material-symbols-rounded\" style=\"color:").append(task.enabled() ? "var(--p)" : "var(--onv)").append("\">")
+                    .append(command ? "terminal" : "campaign").append("</span><div style=\"flex:1 1 240px;min-width:0\"><div title=\"").append(M3.esc(task.payload())).append("\" style=\"font:500 14px 'JetBrains Mono',monospace;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden").append(task.enabled() ? "" : ";opacity:.7").append("\">")
+                    .append(M3.esc(task.payload())).append("</div><div style=\"font-size:12px;color:var(--onv)\">#").append(task.id()).append(" · every ").append(M3.esc(task.getFormattedInterval()))
+                    .append("</div></div><div style=\"display:flex;align-items:center;gap:8px\">").append(trailing).append("</div></div>");
         }
+        html.append(M3.section("schedule", "Scheduled tasks", null,
+                tasks.isEmpty() ? M3.empty("event_busy", "No scheduled tasks", canWrite ? "Create one below to run a command or broadcast on a fixed interval." : null)
+                        : "<div style=\"display:flex;flex-direction:column;gap:4px\">" + rows + "</div>"));
 
-        if (tasks.isEmpty()) {
-            taskRows.append("<tr><td colspan=\"6\" class=\"px-4 py-8 text-center text-slate-500 whitespace-nowrap\">No scheduled tasks configured</td></tr>\n");
-        }
-
-        String messageHtml = "";
-        if (message != null && !message.isEmpty()) {
-            boolean isError = message.toLowerCase().contains("error") || message.toLowerCase().contains("fail");
-            messageHtml = "<div class=\"mb-4 px-4 py-3 rounded-xl text-sm font-medium "
-                    + (isError ? "bg-rose-500/20 text-rose-400 border border-rose-500/20" : "bg-emerald-500/20 text-emerald-400 border border-emerald-500/20")
-                    + "\">" + escapeHtml(message) + "</div>\n";
-        }
-
-        String addForm = "";
         if (canWrite) {
-            addForm = "<div class=\"rounded-3xl bg-glass-surface backdrop-blur-xl border border-glass-border overflow-hidden dash-hover-lift mt-6\">\n"
-                    + "<div class=\"flex items-center gap-3 px-6 py-4 border-b border-white/5\">\n"
-                    + "<span class=\"material-symbols-outlined text-primary\">add_circle</span>\n"
-                    + "<h2 class=\"text-lg font-bold text-white\">Add Scheduled Task</h2>\n"
-                    + "</div>\n"
-                    + "<form action=\"/action\" method=\"post\" class=\"p-6\">\n"
-                    + "<input type=\"hidden\" name=\"action\" value=\"task_add\">\n"
-                    + "<div class=\"grid grid-cols-1 md:grid-cols-4 gap-4 items-end\">\n"
-
-                    // Type selector
-                    + "<div>\n"
-                    + "<label class=\"block text-xs font-medium text-slate-400 uppercase tracking-wider mb-2\">Type</label>\n"
-                    + "<select name=\"task_type\" class=\"w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white focus:border-primary outline-none\">\n"
-                    + "<option value=\"command\">Console Command</option>\n"
-                    + "<option value=\"broadcast\">Broadcast Message</option>\n"
-                    + "</select>\n"
-                    + "</div>\n"
-
-                    // Payload
-                    + "<div class=\"md:col-span-2\">\n"
-                    + "<label class=\"block text-xs font-medium text-slate-400 uppercase tracking-wider mb-2\">Payload</label>\n"
-                    + "<input type=\"text\" name=\"payload\" required placeholder=\"e.g. say Hello! or save-all\" class=\"w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white font-mono placeholder-slate-500 focus:border-primary outline-none\">\n"
-                    + "</div>\n"
-
-                    // Interval
-                    + "<div>\n"
-                    + "<label class=\"block text-xs font-medium text-slate-400 uppercase tracking-wider mb-2\">Interval (min)</label>\n"
-                    + "<input type=\"number\" name=\"interval\" required min=\"1\" max=\"10080\" value=\"60\" class=\"w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white font-mono focus:border-primary outline-none\">\n"
-                    + "</div>\n"
-
-                    + "</div>\n"
-                    + "<div class=\"flex justify-end mt-4\">\n"
-                    + "<button type=\"submit\" class=\"flex items-center gap-2 px-6 py-2.5 rounded-full bg-primary/10 border border-primary/20 text-primary hover:bg-primary hover:text-black hover:shadow-glow-primary transition-all duration-300 font-semibold text-sm\">\n"
-                    + "<span class=\"material-symbols-outlined text-[18px]\">add</span>\n"
-                    + "<span>Create Task</span>\n"
-                    + "</button>\n"
-                    + "</div>\n"
-                    + "</form>\n"
-                    + "</div>\n";
+            html.append(M3.section("add_circle", "Add a scheduled task", null,
+                    "<form action=\"/action\" method=\"post\" data-toast=\"Task created\" style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:16px 8px;align-items:end;margin:4px 0 0\">" + M3.hidden("action", "task_add")
+                            + M3.field("Type", "<select name=\"task_type\"><option value=\"command\">Console command</option><option value=\"broadcast\">Broadcast message</option></select>", null)
+                            + "<div style=\"grid-column:span 2\">" + M3.field("Payload", "<input name=\"payload\" required autocomplete=\"off\" spellcheck=\"false\" placeholder=\"save-all  or  Server restarts in 10 minutes\">", null) + "</div>"
+                            + M3.field("Interval (minutes)", "<input type=\"number\" name=\"interval\" required min=\"1\" max=\"10080\" value=\"60\">", null)
+                            + "<div style=\"grid-column:1/-1;display:flex;justify-content:flex-end\">" + M3.button("filled", "add", "Create task", null) + "</div></form>"));
         }
-
-        String content = HtmlTemplate.statsHeader()
-                + "<main class=\"p-4 sm:p-6 flex-1 w-full\">\n"
-                + messageHtml
-
-                // Task list
-                + "<div class=\"rounded-3xl bg-glass-surface backdrop-blur-xl border border-glass-border overflow-hidden dash-hover-lift\">\n"
-                + "<div class=\"flex items-center justify-between px-6 py-4 border-b border-white/5\">\n"
-                + "<div class=\"flex items-center gap-3\">\n"
-                + "<span class=\"material-symbols-outlined text-primary\">schedule</span>\n"
-                + "<h2 class=\"text-lg font-bold text-white\">Scheduled Tasks</h2>\n"
-                + "<span class=\"px-2 py-0.5 rounded-full bg-primary/20 text-primary text-xs font-mono\">" + tasks.size() + " tasks</span>\n"
-                + "</div>\n"
-                + "</div>\n"
-                + "<div class=\"w-full overflow-x-auto pb-24\">\n"
-                + "<table class=\"w-full min-w-[800px] text-left\">\n"
-                + "<thead>\n"
-                + "<tr class=\"border-b border-white/10\">\n"
-                + "<th class=\"px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider whitespace-nowrap\">ID</th>\n"
-                + "<th class=\"px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider whitespace-nowrap\">Type</th>\n"
-                + "<th class=\"px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider whitespace-nowrap\">Payload</th>\n"
-                + "<th class=\"px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider whitespace-nowrap\">Interval</th>\n"
-                + "<th class=\"px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider whitespace-nowrap\">Status</th>\n"
-                + "<th class=\"px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider whitespace-nowrap\">Actions</th>\n"
-                + "</tr>\n"
-                + "</thead>\n"
-                + "<tbody>\n"
-                + taskRows.toString()
-                + "</tbody>\n"
-                + "</table>\n"
-                + "</div>\n"
-                + "</div>\n"
-
-                + addForm
-                + "</main>\n"
-                + HtmlTemplate.statsScript();
-
-        return HtmlTemplate.page("Scheduled Tasks", "/scheduled-tasks", content);
+        if (canWrite) {
+            // the placeholder follows the task type: a console command or a chat message
+            html.append("<script>(function(){var t=document.querySelector('select[name=task_type]'),p=document.querySelector('input[name=payload]');if(!t||!p)return;function ph(){p.placeholder=t.value==='broadcast'?'Server restarts in 10 minutes':'save-all';}t.addEventListener('change',ph);ph();})();</script>");
+        }
+        html.append("</div>");
+        return HtmlTemplate.page("Scheduled Tasks", "/scheduled-tasks", html.toString());
     }
 
-    private static String truncate(String text, int maxLen) {
-        if (text == null) return "";
-        return text.length() > maxLen ? text.substring(0, maxLen) + "…" : text;
+    private static String shortPayload(String payload) {
+        String p = payload == null ? "" : payload.replaceAll("\s+", " ").trim();
+        return p.length() > 48 ? p.substring(0, 47) + "…" : p;
     }
 
-    private static String escapeHtml(String text) {
-        if (text == null) return "";
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    private static String stat(String label, String value, String bg, String fg, String radius) {
+        return "<div style=\"flex:1 1 140px;background:" + bg + ";color:" + fg + ";border-radius:" + radius + ";padding:18px 20px;display:flex;flex-direction:column;gap:2px\"><span style=\"font-size:12px;font-weight:700;letter-spacing:.6px\">"
+                + label + "</span><span style=\"font-size:36px;line-height:44px;font-weight:800;font-variation-settings:'wdth' 125;font-variant-numeric:tabular-nums\">" + value + "</span></div>";
     }
 }
-

@@ -1,75 +1,62 @@
 package dash.web;
 
+/** Console screen of the "Dash M3 Expressive v2" design: level filters, live log, suggestions and command bar. */
 public class ConsolePage {
+
+    /** Command chips under the log (design order). */
+    private static final String[] SUGGESTIONS = {"list", "tps", "save-all", "say Hello", "give Player diamond 1", "help"};
 
     public static String render() {
         boolean canCommand = HtmlTemplate.can("dash.web.console.command");
 
-        String content = HtmlTemplate.statsHeader() +
-                "<main class=\"flex-1 p-6 flex flex-col overflow-hidden\">\n" +
-                "<div class=\"flex-1 relative rounded-3xl bg-[#000000]/60 backdrop-blur-xl border border-glass-border overflow-hidden flex flex-col shadow-inner dash-hover-lift\">\n"
-                +
-                "<div class=\"flex items-center justify-between px-6 py-3 border-b border-white/5 bg-white/5 flex-shrink-0\">\n"
-                +
-                "<div class=\"flex items-center gap-2\">\n" +
-                "<span class=\"material-symbols-outlined text-primary text-[18px]\">terminal</span>\n" +
-                "<span class=\"text-sm font-mono font-medium text-slate-300\">Server Console</span>\n" +
-                "</div>\n" +
-                "<div class=\"flex items-center gap-3\">\n" +
-                "<button id=\"console-clear\" type=\"button\" class=\"px-3 py-1 rounded-lg text-xs font-medium bg-slate-700 text-slate-300 hover:bg-slate-600 transition-colors\">Clear</button>\n"
-                +
-                "<div class=\"flex gap-1.5\">\n" +
-                "<div class=\"h-2.5 w-2.5 rounded-full bg-rose-500/20\"></div>\n" +
-                "<div class=\"h-2.5 w-2.5 rounded-full bg-amber-500/20\"></div>\n" +
-                "<div class=\"h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse\"></div>\n" +
-                "</div>\n" +
-                "</div>\n" +
-                "</div>\n" +
-                "<div id=\"console\" class=\"flex-1 overflow-y-auto p-6 font-mono text-sm leading-relaxed console-scrollbar whitespace-pre-wrap text-emerald-400 bg-black/30\">Loading...</div>\n"
-                +
-                "</div>\n" +
-                (canCommand
-                        ? "<div class=\"h-16 flex-shrink-0 mt-4\">\n" +
-                                "<form action='/action' method='post' class=\"relative\">\n" +
-                                "<input type='hidden' name='action' value='command'>\n" +
-                                "<input name=\"cmd\" id=\"cmd-input\" class=\"w-full h-14 rounded-full bg-glass-surface backdrop-blur-xl border border-glass-border px-8 pr-16 text-white placeholder-slate-500 font-mono focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary/50 transition-all shadow-lg text-sm\" placeholder=\"Enter command... (e.g. say Hello, give Player diamond 1)\" type=\"text\" autocomplete=\"off\"/>\n"
-                                +
-                                "<button type=\"submit\" class=\"absolute right-3 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full bg-primary flex items-center justify-center text-background-dark hover:bg-white hover:scale-105 transition-all shadow-glow-primary\">\n"
-                                +
-                                "<span class=\"material-symbols-outlined\">send</span>\n" +
-                                "</button>\n" +
-                                "</form>\n" +
-                                "</div>\n"
-                        : "<div class=\"h-16 flex-shrink-0 mt-4 rounded-2xl border border-white/10 bg-white/5 flex items-center px-5 text-sm text-slate-400\">You can view the console, but command execution is disabled for your role.</div>\n")
-                +
-                "</main>\n" +
-                HtmlTemplate.statsScript() +
-                "<script>\n" +
-                "if(window._dashPageTimer){clearInterval(window._dashPageTimer);window._dashPageTimer=null;}\n" +
-                "let dashConsoleRaw = '';\n" +
-                "let dashConsoleBaseline = null;\n" +
-                "function visibleConsoleText(t){\n" +
-                "  if(dashConsoleBaseline === null) return t;\n" +
-                "  if(t.startsWith(dashConsoleBaseline)) return t.slice(dashConsoleBaseline.length).replace(/^\\s+/, '');\n" +
-                "  dashConsoleBaseline = null; return t;\n" +
-                "}\n" +
-                "function pollConsole() {\n" +
-                "  fetch('/api/console').then(r => r.text()).then(t => {\n" +
-                "    let el = document.getElementById('console');\n" +
-                "    dashConsoleRaw = t;\n" +
-                "    const visible = visibleConsoleText(t);\n" +
-                "    if(el && el.innerText !== visible) {\n" +
-                "      el.innerText = visible;\n" +
-                "      el.scrollTop = el.scrollHeight;\n" +
-                "    }\n" +
-                "  }).catch(e => {});\n" +
-                "}\n" +
-                "pollConsole();\n" +
-                "window._dashPageTimer = setInterval(pollConsole, 1000);\n" +
-                "document.getElementById('console-clear')?.addEventListener('click', function(){ dashConsoleBaseline = dashConsoleRaw; const el=document.getElementById('console'); if(el) el.innerText=''; });\n" +
-                (canCommand ? "setTimeout(() => { const inp = document.getElementById('cmd-input'); if(inp && window.matchMedia('(min-width: 769px)').matches) inp.focus(); }, 150);\n" : "") +
-                "</script>\n";
-
-        return HtmlTemplate.page("Console", "/console", content);
+        StringBuilder html = new StringBuilder(8_000);
+        html.append("<div data-screen-label=\"Console\" style=\"display:flex;flex-direction:column;gap:12px;height:100%;min-height:520px\">")
+                .append("<div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\"><div id=\"con-filters\" role=\"group\" aria-label=\"Log level\" style=\"display:flex;gap:2px\">");
+        String[][] filters = {{"all", "All"}, {"INFO", "Info"}, {"WARN", "Warn"}, {"ERROR", "Error"}};
+        for (int i = 0; i < filters.length; i++) {
+            boolean on = i == 0;
+            html.append("<button type=\"button\" data-filter=\"").append(filters[i][0]).append("\" aria-pressed=\"").append(on).append("\" data-i=\"").append(i)
+                    .append("\" style=\"height:40px;padding:0 16px;border:0;border-radius:").append(M3.segRadius(i, filters.length, on))
+                    .append(";background:").append(M3.segBg(on)).append(";color:").append(M3.segFg(on))
+                    .append(";font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\" data-check style=\"font-size:18px")
+                    .append(on ? "" : ";display:none").append("\">check</span>").append(filters[i][1]).append("</button>");
+        }
+        html.append("</div><span style=\"flex:1\"></span><span id=\"con-count\" style=\"font-size:13px;color:var(--onv)\">0 lines</span>")
+                .append("<button type=\"button\" id=\"con-clear\" style=\"height:40px;padding:0 16px;border:1px solid var(--ol);border-radius:20px;background:transparent;color:var(--onv);font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px\" style-hover=\"background:var(--scl)\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\" style=\"font-size:18px\">mop</span>Clear</button></div>")
+                .append("<section style=\"flex:1;min-height:360px;background:var(--scl0);border:1px solid var(--olv);border-radius:32px;display:flex;flex-direction:column;overflow:hidden\">")
+                .append("<div id=\"con-log\" role=\"log\" aria-live=\"off\" aria-label=\"Server console\" tabindex=\"0\" style=\"flex:1;overflow-y:auto;padding:18px 24px;font:13.5px/23px 'JetBrains Mono',monospace;display:flex;flex-direction:column\">")
+                .append("<div data-m3-skel aria-hidden=\"true\"><span class=\"m3-skel m3-skel-text\" style=\"width:72%\"></span><span class=\"m3-skel m3-skel-text\" style=\"width:54%\"></span><span class=\"m3-skel m3-skel-text\" style=\"width:63%\"></span></div></div></section>");
+        if (canCommand) {
+            html.append(dash.qol.QolUi.consoleFavourites()).append("<div style=\"display:flex;gap:8px;flex-wrap:wrap\">");
+            for (String s : SUGGESTIONS) {
+                html.append("<button type=\"button\" data-suggest=\"").append(M3.esc(s)).append("\" style=\"height:32px;padding:0 12px;border:1px solid var(--ol);border-radius:10px;background:transparent;color:var(--onv);font:500 12.5px 'JetBrains Mono',monospace;cursor:pointer\" style-hover=\"background:var(--sc2);color:var(--osc2);border-color:var(--sc2)\">")
+                        .append(M3.esc(s)).append("</button>");
+            }
+            html.append("</div><div style=\"display:flex;gap:8px;align-items:center\">")
+                    .append("<label style=\"flex:1;display:flex;align-items:center;gap:10px;height:60px;border-radius:30px;background:var(--sch);padding:0 10px 0 22px;min-width:0;box-sizing:border-box\"><span aria-hidden=\"true\" style=\"font:600 16px 'JetBrains Mono',monospace;color:var(--p)\">/</span>")
+                    .append("<input id=\"m3-cmd\" aria-label=\"Command\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"Enter command… (e.g. say Hello, give Player diamond 1)\" style=\"flex:1;min-width:0;border:0;background:none;outline:none;color:var(--on);font:15px 'JetBrains Mono',monospace;padding:0;box-shadow:none\"></label>")
+                    .append(dash.qol.QolUi.consoleStarButton(60))
+                    .append("<button type=\"button\" id=\"con-send\" style=\"height:60px;padding:0 24px;border-radius:20px;border:0;background:var(--p);color:var(--op);display:flex;align-items:center;gap:8px;cursor:pointer;font-size:16px;font-weight:600\" style-hover=\"border-radius:30px\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">send</span>Send</button></div>");
+        } else {
+            html.append("<div style=\"display:flex;align-items:center;gap:10px;height:60px;border-radius:30px;background:var(--sch);padding:0 22px;color:var(--onv)\"><span class=\"material-symbols-rounded\">lock</span>You can view the console, but command execution is disabled for your role.</div>");
+        }
+        html.append("</div>");
+        if (canCommand) {
+            html.append(dash.qol.QolUi.consoleScript("", "m3-cmd"));
+        }
+        html.append("<script>(function(){\n")
+                .append("var log=document.getElementById('con-log'),cnt=document.getElementById('con-count');\n")
+                .append("var c=m3.console(log,{gap:14,max:1000,onCount:function(n){var t=window.__dashT?window.__dashT('{0} lines'):'{0} lines';cnt.textContent=t.replace('{0}',n);}});\n")
+                .append("var btns=[].slice.call(document.querySelectorAll('#con-filters [data-filter]')),n=btns.length;\n")
+                .append("function seg(i,on){return on?'20px':(n===1?'20px':i===0?'20px 6px 6px 20px':i===n-1?'6px 20px 20px 6px':'6px');}\n")
+                .append("btns.forEach(function(b){b.addEventListener('click',function(){btns.forEach(function(x){var on=x===b,i=+x.getAttribute('data-i');x.style.borderRadius=seg(i,on);x.style.background=on?'var(--p)':'var(--sch)';x.style.color=on?'var(--op)':'var(--onv)';x.setAttribute('aria-pressed',on);x.querySelector('[data-check]').style.display=on?'':'none';});c.setFilter(b.getAttribute('data-filter'));});});\n")
+                .append("document.getElementById('con-clear').addEventListener('click',function(){c.clear();});\n")
+                .append("var inp=document.getElementById('m3-cmd');if(inp){var sb=document.getElementById('con-send'),pend=false;\n")
+                .append("try{sessionStorage.removeItem('dash.console.hist');}catch(_){}\n")
+                .append("var send=function(){var v=inp.value;if(!v.trim()||pend)return;pend=true;sb.disabled=true;c.send(v).then(function(ok){if(ok){inp.value='';if(window.dashConsoleTools)window.dashConsoleTools.sent(v);}}).then(function(){pend=false;sb.disabled=false;});};\n")
+                .append("inp.addEventListener('keydown',function(e){if(e.isComposing||e.keyCode===229)return;if(e.key==='Enter'){e.preventDefault();send();}});sb.addEventListener('click',send);\n")
+                .append("[].forEach.call(document.querySelectorAll('[data-suggest]'),function(s){s.addEventListener('click',function(){inp.value=s.getAttribute('data-suggest');inp.dispatchEvent(new Event('input'));inp.focus();});});}\n")
+                .append("})();</script>");
+        return HtmlTemplate.page("Console", "/console", html.toString());
     }
 }

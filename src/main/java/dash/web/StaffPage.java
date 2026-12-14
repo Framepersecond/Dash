@@ -8,13 +8,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.net.URLDecoder;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
+/** Tickets (player reports, staff notes, report links) in the "Dash M3 Expressive v2" design language. */
 public final class StaffPage {
+
+    private static final List<String> STATUSES = List.of("open", "reviewing", "waiting_player", "resolved", "dismissed");
+    private static final List<String> CATEGORIES = List.of("player", "griefing", "technical", "appeal", "bug", "other");
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT).withZone(ZoneId.systemDefault());
 
     private StaffPage() {
     }
@@ -40,7 +48,8 @@ public final class StaffPage {
                 || (!canModerate && ("inbox".equals(view) || "notes".equals(view) || "links".equals(view)))) view = "mine";
         final String selectedView = view;
         String statusFilter = query(rawQuery, "status");
-        String search = query(rawQuery, "q").toLowerCase();
+        String rawSearch = query(rawQuery, "q");
+        String search = rawSearch.toLowerCase(Locale.ROOT);
         List<Item> visible = items.stream()
                 .filter(item -> switch (selectedView) {
                     case "mine" -> viewer != null && viewer.equalsIgnoreCase(item.author()) && "ticket".equals(item.type());
@@ -48,7 +57,7 @@ public final class StaffPage {
                     default -> "ticket".equals(item.type());
                 })
                 .filter(item -> statusFilter.isBlank() || statusFilter.equalsIgnoreCase(item.status()))
-                .filter(item -> search.isBlank() || (item.title() + " " + item.target() + " " + item.author()).toLowerCase().contains(search))
+                .filter(item -> search.isBlank() || (item.title() + " " + item.target() + " " + item.author()).toLowerCase(Locale.ROOT).contains(search))
                 .toList();
         int page = Math.max(1, integer(query(rawQuery, "page"), 1));
         int pageSize = 15;
@@ -57,115 +66,260 @@ public final class StaffPage {
         List<Item> pageItems = visible.subList(Math.min(visible.size(), (page - 1) * pageSize), Math.min(visible.size(), page * pageSize));
         long open = items.stream().filter(item -> "ticket".equals(item.type()) && "open".equals(item.status())).count();
         long reviewing = items.stream().filter(item -> "ticket".equals(item.type()) && "reviewing".equals(item.status())).count();
-        String banner = message == null || message.isBlank() ? ""
-                : "<div class='rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-3 text-sm text-cyan-100'>" + escape(message) + "</div>";
+        long total = items.stream().filter(item -> "ticket".equals(item.type())).count();
 
-        String content = HtmlTemplate.statsHeader() + styles()
-                + "<main class='ticket-main flex-1 min-w-0 p-4 sm:p-6'><div class='max-w-7xl mx-auto space-y-4'>"
-                + "<header class='ticket-header'><div><span class='ticket-kicker'><span class='material-symbols-outlined'>support_agent</span>Reports</span><h1>Tickets</h1>"
-                + "<p>Player reports, personal submissions and private staff context.</p></div><a class='ticket-btn primary' href='/staff?view=new'><span class='material-symbols-outlined'>add</span>New report</a></header>"
-                + banner
-                + "<section class='ticket-metrics'>" + metricStrip("Open", String.valueOf(open)) + metricStrip("Reviewing", String.valueOf(reviewing))
-                + metricStrip("Total", String.valueOf(items.stream().filter(item -> "ticket".equals(item.type())).count()))
-                + metricStrip("Page", page + " / " + pages) + "</section>"
-                + "<nav class='ticket-tabs'>" + viewTab("inbox", "Inbox", view, canModerate) + viewTab("mine", "My Tickets", view, true)
-                + viewTab("new", "New Report", view, true) + viewTab("notes", "Staff Notes", view, canModerate)
-                + viewTab("links", "Report Links", view, canModerate) + "</nav>"
-                + ("new".equals(view) ? "<section class='ticket-form-grid'>" + formCard("Submit Report", "staff_ticket_create",
-                        input("title", "Short Title", "What happened?")
-                                + input("target_player", "Player Involved", "Optional")
-                                + select("category", "Category", new String[]{"player", "griefing", "technical", "appeal", "bug", "other"})
-                                + select("priority", "Urgency", new String[]{"normal", "high", "urgent", "low"})
-                                + textarea("body", "Report Details", "Add names, time, location and what staff should check."))
-                + (canModerate ? formCard("Private Staff Note", "staff_note_create",
-                        input("target_player", "Player", "Optional")
-                                + input("title", "Note Title", "Context")
-                                + textarea("body", "Note", "What should staff remember?")) : "")
-                + "</section>" : "links".equals(view) ? reportLinksCard(rawQuery)
-                : "<section class='ticket-list-head'><form method='get' action='/staff'><input type='hidden' name='view' value='" + escape(view) + "'><input name='q' value='" + escape(query(rawQuery, "q")) + "' placeholder='Search title, player or author'><select name='status'><option value=''>All statuses</option>" + filterOption("open", statusFilter) + filterOption("reviewing", statusFilter) + filterOption("waiting_player", statusFilter) + filterOption("resolved", statusFilter) + filterOption("dismissed", statusFilter) + "</select><button class='ticket-btn'>Filter</button></form><span>" + visible.size() + " results</span></section><section class='ticket-queue'>" + queue(pageItems, canModerate) + "</section>" + pager(view, page, pages, query(rawQuery, "q"), statusFilter))
-                + "</div></main>" + HtmlTemplate.statsScript();
-        return HtmlTemplate.page("Staff", "/staff", content);
+        StringBuilder html = new StringBuilder(20_000);
+        html.append("<div data-screen-label=\"Tickets\" style=\"display:flex;flex-direction:column;gap:16px\">");
+        if (message != null && !message.isBlank()) {
+            html.append(M3.banner("info", M3.esc(message), "info"));
+        }
+        html.append("<div style=\"display:flex;gap:2px;flex-wrap:wrap\">")
+                .append(stat("OPEN", String.valueOf(open), "var(--pc)", "var(--opc)", "32px 8px 8px 32px"))
+                .append(stat("REVIEWING", String.valueOf(reviewing), "var(--warnc)", "var(--onwarnc)", "8px"))
+                .append(stat("TOTAL", String.valueOf(total), "var(--sc2)", "var(--osc2)", "8px 32px 32px 8px"))
+                .append("</div>");
+
+        List<String[]> tabs = new ArrayList<>();
+        if (canModerate) tabs.add(new String[]{"inbox", "inbox", "Inbox"});
+        tabs.add(new String[]{"mine", "person", "My tickets"});
+        tabs.add(new String[]{"new", "edit_square", "New report"});
+        if (canModerate) tabs.add(new String[]{"notes", "sticky_note_2", "Staff notes"});
+        if (canModerate) tabs.add(new String[]{"links", "link", "Report links"});
+        html.append("<div class=\"m3-tabrow\" style=\"display:flex;gap:2px;flex-wrap:wrap\">");
+        for (int i = 0; i < tabs.size(); i++) {
+            String[] tab = tabs.get(i);
+            boolean on = tab[0].equals(view);
+            String radius = on ? "24px" : i == 0 ? "24px 8px 8px 24px" : i == tabs.size() - 1 ? "8px 24px 24px 8px" : "8px";
+            html.append("<a href=\"/staff?view=").append(tab[0]).append("\" data-m3-soft class=\"m3b\" style=\"height:48px;padding:0 18px;border-radius:").append(radius)
+                    .append(";background:").append(on ? "var(--p)" : "var(--sch)").append(";color:").append(on ? "var(--op)" : "var(--onv)")
+                    .append(";font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;transition:border-radius .3s var(--exp)\"")
+                    .append(on ? "" : " style-hover=\"border-radius:16px\"").append("><span class=\"material-symbols-rounded\" style=\"font-size:20px;font-variation-settings:'FILL' ")
+                    .append(on ? "1" : "0").append("\">").append(tab[1]).append("</span>").append(tab[2]).append("</a>");
+        }
+        html.append("</div>");
+
+        if ("new".equals(view)) {
+            html.append("<div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px;align-items:start\">")
+                    .append(M3.section("flag", "Submit a report", null,
+                            "<form action=\"/action\" method=\"post\" style=\"display:flex;flex-direction:column;gap:16px;margin:4px 0 0\">" + M3.hidden("action", "staff_ticket_create")
+                                    + M3.field("Short title", "<input name=\"title\" required maxlength=\"160\" placeholder=\"What happened?\" autocomplete=\"off\">", null)
+                                    + M3.field("Player involved", "<input name=\"target_player\" maxlength=\"64\" placeholder=\"Optional\" autocomplete=\"off\">", null)
+                                    + "<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:8px\">"
+                                    + M3.field("Category", "<select name=\"category\">" + categoryOptions("player") + "</select>", null)
+                                    + M3.field("Urgency", "<select name=\"priority\"><option value=\"normal\">Normal</option><option value=\"high\">High</option><option value=\"urgent\">Urgent</option><option value=\"low\">Low</option></select>", null)
+                                    + "</div>"
+                                    + M3.field("Report details", "<textarea name=\"body\" rows=\"6\" required maxlength=\"7900\" placeholder=\"Add names, time, location and what staff should check.\"></textarea>", null)
+                                    + "<div style=\"display:flex;justify-content:flex-end\">" + M3.button("filled", "send", "Submit report", null) + "</div></form>"));
+            if (canModerate) {
+                html.append(M3.section("sticky_note_2", "Private staff note", M3.chip("Staff only", "tertiary"),
+                        "<form action=\"/action\" method=\"post\" style=\"display:flex;flex-direction:column;gap:16px;margin:4px 0 0\">" + M3.hidden("action", "staff_note_create")
+                                + M3.field("Player", "<input name=\"target_player\" maxlength=\"64\" placeholder=\"Optional\" autocomplete=\"off\">", null)
+                                + M3.field("Note title", "<input name=\"title\" required maxlength=\"160\" placeholder=\"Context\" autocomplete=\"off\">", null)
+                                + M3.field("Note", "<textarea name=\"body\" rows=\"6\" required maxlength=\"7900\" placeholder=\"What should staff remember?\"></textarea>", null)
+                                + "<div style=\"display:flex;justify-content:flex-end\">" + M3.button("tonal", "add_task", "Save note", null) + "</div></form>"));
+            }
+            html.append("</div>");
+        } else if ("links".equals(view)) {
+            html.append(reportLinksCard(rawQuery));
+        } else {
+            html.append("<form method=\"get\" action=\"/staff\" style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0\">").append(M3.hidden("view", view))
+                    .append("<label style=\"display:flex;align-items:center;gap:8px;height:48px;padding:0 16px;border-radius:24px;border:1px solid var(--ol);flex:1 1 280px;min-width:0;color:var(--onv);box-sizing:border-box\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">search</span>")
+                    .append("<input name=\"q\" type=\"search\" aria-label=\"Search reports\" value=\"").append(M3.esc(rawSearch)).append("\" placeholder=\"Search title, player or author\" autocomplete=\"off\" style=\"border:0;background:none;outline:none;color:var(--on);font-size:15px;flex:1;min-width:0;padding:0;box-shadow:none\"></label>")
+                    .append("<select name=\"status\" data-m3-pill=\"48\" onchange=\"this.form.requestSubmit?this.form.requestSubmit():this.form.submit()\" style=\"height:48px;border-radius:24px;border:1px solid var(--ol);background:transparent;color:var(--on);padding:0 16px;font:inherit;font-size:14px;font-weight:600;color-scheme:inherit\"><option value=\"\">All statuses</option>");
+            for (String status : STATUSES) {
+                html.append("<option value=\"").append(status).append("\"").append(status.equalsIgnoreCase(statusFilter) ? " selected" : "").append(">").append(statusLabel(status)).append("</option>");
+            }
+            html.append("</select>").append(M3.button("tonal", "filter_list", "Filter", null))
+                    .append("<span style=\"font:600 13px 'JetBrains Mono',monospace;color:var(--onv);padding:0 8px\">").append(visible.size()).append(visible.size() == 1 ? " result" : " results").append("</span></form>");
+            html.append("<div style=\"display:flex;flex-direction:column;gap:12px\">").append(queue(pageItems, canModerate, view)).append("</div>");
+            html.append(pager(view, page, pages, rawSearch, statusFilter));
+        }
+        html.append("</div>");
+        return HtmlTemplate.page("Tickets", "/staff", html.toString());
     }
 
-    private static String viewTab(String id, String label, String active, boolean visible) { return visible ? "<a href='/staff?view=" + id + "' class='" + (id.equals(active) ? "is-active" : "") + "'>" + label + "</a>" : ""; }
-    private static String metricStrip(String label, String value) { return "<article><small>" + label + "</small><b>" + escape(value) + "</b></article>"; }
-    private static String filterOption(String value, String selected) { return "<option value='" + value + "'" + (value.equals(selected) ? " selected" : "") + ">" + value.substring(0, 1).toUpperCase() + value.substring(1) + "</option>"; }
-    private static String pager(String view, int page, int pages, String search, String status) { if (pages <= 1) return ""; String base = "/staff?view=" + view + "&q=" + url(search) + "&status=" + url(status) + "&page="; return "<nav class='ticket-pager'><a " + (page > 1 ? "href='" + base + (page - 1) + "'" : "aria-disabled='true'") + "><span class='material-symbols-outlined'>chevron_left</span>Previous</a><span>Page " + page + " of " + pages + "</span><a " + (page < pages ? "href='" + base + (page + 1) + "'" : "aria-disabled='true'") + ">Next<span class='material-symbols-outlined'>chevron_right</span></a></nav>"; }
+    private static String stat(String label, String value, String bg, String fg, String radius) {
+        return "<div style=\"flex:1 1 140px;background:" + bg + ";color:" + fg + ";border-radius:" + radius + ";padding:18px 20px;display:flex;flex-direction:column;gap:2px\"><span style=\"font-size:12px;font-weight:700;letter-spacing:.6px\">"
+                + label + "</span><span style=\"font-size:36px;line-height:44px;font-weight:800;font-variation-settings:'wdth' 125;font-variant-numeric:tabular-nums\">" + value + "</span></div>";
+    }
 
-    private static String styles() { return "<style>.ticket-main{color:#cbd5e1}.ticket-main input:not([type=hidden]),.ticket-main select,.ticket-main textarea{width:100%;min-width:0;border:1px solid rgba(100,116,139,.38)!important;border-radius:6px!important;background:#0a1020!important;color:#e2e8f0!important;-webkit-text-fill-color:#e2e8f0;padding:.65rem .75rem;line-height:1.25;box-shadow:inset 0 1px 0 rgba(255,255,255,.025);outline:none}.ticket-main input::placeholder,.ticket-main textarea::placeholder{color:#64748b!important;-webkit-text-fill-color:#64748b}.ticket-main input:not([type=hidden]):focus,.ticket-main select:focus,.ticket-main textarea:focus{border-color:rgba(34,211,238,.7)!important;box-shadow:0 0 0 3px rgba(34,211,238,.1)!important}.ticket-main input:-webkit-autofill,.ticket-main input:-webkit-autofill:focus{-webkit-box-shadow:0 0 0 1000px #0a1020 inset!important;-webkit-text-fill-color:#e2e8f0!important}.ticket-main select{color-scheme:dark}.ticket-main textarea{min-height:120px;resize:vertical}.ticket-header{display:flex;align-items:flex-end;justify-content:space-between;gap:1rem;border-bottom:1px solid rgba(100,116,139,.24);padding:.8rem 0 1rem}.ticket-kicker{display:flex;align-items:center;gap:.35rem;font-size:.64rem;font-weight:800;text-transform:uppercase;color:#67e8f9}.ticket-kicker span{font-size:17px}.ticket-header h1{margin:.3rem 0 0;font-size:1.5rem;color:#f8fafc}.ticket-header p{margin:.2rem 0 0;font-size:.72rem;color:#64748b}.ticket-btn{display:inline-flex;align-items:center;justify-content:center;gap:.3rem;min-height:34px;border:1px solid rgba(100,116,139,.3);border-radius:6px;padding:0 .65rem;background:rgba(2,6,23,.35);font-size:.62rem;font-weight:800;color:#cbd5e1}.ticket-btn span{font-size:16px}.ticket-btn.primary{border-color:rgba(34,211,238,.34);background:rgba(8,145,178,.12);color:#67e8f9}.ticket-metrics{display:grid;grid-template-columns:repeat(4,1fr);overflow:hidden;border:1px solid rgba(100,116,139,.22);border-radius:7px}.ticket-metrics article{padding:.7rem;border-right:1px solid rgba(100,116,139,.18);background:rgba(2,6,23,.25)}.ticket-metrics small,.ticket-metrics b{display:block}.ticket-metrics small{font-size:.55rem;text-transform:uppercase;color:#64748b}.ticket-metrics b{margin-top:.15rem;font-size:.85rem;color:#e2e8f0}.ticket-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));overflow:hidden;border:1px solid rgba(100,116,139,.22);border-radius:7px}.ticket-tabs a{border-right:1px solid rgba(100,116,139,.18);padding:.65rem;text-align:center;font-size:.65rem;font-weight:800;color:#64748b}.ticket-tabs a.is-active{background:rgba(8,145,178,.13);color:#67e8f9}.ticket-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}.ticket-form-grid>article,.ticket-queue article{border-radius:7px!important}.ticket-list-head{display:flex;align-items:center;justify-content:space-between;gap:.7rem}.ticket-list-head form{display:grid;grid-template-columns:minmax(180px,1fr) 150px auto;gap:.45rem;flex:1}.ticket-list-head input,.ticket-list-head select{border-radius:6px!important}.ticket-queue form input[name=reply]{flex:1 1 320px}.ticket-queue form select{min-width:160px}.ticket-list-head>span{font-size:.6rem;color:#64748b}.ticket-queue{display:grid;gap:.55rem}.ticket-pager{display:flex;align-items:center;justify-content:center;gap:1rem}.ticket-pager a{display:flex;align-items:center;gap:.2rem;font-size:.62rem;font-weight:800;color:#67e8f9}.ticket-pager a[aria-disabled=true]{pointer-events:none;color:#475569}.ticket-pager span{font-size:.6rem;color:#64748b}@media(max-width:700px){.ticket-header{align-items:flex-start;flex-direction:column}.ticket-metrics,.ticket-tabs{grid-template-columns:repeat(2,1fr)}.ticket-form-grid{grid-template-columns:1fr}.ticket-list-head{align-items:stretch;flex-direction:column}.ticket-list-head form{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.ticket-main *{animation:none!important;transition:none!important}}</style>"; }
+    private static String pager(String view, int page, int pages, String search, String status) {
+        if (pages <= 1) return "";
+        String base = "/staff?view=" + view + "&q=" + url(search) + "&status=" + url(status) + "&page=";
+        String style = "height:40px;padding:0 14px;border-radius:%s;background:var(--sch);color:var(--onv);display:flex;align-items:center;gap:4px;font-weight:600";
+        String prev = "<span class=\"material-symbols-rounded\" style=\"font-size:20px\">chevron_left</span>Previous";
+        String next = "Next<span class=\"material-symbols-rounded\" style=\"font-size:20px\">chevron_right</span>";
+        return "<div style=\"display:flex;align-items:center;justify-content:center;gap:2px\">"
+                + (page > 1 ? "<a href=\"" + base + (page - 1) + "\" data-m3-soft class=\"m3b\" style=\"" + String.format(style, "20px 6px 6px 20px") + "\">" + prev + "</a>"
+                : "<span style=\"" + String.format(style, "20px 6px 6px 20px") + ";opacity:.38\">" + prev + "</span>")
+                + "<span style=\"height:40px;padding:0 16px;background:var(--sch);color:var(--on);display:flex;align-items:center;font:600 13px 'JetBrains Mono',monospace;border-radius:6px\">" + page + " / " + pages + "</span>"
+                + (page < pages ? "<a href=\"" + base + (page + 1) + "\" data-m3-soft class=\"m3b\" style=\"" + String.format(style, "6px 20px 20px 6px") + "\">" + next + "</a>"
+                : "<span style=\"" + String.format(style, "6px 20px 20px 6px") + ";opacity:.38\">" + next + "</span>")
+                + "</div>";
+    }
 
     private static String query(String raw, String key) { if (raw == null) return ""; for (String pair : raw.split("&")) { String[] parts = pair.split("=", 2); if (parts.length > 0 && key.equals(parts[0])) try { return parts.length == 2 ? URLDecoder.decode(parts[1], StandardCharsets.UTF_8) : ""; } catch (Exception ignored) { return ""; } } return ""; }
     private static int integer(String raw, int fallback) { try { return Integer.parseInt(raw); } catch (Exception ignored) { return fallback; } }
     private static String url(String value) { return java.net.URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8); }
 
-    private static String queue(List<Item> items, boolean canModerate) {
+    private static String queue(List<Item> items, boolean canModerate, String view) {
         StringBuilder queue = new StringBuilder();
+        int index = 0;
         for (Item item : items) {
             boolean note = "note".equalsIgnoreCase(item.type());
             if (note && !canModerate) {
                 continue;
             }
-            queue.append("<article class='rounded-2xl border border-slate-800 bg-slate-950/35 p-4'>")
-                    .append("<div class='flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3'><div class='min-w-0'>")
-                    .append("<div class='flex flex-wrap items-center gap-2 mb-2'>")
-                    .append(pill(note ? "Staff note" : "Report", note ? "slate" : "cyan"))
-                    .append(pill(item.status(), statusColor(item.status())))
-                    .append(pill(item.priority(), priorityColor(item.priority())))
-                    .append("</div><p class='text-sm font-bold text-white break-words'>").append(escape(item.title())).append("</p>")
-                    .append(item.target().isBlank() ? "" : "<p class='text-xs text-slate-500 mt-1'>Player: " + escape(item.target()) + "</p>")
-                    .append("<p class='mt-1 text-[10px] font-mono text-slate-600'>#").append(escape(item.id().substring(0, Math.min(8, item.id().length()))))
-                    .append(" · ").append(escape(Instant.ofEpochMilli(item.createdAt()).toString())).append(" · by ").append(escape(item.author())).append("</p>")
-                    .append("</div>");
+            String shortId = item.id().substring(0, Math.min(8, item.id().length()));
+            queue.append("<article style=\"background:var(--scl);border-radius:28px;padding:18px 20px;display:flex;flex-direction:column;gap:12px;animation:m3pop .4s var(--exp) both;animation-delay:")
+                    .append(Math.min(index++, 8) * 30).append("ms\"><div style=\"display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap\">")
+                    .append(M3.shapeIcon(note ? 3 : statusShape(item.status()), 48, note ? "var(--tc)" : statusFill(item.status()), note ? "var(--otc)" : statusInk(item.status()),
+                            note ? "sticky_note_2" : statusIcon(item.status()), 22, true))
+                    .append("<div style=\"flex:1 1 260px;min-width:0\"><div style=\"display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px\">")
+                    .append(M3.chip(note ? "Staff note" : "Report", note ? "tertiary" : "primary"))
+                    .append(M3.chip(statusLabel(item.status()), statusTone(item.status())))
+                    .append(M3.chip(capitalize(item.priority()), priorityTone(item.priority())))
+                    .append("</div><div style=\"font-size:17px;line-height:24px;font-weight:650;overflow-wrap:anywhere\">").append(M3.esc(item.title())).append("</div>")
+                    .append(item.target().isBlank() ? "" : "<div style=\"display:flex;align-items:center;gap:6px;font-size:13px;color:var(--onv);margin-top:2px\"><span class=\"material-symbols-rounded\" style=\"font-size:16px\">person</span>" + M3.esc(item.target()) + "</div>")
+                    .append("<div style=\"font:12px 'JetBrains Mono',monospace;color:var(--onv);margin-top:4px;overflow-wrap:anywhere;min-width:0\">#").append(M3.esc(shortId)).append(" · ")
+                    .append(M3.esc(TIME.format(Instant.ofEpochMilli(item.createdAt())))).append(" · by ").append(M3.esc(item.author())).append("</div></div>");
             if (canModerate) {
-                queue.append("<form method='post' action='/action' class='flex flex-col sm:flex-row gap-2 sm:min-w-[240px]'><input type='hidden' name='action' value='staff_ticket_status'>")
-                        .append("<input type='hidden' name='ticket_id' value='").append(escape(item.id())).append("'>")
-                        .append("<select name='status'>").append(statusOptions(item.status())).append("</select>")
-                        .append("<button class='rounded-xl border border-slate-700 px-3 py-2 text-xs font-bold text-slate-200'>Save</button></form>")
-                        .append("<form method='post' action='/action' onsubmit=\"return confirm('Delete this ticket permanently?');\"><input type='hidden' name='action' value='staff_ticket_delete'><input type='hidden' name='ticket_id' value='")
-                        .append(escape(item.id())).append("'><button class='h-9 w-9 rounded-xl border border-rose-500/25 bg-rose-500/10 text-rose-300' title='Delete ticket' aria-label='Delete ticket'><span class='material-symbols-outlined text-[18px]'>delete</span></button></form>");
+                queue.append("<div style=\"display:flex;align-items:center;gap:6px;flex-wrap:wrap\">")
+                        .append("<form action=\"/action\" method=\"post\" data-toast=\"Status updated\" style=\"display:flex;align-items:center;gap:6px;margin:0\">").append(M3.hidden("action", "staff_ticket_status"))
+                        .append(M3.hidden("ticket_id", item.id()))
+                        .append("<select name=\"status\" aria-label=\"Status\" data-m3-pill=\"48\" style=\"height:48px;border-radius:24px;border:1px solid var(--ol);background:transparent;color:var(--on);padding:0 12px;font:inherit;font-size:13px;font-weight:600;color-scheme:inherit\">")
+                        .append(statusOptions(item.status())).append("</select>").append(M3.button("tonal", "check", "Save", null)).append("</form>")
+                        .append(M3.actionForm("staff_ticket_delete", M3.confirm("delete", "Delete this ticket?", "It is removed permanently, including all replies.", "Delete", true),
+                                "<button type=\"submit\" aria-label=\"Delete ticket\" title=\"Delete ticket\" style=\"width:48px;height:48px;border-radius:24px;border:0;background:transparent;color:var(--onv);display:grid;place-items:center;cursor:pointer;flex:none\" style-hover=\"background:var(--ec);color:var(--oec)\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">delete</span></button>",
+                                "ticket_id", item.id()))
+                        .append("</div>");
             }
             queue.append("</div>")
-                    .append("<p class='mt-3 text-sm text-slate-300 whitespace-pre-wrap'>" + escape(item.body()) + "</p>")
-                    .append(canModerate && !note ? "<form method='post' action='/action' class='mt-3 flex flex-col sm:flex-row gap-2'><input type='hidden' name='action' value='staff_ticket_reply'><input type='hidden' name='ticket_id' value='" + escape(item.id()) + "'><input name='reply' maxlength='2000' required placeholder='Reply to the reporter or request more information'><button class='ticket-btn primary'>Send reply</button></form>" : "")
-                    .append("</article>");
+                    .append("<div style=\"background:var(--bg);border-radius:20px;padding:14px 16px;font-size:14px;line-height:21px;white-space:pre-wrap;overflow-wrap:anywhere\">").append(M3.esc(item.body())).append("</div>");
+            if (canModerate && !note) {
+                queue.append("<form action=\"/action\" method=\"post\" data-toast=\"Reply sent\" style=\"display:flex;gap:8px;align-items:center;margin:0\">").append(M3.hidden("action", "staff_ticket_reply"))
+                        .append(M3.hidden("ticket_id", item.id()))
+                        .append("<label style=\"display:flex;align-items:center;gap:8px;height:48px;padding:0 16px;border-radius:24px;background:var(--sch);flex:1;min-width:0;color:var(--onv);box-sizing:border-box\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">reply</span>")
+                        .append("<input name=\"reply\" aria-label=\"Reply\" maxlength=\"2000\" required placeholder=\"Reply to the reporter or request more information\" autocomplete=\"off\" style=\"border:0;background:none;outline:none;color:var(--on);font-size:14px;flex:1;min-width:0;padding:0;box-shadow:none\"></label>")
+                        .append(M3.button("filled", "send", "Send", null)).append("</form>");
+            }
+            queue.append("</article>");
         }
         if (queue.isEmpty()) {
-            queue.append("<div class='rounded-2xl border border-slate-800 bg-slate-950/35 p-6 text-center text-sm text-slate-500'>No reports yet.</div>");
+            boolean notes = "notes".equals(view);
+            queue.append("<div style=\"background:var(--scl);border-radius:32px\">")
+                    .append(M3.empty(notes ? "sticky_note_2" : "inbox", notes ? "No staff notes" : "No reports yet", notes ? "Private notes about players show up here." : "Reports from players and staff show up here."))
+                    .append("</div>");
         }
         return queue.toString();
     }
 
-    private static String pill(String text, String color) {
-        String classes = switch (color) {
-            case "rose" -> "bg-rose-500/15 text-rose-300 border-rose-500/30";
-            case "amber" -> "bg-amber-500/15 text-amber-300 border-amber-500/30";
-            case "emerald" -> "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
-            case "cyan" -> "bg-cyan-500/15 text-cyan-300 border-cyan-500/30";
-            default -> "bg-slate-700/40 text-slate-300 border-slate-600/60";
+    private static String statusLabel(String status) {
+        String value = status == null ? "" : status.toLowerCase(Locale.ROOT);
+        return "waiting_player".equals(value) ? "Waiting for player" : capitalize(value);
+    }
+
+    private static String capitalize(String value) {
+        return value == null || value.isEmpty() ? "" : Character.toUpperCase(value.charAt(0)) + value.substring(1);
+    }
+
+    private static String statusTone(String status) {
+        return switch (status == null ? "" : status.toLowerCase(Locale.ROOT)) {
+            case "reviewing" -> "warn";
+            case "waiting_player" -> "tertiary";
+            case "resolved" -> "ok";
+            case "dismissed" -> "neutral";
+            default -> "info";
         };
-        return "<span class='rounded-full border px-2.5 py-1 text-[11px] font-bold " + classes + "'>" + escape(text) + "</span>";
     }
 
-    private static String statusColor(String status) {
-        String value = status == null ? "" : status.toLowerCase();
-        if (value.contains("done") || value.contains("resolved")) return "emerald";
-        if (value.contains("review")) return "amber";
-        return "cyan";
+    private static String statusIcon(String status) {
+        return switch (status == null ? "" : status.toLowerCase(Locale.ROOT)) {
+            case "reviewing" -> "manage_search";
+            case "waiting_player" -> "hourglass_top";
+            case "resolved" -> "task_alt";
+            case "dismissed" -> "block";
+            default -> "flag";
+        };
     }
 
-    private static String priorityColor(String priority) {
-        String value = priority == null ? "" : priority.toLowerCase();
-        if (value.contains("urgent")) return "rose";
-        if (value.contains("high")) return "amber";
-        return "slate";
+    private static int statusShape(String status) {
+        return switch (status == null ? "" : status.toLowerCase(Locale.ROOT)) {
+            case "reviewing" -> 1;
+            case "waiting_player" -> 2;
+            case "resolved" -> 4;
+            case "dismissed" -> 0;
+            default -> 5;
+        };
+    }
+
+    private static String statusFill(String status) {
+        return switch (status == null ? "" : status.toLowerCase(Locale.ROOT)) {
+            case "reviewing" -> "var(--warnc)";
+            case "waiting_player" -> "var(--tc)";
+            case "resolved" -> "var(--okc)";
+            case "dismissed" -> "var(--schh)";
+            default -> "var(--pc)";
+        };
+    }
+
+    private static String statusInk(String status) {
+        return switch (status == null ? "" : status.toLowerCase(Locale.ROOT)) {
+            case "reviewing" -> "var(--onwarnc)";
+            case "waiting_player" -> "var(--otc)";
+            case "resolved" -> "var(--onokc)";
+            case "dismissed" -> "var(--onv)";
+            default -> "var(--opc)";
+        };
+    }
+
+    private static String priorityTone(String priority) {
+        String value = priority == null ? "" : priority.toLowerCase(Locale.ROOT);
+        if (value.contains("urgent")) return "err";
+        if (value.contains("high")) return "warn";
+        return "neutral";
+    }
+
+    /** A ticket or note as the API and MCP tools show it: no full body, only a short excerpt. */
+    public record TicketSummary(String id, String type, String status, String priority, String author, String title,
+            String target, long createdAt, String excerpt) {
+    }
+
+    /** Newest first; {@code status} empty = all statuses. */
+    public static synchronized List<TicketSummary> summaries(Path dataDir, String status, int limit) {
+        List<TicketSummary> out = new ArrayList<>();
+        if (dataDir == null) {
+            return out;
+        }
+        for (Item item : load(dataDir)) {
+            if (out.size() >= Math.max(1, limit)) {
+                break;
+            }
+            if (status != null && !status.isBlank() && !status.equalsIgnoreCase(item.status())) {
+                continue;
+            }
+            String flat = item.body().replaceAll("\\s+", " ").trim();
+            out.add(new TicketSummary(item.id(), item.type(), item.status(), item.priority(), item.author(), item.title(),
+                    item.target(), item.createdAt(), flat.length() > 200 ? flat.substring(0, 200) + "..." : flat));
+        }
+        return out;
     }
 
     public static synchronized String create(Path dataDir, String type, String title, String body, String priority, String target, String author) {
         if (title == null || title.isBlank() || body == null || body.isBlank()) {
             return "Title and details are required.";
         }
-        if (dataDir == null || title.length() > 160 || body.length() > 8000 || (target != null && target.length() > 64)) {
-            return "Staff item is too large or the storage path is unavailable.";
+        if (dataDir == null) {
+            return "The storage path is unavailable.";
+        }
+        if (title.length() > 160) {
+            return "The title is too long (limit 160 characters).";
+        }
+        if (body.length() > 8000) {
+            return "The details are too long (limit 8000 characters).";
+        }
+        if (target != null && target.length() > 64) {
+            return "The player name is too long (limit 64 characters).";
         }
         String safeType = "note".equalsIgnoreCase(type) ? "note" : "ticket";
         String safePriority = switch (priority == null ? "" : priority.toLowerCase()) {
@@ -181,8 +335,59 @@ public final class StaffPage {
 
     public static synchronized String createDetailed(Path dataDir, String title, String body, String priority,
             String target, String author, String category) {
-        String categorizedBody = "Category: " + safeCategory(category) + "\n\n" + (body == null ? "" : body);
+        // The category line is added in front of the text, so check the text itself first: it must not be blank, and it
+        // has to leave room for that line within the stored limit.
+        if (body == null || body.isBlank()) {
+            return "Title and details are required.";
+        }
+        if (body.length() > 7_900) {
+            return "The details are too long (limit 7900 characters).";
+        }
+        String categorizedBody = "Category: " + safeCategory(category) + "\n\n" + body;
         return create(dataDir, "ticket", title, categorizedBody, priority, target, author);
+    }
+
+    /** Creates a ticket for the public support form and returns its id; on a problem the text starts with "ERR:". */
+    public static synchronized String createForPublic(Path dataDir, String title, String body, String author, String category) {
+        if (dataDir == null) return "ERR:The storage path is unavailable.";
+        if (title == null || title.isBlank() || title.length() > 160) return "ERR:The title must be 1-160 characters.";
+        if (body == null || body.isBlank() || body.length() > 7_900) return "ERR:The message is too long.";
+        List<Item> items = load(dataDir);
+        if (items.size() >= 1_990) return "ERR:The inbox is full. Please try again later.";
+        Item item = new Item(UUID.randomUUID().toString(), "ticket", "open", "normal",
+                author == null || author.isBlank() ? "Public" : author.trim(), title.trim(),
+                "Category: " + safeCategory(category) + "\n\n" + body.trim(), "", Instant.now().toEpochMilli());
+        items.add(0, item);
+        return save(dataDir, items) ? item.id() : "ERR:The ticket could not be saved.";
+    }
+
+    /** What the owner of a public ticket may see: the status and the staff replies (never staff names or notes). */
+    public record PublicView(String status, String title, long createdAt, List<String> replies) {
+    }
+
+    public static synchronized PublicView publicView(Path dataDir, String id) {
+        if (dataDir == null || id == null) return null;
+        for (Item item : load(dataDir)) {
+            if (item.id().equals(id) && "ticket".equals(item.type())) {
+                List<String> replies = new ArrayList<>();
+                String[] parts = item.body().split("\n\n--- Staff reply [^\n]*---\n", -1);
+                for (int i = 1; i < parts.length; i++) {
+                    replies.add(parts[i].trim());
+                }
+                return new PublicView(item.status(), item.title(), item.createdAt(), replies);
+            }
+        }
+        return null;
+    }
+
+    /** Tickets of the public form that are not resolved or dismissed yet. */
+    public static synchronized int openPublicCount(Path dataDir) {
+        int n = 0;
+        for (Item item : load(dataDir)) {
+            if ("ticket".equals(item.type()) && item.author().startsWith("Public:")
+                    && !"resolved".equalsIgnoreCase(item.status()) && !"dismissed".equalsIgnoreCase(item.status())) n++;
+        }
+        return n;
     }
 
     static String safeCategory(String category) {
@@ -203,16 +408,49 @@ public final class StaffPage {
 
     private static String reportLinksCard(String rawQuery) {
         String token = query(rawQuery, "report_token");
-        String generated = token.isBlank() ? "" : "<div class='rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-4'><b class='text-sm text-emerald-200'>One-time link created</b><div class='mt-2 flex gap-2'><input id='report-link-output' readonly value='/report?token=" + escape(token) + "'><button type='button' class='ticket-btn' onclick=\"navigator.clipboard.writeText(document.getElementById('report-link-output').value)\">Copy</button></div><script>var o=document.getElementById('report-link-output');o.value=location.origin+(window.dashBasePath||'')+o.value;</script></div>";
-        return "<section class='ticket-form-grid'><article class='rounded-3xl border border-glass-border bg-glass-surface p-5'><h2 class='text-lg font-bold text-white'>Create a one-time report page</h2><p class='mt-1 text-xs text-slate-400'>The secret link expires automatically and closes after its first successful submission.</p>" + generated
-                + "<form method='post' action='/action' class='mt-4 space-y-3'><input type='hidden' name='action' value='staff_report_link_create'>"
-                + input("target_player", "Pre-linked player", "Optional")
-                + select("category", "Default category", new String[]{"player", "griefing", "technical", "appeal", "bug", "other"})
-                + "<label class='block'><span class='mb-1 block text-[11px] uppercase text-slate-500'>Expires after</span><select name='lifetime_minutes'><option value='30'>30 minutes</option><option value='120'>2 hours</option><option value='1440' selected>24 hours</option><option value='10080'>7 days</option></select></label>"
-                + "<button class='ticket-btn primary w-full'>Create private link</button></form></article>"
-                + "<article class='rounded-3xl border border-glass-border bg-glass-surface p-5'><h2 class='text-lg font-bold text-white'>Built-in safeguards</h2><ul class='mt-3 space-y-2 text-sm text-slate-400'><li>Single successful submission</li><li>Hashed token storage</li><li>Automatic expiry</li><li>8 KB report limit</li><li>Bot trap and no dashboard access</li></ul></article></section>";
+        String generated = token.isBlank() ? ""
+                : "<div style=\"background:var(--okc);color:var(--onokc);border-radius:24px;padding:16px;display:flex;flex-direction:column;gap:10px\"><div style=\"display:flex;align-items:center;gap:8px;font-weight:700\"><span class=\"material-symbols-rounded\">task_alt</span>One-time link created</div>"
+                + "<div style=\"display:flex;gap:8px;align-items:center\"><input id=\"report-link-output\" readonly value=\"" + M3.esc(dash.community.SupportModule.reportUrlBase()) + "?token=" + M3.esc(token) + "\" style=\"flex:1;min-width:0;height:44px;border-radius:22px;border:0;background:var(--bg);color:var(--on);padding:0 16px;font:13px 'JetBrains Mono',monospace;outline:none;box-shadow:none\">"
+                + M3.button("filled", "content_copy", "Copy", "type=\"button\" id=\"report-link-copy\"") + "</div>"
+                + "<script>(function(){var o=document.getElementById('report-link-output');if(o.value.charAt(0)==='/')o.value=location.origin+(window.dashBasePath||'')+o.value;history.replaceState(null,'',(window.dashBasePath||'')+'/staff?view=links');document.getElementById('report-link-copy').addEventListener('click',function(){navigator.clipboard.writeText(o.value).then(function(){m3.toast('Link copied');});});})();</script></div>";
+        String safeguards = "<div style=\"display:flex;flex-direction:column;gap:4px\">"
+                + M3.row("looks_one", "Single successful submission", "The page closes after the first report.", null, M3.stackRadius(0, 5))
+                + M3.row("key", "Hashed token storage", "Only a hash of the secret is kept on disk.", null, M3.stackRadius(1, 5))
+                + M3.row("timer", "Automatic expiry", "Links stop working after the chosen lifetime.", null, M3.stackRadius(2, 5))
+                + M3.row("data_usage", "8 KB report limit", "Oversized submissions are rejected.", null, M3.stackRadius(3, 5))
+                + M3.row("smart_toy", "Bot trap, no dashboard access", "Reporters never see the panel.", null, M3.stackRadius(4, 5))
+                + "</div>";
+        return "<div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:16px;align-items:start\">"
+                + M3.section("add_link", "Create a one-time report page", null,
+                "<div style=\"font-size:13px;color:var(--onv)\">The secret link expires automatically and closes after its first successful submission.</div>" + generated
+                        + "<form action=\"/action\" method=\"post\" style=\"display:flex;flex-direction:column;gap:16px;margin:4px 0 0\">" + M3.hidden("action", "staff_report_link_create")
+                        + M3.field("Pre-linked player", "<input name=\"target_player\" maxlength=\"64\" placeholder=\"Optional\" autocomplete=\"off\">", null)
+                        + "<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:8px\">"
+                        + M3.field("Default category", "<select name=\"category\">" + categoryOptions("player") + "</select>", null)
+                        + M3.field("Expires after", "<select name=\"lifetime_minutes\"><option value=\"30\">30 minutes</option><option value=\"120\">2 hours</option><option value=\"1440\" selected>24 hours</option><option value=\"10080\">7 days</option></select>", null)
+                        + "</div><div style=\"display:flex;justify-content:flex-end\">" + M3.button("filled", "link", "Create private link", null) + "</div></form>")
+                + M3.section("verified_user", "Built-in safeguards", null, safeguards)
+                + M3.section("link_off", "Open links", null, openLinksList())
+                + "</div>";
     }
 
+    /** Open report links with a revoke button; the secret itself is never shown, only the link id. */
+    private static String openLinksList() {
+        List<PublicReportLinks.ActiveLink> links = PublicReportLinks.listActive(Dash.getInstance().getDataFolder().toPath());
+        if (links.isEmpty()) {
+            return "<div style=\"font-size:13px;color:var(--onv)\">No open report links.</div>";
+        }
+        StringBuilder out = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:6px\">");
+        for (PublicReportLinks.ActiveLink link : links) {
+            out.append("<form action=\"/action\" method=\"post\" style=\"display:flex;align-items:center;gap:10px;margin:0;flex-wrap:wrap\">")
+                    .append(M3.hidden("action", "staff_report_link_revoke")).append(M3.hidden("link_id", link.id()))
+                    .append("<span style=\"flex:1;min-width:0;font-size:13px\">").append(M3.esc(link.createdBy())).append(" · ")
+                    .append(M3.esc(link.category())).append(link.target().isBlank() ? "" : " · " + M3.esc(link.target()))
+                    .append(" · expires ").append(TIME.format(Instant.ofEpochMilli(link.expiresAt()))).append("</span>")
+                    .append(M3.button("tonal", "link_off", "Revoke", null)).append("</form>");
+        }
+        return out.append("</div>").toString();
+    }
     public static synchronized String updateStatus(Path dataDir, String id, String status) {
         String safeStatus = status == null ? "" : status.toLowerCase();
         if (!List.of("open", "reviewing", "waiting_player", "resolved", "dismissed").contains(safeStatus)) {
@@ -258,41 +496,14 @@ public final class StaffPage {
         return !changed ? "Ticket not found." : save(dataDir, updated) ? "Reply added." : "Reply could not be saved.";
     }
 
-    private static String formCard(String title, String action, String fields) {
-        return "<article class='rounded-2xl bg-glass-surface border border-glass-border p-5'><h2 class='text-lg font-bold text-white mb-4'>" + escape(title)
-                + "</h2><form method='post' action='/action' class='space-y-3'><input type='hidden' name='action' value='" + action + "'>"
-                + fields + "<button class='inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-black hover:brightness-110'>"
-                + "<span class='material-symbols-outlined text-[18px]'>add_task</span>Save</button></form></article>";
-    }
-
-    private static String input(String name, String label, String placeholder) {
-        return "<label class='block'><span class='mb-1 block text-[11px] uppercase tracking-wider text-slate-500'>" + escape(label)
-                + "</span><input name='" + name + "' type='text' placeholder='" + escape(placeholder) + "'"
-                + ("title".equals(name) ? " required maxlength='160'" : " maxlength='64'") + "></label>";
-    }
-
-    private static String textarea(String name, String label, String placeholder) {
-        return "<label class='block'><span class='mb-1 block text-[11px] uppercase tracking-wider text-slate-500'>" + escape(label)
-                + "</span><textarea name='" + name + "' rows='5' required maxlength='8000' placeholder='" + escape(placeholder) + "'></textarea></label>";
-    }
-
     private static String statusOptions(String current) {
         StringBuilder out = new StringBuilder();
-        for (String status : List.of("open", "reviewing", "waiting_player", "resolved", "dismissed")) {
-            out.append("<option value='").append(status).append("'")
+        for (String status : STATUSES) {
+            out.append("<option value=\"").append(status).append("\"")
                     .append(status.equalsIgnoreCase(current == null ? "" : current) ? " selected" : "")
-                    .append(">").append(status.substring(0, 1).toUpperCase()).append(status.substring(1)).append("</option>");
+                    .append(">").append(statusLabel(status)).append("</option>");
         }
         return out.toString();
-    }
-
-    private static String select(String name, String label, String[] options) {
-        StringBuilder out = new StringBuilder("<label class='block'><span class='mb-1 block text-[11px] uppercase tracking-wider text-slate-500'>")
-                .append(escape(label)).append("</span><select name='").append(name).append("'>");
-        for (String option : options) {
-            out.append("<option value='").append(option).append("'>").append(escape(option)).append("</option>");
-        }
-        return out.append("</select></label>").toString();
     }
 
     private static List<Item> load(Path dataDir) {
@@ -310,7 +521,10 @@ public final class StaffPage {
                 try {
                     String[] p = line.split("\\|", -1);
                     if (p.length >= 9) {
-                        items.add(new Item(p[0], p[1], p[2], p[3], p[4], dec(p[5]), dec(p[6]), dec(p[7]), Long.parseLong(p[8])));
+                        // Authors are stored encoded ("~" prefix): a "|" in a name must not split the record. Older
+                        // files hold the plain name.
+                        String author = p[4].startsWith("~") ? dec(p[4].substring(1)) : p[4];
+                        items.add(new Item(p[0], p[1], p[2], p[3], author, dec(p[5]), dec(p[6]), dec(p[7]), Long.parseLong(p[8])));
                     }
                 } catch (Exception ignoredLine) {
                 }
@@ -329,7 +543,7 @@ public final class StaffPage {
             List<String> lines = new ArrayList<>();
             for (Item item : items) {
                 if (lines.size() >= 2000) break;
-                lines.add(String.join("|", item.id(), item.type(), item.status(), item.priority(), item.author(),
+                lines.add(String.join("|", item.id(), item.type(), item.status(), item.priority(), "~" + enc(item.author()),
                         enc(item.title()), enc(item.body()), enc(item.target()), String.valueOf(item.createdAt())));
             }
             Files.write(temp, lines, StandardCharsets.UTF_8);

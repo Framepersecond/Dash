@@ -24,6 +24,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *       - chat
  *       - server_start_stop
  *       - console_warnings
+ *       - autopilot
+ *       - security
  * </pre>
  */
 public class DiscordWebhookManager {
@@ -35,9 +37,11 @@ public class DiscordWebhookManager {
     public static final String EVENT_CHAT = "chat";
     public static final String EVENT_SERVER_START_STOP = "server_start_stop";
     public static final String EVENT_CONSOLE_WARNINGS = "console_warnings";
+    public static final String EVENT_AUTOPILOT = "autopilot";
+    public static final String EVENT_SECURITY = "security";
 
     public static final String[] ALL_EVENTS = {
-            EVENT_AUDIT, EVENT_CHAT, EVENT_SERVER_START_STOP, EVENT_CONSOLE_WARNINGS
+            EVENT_AUDIT, EVENT_CHAT, EVENT_SERVER_START_STOP, EVENT_CONSOLE_WARNINGS, EVENT_AUTOPILOT, EVENT_SECURITY
     };
 
     public DiscordWebhookManager(JavaPlugin plugin) {
@@ -126,9 +130,9 @@ public class DiscordWebhookManager {
             return;
         }
         String normalizedEvent = event == null ? "" : event.toLowerCase(Locale.ROOT);
-        String payload = "{\"embeds\":[{\"title\":\"" + escapeJson(title)
-                + "\",\"description\":\"" + escapeJson(description)
-                + "\",\"color\":" + color + "}]}";
+        String payload = "{\"embeds\":[{\"title\":\"" + escapeJson(neutralizeMentions(title, 250))
+                + "\",\"description\":\"" + escapeJson(neutralizeMentions(description, 3900))
+                + "\",\"color\":" + color + "}],\"allowed_mentions\":{\"parse\":[]}}";
         Runnable task = () -> {
             for (WebhookEntry entry : webhooks) {
                 if (entry.events().contains(normalizedEvent)) {
@@ -151,8 +155,43 @@ public class DiscordWebhookManager {
     }
 
     private void sendPayload(String webhookUrl, String message) {
-        String payload = "{\"content\":\"" + escapeJson(message) + "\"}";
+        String payload = "{\"content\":\"" + escapeJson(neutralizeMentions(message, 1900))
+                + "\",\"allowed_mentions\":{\"parse\":[]}}";
         sendRawPayload(webhookUrl, payload);
+    }
+
+    /**
+     * Shows a webhook URL without its token: {@code .../webhooks/<id>/••••abcd}. The settings page renders this form
+     * and the save handler maps an unchanged masked value back to the stored URL.
+     */
+    public static String maskUrl(String url) {
+        if (url == null || url.isBlank()) {
+            return "";
+        }
+        String trimmed = url.trim();
+        int marker = trimmed.indexOf("/webhooks/");
+        if (marker < 0) {
+            return "••••" + trimmed.substring(Math.max(0, trimmed.length() - 4));
+        }
+        String rest = trimmed.substring(marker + "/webhooks/".length());
+        int slash = rest.indexOf('/');
+        if (slash < 0) {
+            return trimmed.substring(0, marker + "/webhooks/".length()) + "••••";
+        }
+        String token = rest.substring(slash + 1);
+        int query = token.indexOf('?');
+        if (query >= 0) {
+            token = token.substring(0, query);
+        }
+        return trimmed.substring(0, marker + "/webhooks/".length()) + rest.substring(0, slash + 1)
+                + "••••" + token.substring(Math.max(0, token.length() - 4));
+    }
+
+    /** Breaks @everyone/@here/user pings and bounds the length; chat text and audit details are untrusted. */
+    private static String neutralizeMentions(String value, int max) {
+        if (value == null) return "";
+        String text = value.length() > max ? value.substring(0, max) : value;
+        return text.replace("@", "@​");
     }
 
     private void sendRawPayload(String webhookUrl, String jsonPayload) {
@@ -180,10 +219,25 @@ public class DiscordWebhookManager {
 
     private static String escapeJson(String value) {
         if (value == null) return "";
-        return value.replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n")
-                .replace("\r", "");
+        StringBuilder out = new StringBuilder(value.length() + 16);
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '\\' -> out.append("\\\\");
+                case '"' -> out.append("\\\"");
+                case '\n' -> out.append("\\n");
+                case '\r' -> { }
+                case '\t' -> out.append("\\t");
+                default -> {
+                    if (c < 0x20) {
+                        out.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        out.append(c);
+                    }
+                }
+            }
+        }
+        return out.toString();
     }
 
     public record WebhookEntry(String url, List<String> events) {

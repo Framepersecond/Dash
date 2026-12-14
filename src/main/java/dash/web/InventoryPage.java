@@ -6,276 +6,180 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 
+import java.util.Locale;
+
+/** Inventory and ender chest view with the 3D skin preview, in the "Dash M3 Expressive v2" design language. */
 public class InventoryPage {
 
     public static String render(String playerName) {
         Player player = Bukkit.getPlayerExact(playerName);
-        boolean canInventoryWrite = HtmlTemplate.can("dash.web.players.inventory.write");
-
         if (player == null) {
-            return HtmlTemplate.page("Player Not Found", "/players",
-                    HtmlTemplate.statsHeader() +
-                            "<main class='flex-1 p-6 flex items-center justify-center'>" +
-                            "<div class='text-center'>" +
-                            "<span class='material-symbols-outlined text-6xl text-slate-600 mb-4'>person_off</span>" +
-                            "<h2 class='text-xl font-bold text-white mb-2'>Player Not Found</h2>" +
-                            "<p class='text-slate-400 mb-4'>Player '" + playerName + "' is not online.</p>" +
-                            "<a href='/players' class='px-4 py-2 rounded-lg bg-primary text-black font-semibold hover:bg-white transition-colors'>Back to Players</a>"
-                            +
-                            "</div></main>");
+            return notFound(playerName, "Inventory");
         }
-
+        boolean canWrite = HtmlTemplate.can("dash.web.players.inventory.write");
         PlayerInventory inv = player.getInventory();
 
-        StringBuilder inventoryHtml = new StringBuilder();
-
-        inventoryHtml.append("<div class='mb-6'>\n");
-        inventoryHtml
-                .append("<h3 class='text-sm font-medium text-slate-400 mb-2 uppercase tracking-wider'>Armor</h3>\n");
-        inventoryHtml.append("<div class='flex gap-2'>\n");
+        StringBuilder slots = new StringBuilder();
         ItemStack[] armor = inv.getArmorContents();
-        String[] armorNames = { "Boots", "Leggings", "Chestplate", "Helmet" };
+        String[] armorNames = {"Boots", "Leggings", "Chestplate", "Helmet"};
+        String[] armorIcons = {"steps", "airline_seat_legroom_normal", "checkroom", "sports_motorsports"};
+        slots.append(label("Armor & offhand")).append("<div style=\"display:flex;gap:6px;flex-wrap:wrap\">");
         for (int i = armor.length - 1; i >= 0; i--) {
-            inventoryHtml.append(renderSlot(armor[i], armorNames[i], canInventoryWrite));
+            slots.append(slot(armor[i], armorNames[i], armorIcons[i]));
         }
-        inventoryHtml.append(renderSlot(inv.getItemInOffHand(), "Offhand", canInventoryWrite));
-        inventoryHtml.append("</div>\n");
-        inventoryHtml.append("</div>\n");
-
-        inventoryHtml.append("<div class='mb-6'>\n");
-        inventoryHtml.append(
-                "<h3 class='text-sm font-medium text-slate-400 mb-2 uppercase tracking-wider'>Inventory</h3>\n");
-        inventoryHtml.append("<div class='grid grid-cols-9 gap-1'>\n");
+        slots.append("<span style=\"width:12px\"></span>").append(slot(inv.getItemInOffHand(), "Offhand", "back_hand")).append("</div>");
+        slots.append(label("Inventory")).append("<div class=\"inv-grid\">");
         for (int i = 9; i < 36; i++) {
-            inventoryHtml.append(renderSlot(inv.getItem(i), null, canInventoryWrite));
+            slots.append(slot(inv.getItem(i), null, null));
         }
-        inventoryHtml.append("</div>\n");
-        inventoryHtml.append("</div>\n");
-
-        inventoryHtml.append("<div>\n");
-        inventoryHtml
-                .append("<h3 class='text-sm font-medium text-slate-400 mb-2 uppercase tracking-wider'>Hotbar</h3>\n");
-        inventoryHtml.append("<div class='grid grid-cols-9 gap-1'>\n");
+        slots.append("</div>").append(label("Hotbar")).append("<div class=\"inv-grid\" style=\"padding:6px;margin:-6px;border-radius:20px;background:var(--bg)\">");
         for (int i = 0; i < 9; i++) {
-            inventoryHtml.append(renderSlot(inv.getItem(i), "Slot " + (i + 1), canInventoryWrite));
+            slots.append(slot(inv.getItem(i), "Slot " + (i + 1), null));
         }
-        inventoryHtml.append("</div>\n");
-        inventoryHtml.append("</div>\n");
+        slots.append("</div>");
 
-        String content = HtmlTemplate.statsHeader() +
-                "<main class='flex-1 p-6 overflow-auto'>\n" +
-                "<div class='max-w-2xl mx-auto'>\n" +
-                "<div class='rounded-3xl bg-glass-surface backdrop-blur-xl border border-glass-border overflow-hidden'>\n"
-                +
-                "<div class='flex items-center justify-between px-6 py-4 border-b border-white/5'>\n" +
-                "<div class='flex items-center gap-3'>\n" +
-                "<a href='/players/" + playerName
-                + "/profile' class='h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-all'>\n"
-                +
-                "<span class='material-symbols-outlined'>arrow_back</span>\n" +
-                "</a>\n" +
-                "<div class='h-10 w-10 rounded-full bg-sky-500/20 flex items-center justify-center text-sky-400 font-bold'>"
-                + Character.toUpperCase(playerName.charAt(0)) + "</div>\n" +
-                "<div>\n" +
-                "<h2 class='text-lg font-bold text-white'>" + playerName + "'s Inventory</h2>\n" +
-                "<p class='text-slate-500 text-sm'>" + player.getWorld().getName() + "</p>\n" +
-                "</div>\n" +
-                "</div>\n" +
-                "<div class='flex gap-2'>\n" +
-                "<a href='/players/" + playerName
-                + "/enderchest' class='px-3 py-1 rounded-lg bg-purple-500/20 text-purple-400 hover:bg-purple-500/30 transition-colors text-sm font-medium'>Ender Chest</a>\n"
-                +
-                "</div>\n" +
-                "</div>\n" +
-                "<div class='p-6'>\n" +
-                inventoryHtml.toString() +
-                "</div>\n" +
-                renderAddItemSection(playerName, "give_item", "diamond_sword", "focus:border-primary", "bg-emerald-500 hover:bg-emerald-600", canInventoryWrite) +
-                "</div>\n" +
-                "</div>\n" +
-                "</div>\n" +
-                "</main>\n" +
-                HtmlTemplate.statsScript();
-
-        return HtmlTemplate.page(playerName + "'s Inventory", "/players", content);
+        String body = layout(player, playerName, true, slots.toString(), giveSection(playerName, "give_item", "diamond_sword", canWrite));
+        return HtmlTemplate.page(playerName + "'s Inventory", "/players", body,
+                new HtmlTemplate.Header("profile", "Inventory", playerName, "/players/" + playerName + "/profile"));
     }
 
     public static String renderEnderChest(String playerName) {
         Player player = Bukkit.getPlayerExact(playerName);
-        boolean canInventoryWrite = HtmlTemplate.can("dash.web.players.inventory.write");
-
         if (player == null) {
-            return HtmlTemplate.page("Player Not Found", "/players",
-                    HtmlTemplate.statsHeader() +
-                            "<main class='flex-1 p-6 flex items-center justify-center'>" +
-                            "<div class='text-center'>" +
-                            "<span class='material-symbols-outlined text-6xl text-slate-600 mb-4'>person_off</span>" +
-                            "<h2 class='text-xl font-bold text-white mb-2'>Player Not Found</h2>" +
-                            "<p class='text-slate-400 mb-4'>Player '" + playerName + "' is not online.</p>" +
-                            "<a href='/players' class='px-4 py-2 rounded-lg bg-primary text-black font-semibold hover:bg-white transition-colors'>Back to Players</a>"
-                            +
-                            "</div></main>");
+            return notFound(playerName, "Ender chest");
         }
-
-        StringBuilder enderChestHtml = new StringBuilder();
-        enderChestHtml.append("<div class='grid grid-cols-9 gap-1'>\n");
+        boolean canWrite = HtmlTemplate.can("dash.web.players.inventory.write");
+        StringBuilder slots = new StringBuilder(label("Ender chest · 27 slots")).append("<div class=\"inv-grid\">");
         for (int i = 0; i < 27; i++) {
-            ItemStack item = player.getEnderChest().getItem(i);
-            enderChestHtml.append(renderSlot(item, null, canInventoryWrite));
+            slots.append(slot(player.getEnderChest().getItem(i), null, null));
         }
-        enderChestHtml.append("</div>\n");
-
-        String content = HtmlTemplate.statsHeader() +
-                "<main class='flex-1 p-6 overflow-auto'>\n" +
-                "<div class='max-w-2xl mx-auto'>\n" +
-                "<div class='rounded-3xl bg-glass-surface backdrop-blur-xl border border-glass-border overflow-hidden'>\n"
-                +
-                "<div class='flex items-center justify-between px-6 py-4 border-b border-white/5'>\n" +
-                "<div class='flex items-center gap-3'>\n" +
-                "<a href='/players/" + playerName
-                + "/profile' class='h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 transition-all'>\n"
-                +
-                "<span class='material-symbols-outlined'>arrow_back</span>\n" +
-                "</a>\n" +
-                "<div class='h-10 w-10 rounded-full bg-purple-500/20 flex items-center justify-center text-purple-400'>\n"
-                +
-                "<span class='material-symbols-outlined'>package_2</span>\n" +
-                "</div>\n" +
-                "<div>\n" +
-                "<h2 class='text-lg font-bold text-white'>" + playerName + "'s Ender Chest</h2>\n" +
-                "<p class='text-slate-500 text-sm'>27 slots</p>\n" +
-                "</div>\n" +
-                "</div>\n" +
-                "<div class='flex gap-2'>\n" +
-                "<a href='/players/" + playerName
-                + "/inventory' class='px-3 py-1 rounded-lg bg-sky-500/20 text-sky-400 hover:bg-sky-500/30 transition-colors text-sm font-medium'>Inventory</a>\n"
-                +
-                "</div>\n" +
-                "</div>\n" +
-                "<div class='p-6'>\n" +
-                enderChestHtml.toString() +
-                "</div>\n" +
-                renderAddItemSection(playerName, "give_enderchest", "diamond", "focus:border-purple-400", "bg-purple-500 hover:bg-purple-600", canInventoryWrite) +
-                "</div>\n" +
-                "</div>\n" +
-                "</div>\n" +
-                "</main>\n" +
-                HtmlTemplate.statsScript();
-
-        return HtmlTemplate.page(playerName + "'s Ender Chest", "/players", content);
+        slots.append("</div>");
+        String body = layout(player, playerName, false, slots.toString(), giveSection(playerName, "give_enderchest", "diamond", canWrite));
+        return HtmlTemplate.page(playerName + "'s Ender Chest", "/players", body,
+                new HtmlTemplate.Header("profile", "Ender chest", playerName, "/players/" + playerName + "/profile"));
     }
 
-    private static String renderSlot(ItemStack item, String tooltip, boolean canInventoryWrite) {
-        String slotInteraction = canInventoryWrite
-                ? "cursor-pointer hover:scale-110 hover:z-10 transition-transform"
-                : "cursor-default opacity-80";
+    private static String layout(Player player, String playerName, boolean inventory, String slots, String give) {
+        String name = M3.esc(playerName);
+        String uuid = player.getUniqueId().toString();
+        String base = "/players/" + name;
+        StringBuilder html = new StringBuilder(16_000);
+        html.append("<style>.inv-grid{display:grid;grid-template-columns:repeat(9,52px);gap:6px}.inv-slot{width:52px;height:52px;border-radius:12px;background:var(--sch);display:grid;place-items:center;position:relative;transition:transform .25s var(--exp),border-radius .25s var(--exp)}")
+                .append(".inv-slot.has-item:hover{transform:scale(1.12);border-radius:16px;z-index:2;box-shadow:0 4px 14px rgba(0,0,0,.3)}.inv-slot img{width:34px;height:34px;image-rendering:pixelated}.inv-slot b{position:absolute;right:4px;bottom:1px;font:700 13px 'JetBrains Mono',monospace;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000}")
+                .append(".inv-slot i{font-style:normal;font-size:9px;font-weight:700;line-height:1.1;text-align:center;padding:2px;overflow:hidden}.inv-layout{display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;align-items:start}")
+                .append("@media(max-width:1000px){.inv-layout{grid-template-columns:1fr}}@media(max-width:600px){.inv-grid{grid-template-columns:repeat(9,minmax(0,1fr))}.inv-slot{width:auto;aspect-ratio:1;height:auto}.inv-slot img{width:70%;height:70%}}</style>")
+                .append("<div data-screen-label=\"Inventory\" class=\"inv-layout\">");
 
+        html.append("<section style=\"background:var(--sc2);color:var(--osc2);border-radius:48px 48px 48px 16px;padding:20px;display:flex;flex-direction:column;align-items:center;gap:12px;position:relative;overflow:hidden\">")
+                .append(M3.shapeSvg(5, 300, "var(--p)", "position:absolute;left:50%;top:40px;margin-left:-150px;pointer-events:none;opacity:.18;animation:m3spin 40s linear infinite"))
+                .append("<div style=\"position:relative;width:260px;height:340px;display:grid;place-items:center\"><canvas id=\"inv-skin\" width=\"260\" height=\"340\" style=\"cursor:grab;touch-action:none\" data-uuid=\"").append(uuid).append("\" data-name=\"").append(name).append("\"></canvas>")
+                .append("<img id=\"inv-skin-fallback\" hidden alt=\"\" style=\"max-height:320px;image-rendering:pixelated\"></div>")
+                .append("<div style=\"position:relative;text-align:center\"><div style=\"font-size:28px;line-height:36px;font-weight:800;font-variation-settings:'wdth' 125\">").append(name).append("</div>")
+                .append("<div style=\"display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:6px\"><span style=\"height:28px;padding:0 12px;border-radius:14px;background:var(--bg);color:var(--on);display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600\"><span class=\"material-symbols-rounded\" style=\"font-size:16px\">public</span>")
+                .append(M3.esc(player.getWorld().getName())).append("</span><span style=\"height:28px;padding:0 12px;border-radius:14px;background:var(--bg);color:var(--on);display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600\"><span class=\"material-symbols-rounded\" style=\"font-size:16px;color:var(--e)\">favorite</span>")
+                .append(M3.f1(player.getHealth())).append("</span><span style=\"height:28px;padding:0 12px;border-radius:14px;background:var(--bg);color:var(--on);display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600\"><span class=\"material-symbols-rounded\" style=\"font-size:16px;color:var(--warn)\">restaurant</span>")
+                .append(player.getFoodLevel()).append("</span></div></div>")
+                .append("<div style=\"display:flex;gap:2px;position:relative\"><button type=\"button\" id=\"inv-rotate\" aria-pressed=\"true\" style=\"height:40px;padding:0 14px;border:0;border-radius:20px 6px 6px 20px;background:var(--bg);color:var(--on);display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer\"><span class=\"material-symbols-rounded\" style=\"font-size:18px\">360</span>Rotate</button>")
+                .append("<button type=\"button\" id=\"inv-anim\" style=\"height:40px;padding:0 14px;border:0;border-radius:6px 20px 20px 6px;background:var(--bg);color:var(--on);display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer\"><span class=\"material-symbols-rounded\" style=\"font-size:18px\">directions_walk</span>Walk</button></div>")
+                .append("</section>");
+
+        html.append("<div style=\"display:flex;flex-direction:column;gap:16px;min-width:0\"><div style=\"display:flex;gap:2px;flex-wrap:wrap\">")
+                .append(tabLink(base + "/inventory", "backpack", "Inventory", inventory, true))
+                .append(tabLink(base + "/enderchest", "inventory_2", "Ender chest", !inventory, false))
+                .append("<span style=\"flex:1\"></span>").append(M3.linkButton("outline", "person", "Profile", base + "/profile", null)).append("</div>")
+                .append("<section style=\"background:var(--scl);border-radius:32px;padding:20px;display:flex;flex-direction:column;gap:8px;overflow-x:auto\">").append(slots).append("</section>")
+                .append(give).append("</div></div>");
+
+        html.append("<script>(function(){var c=document.getElementById('inv-skin'),fb=document.getElementById('inv-skin-fallback'),viewer=null;if(!c)return;\n")
+                .append("m3.skin3d({canvas:c,img:fb,name:c.getAttribute('data-name'),uuid:c.getAttribute('data-uuid'),width:260,height:340}).then(function(v){viewer=v;});\n")
+                .append("var rot=document.getElementById('inv-rotate'),anim=document.getElementById('inv-anim'),walking=false;function paint(b,on){b.style.background=on?'var(--p)':'var(--bg)';b.style.color=on?'var(--op)':'var(--on)';}paint(rot,true);\n")
+                .append("rot.addEventListener('click',function(){if(!viewer)return;viewer.autoRotate=!viewer.autoRotate;paint(rot,viewer.autoRotate);});\n")
+                .append("anim.addEventListener('click',function(){if(!viewer)return;walking=!walking;viewer.animation=walking?new skinview3d.WalkingAnimation():new skinview3d.IdleAnimation();paint(anim,walking);});\n")
+                .append("})();</script>");
+        return html.toString();
+    }
+
+    private static String tabLink(String href, String icon, String text, boolean on, boolean first) {
+        String radius = on ? "24px" : first ? "24px 8px 8px 24px" : "8px 24px 24px 8px";
+        return "<a href=\"" + href + "\" data-m3-soft class=\"m3b\" style=\"height:48px;padding:0 18px;border-radius:" + radius + ";background:" + (on ? "var(--p)" : "var(--sch)") + ";color:" + (on ? "var(--op)" : "var(--onv)")
+                + ";font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px\"" + (on ? "" : " style-hover=\"border-radius:16px\"") + "><span class=\"material-symbols-rounded\" style=\"font-size:20px;font-variation-settings:'FILL' " + (on ? "1" : "0") + "\">" + icon + "</span>" + text + "</a>";
+    }
+
+    private static String label(String text) {
+        return "<div style=\"font-size:12px;font-weight:600;letter-spacing:.6px;color:var(--onv);text-transform:uppercase;padding:8px 0 2px\">" + M3.esc(text) + "</div>";
+    }
+
+    private static String slot(ItemStack item, String tooltip, String placeholderIcon) {
         if (item == null || item.getType() == Material.AIR) {
-            return "<div class='w-12 h-12 rounded-lg bg-slate-800/60 border border-slate-700/50 flex items-center justify-center'"
-                    +
-                    (tooltip != null ? " title='" + tooltip + "'" : "") + "></div>\n";
+            return "<div class=\"inv-slot\"" + (tooltip != null ? " title=\"" + M3.esc(tooltip) + "\"" : "") + ">"
+                    + (placeholderIcon == null ? "" : "<span class=\"material-symbols-rounded\" style=\"font-size:22px;color:var(--olv)\">" + placeholderIcon + "</span>") + "</div>";
         }
-
         String itemName = formatMaterialName(item.getType().name());
         int amount = item.getAmount();
         String materialKey = item.getType().getKey().getKey();
-
-        String displayTooltip = tooltip != null ? tooltip + ": " + itemName : itemName;
-        if (amount > 1)
-            displayTooltip += " x" + amount;
-
-        String iconUrl = "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.21.1/assets/minecraft/textures/item/"
-                + materialKey + ".png";
-        String blockUrl = "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.21.1/assets/minecraft/textures/block/"
-                + materialKey + ".png";
-        String color = getItemColor(item.getType());
-
-        return "<div class='w-12 h-12 rounded-lg " + color
-                + " border border-slate-600/50 flex items-center justify-center relative group " + slotInteraction + "' title='"
-                + displayTooltip + "'>\n" +
-                "<img src='" + iconUrl + "' alt='" + itemName + "' class='w-8 h-8 pixelated' onerror=\"this.src='"
-                + blockUrl
-                + "';this.onerror=function(){this.style.display='none';this.nextElementSibling.style.display='flex';}\">\n"
-                +
-                "<span class='text-[9px] font-bold text-white text-center hidden items-center justify-center absolute inset-0 leading-tight px-0.5'>"
-                + itemName.substring(0, Math.min(itemName.length(), 8)) + "</span>\n" +
-                (amount > 1
-                        ? "<span class='absolute bottom-0 right-0.5 text-xs font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,1)]'>"
-                                + amount + "</span>\n"
-                        : "")
-                +
-                "</div>\n";
+        String tip = (tooltip != null ? tooltip + ": " : "") + itemName + (amount > 1 ? " ×" + amount : "")
+                + (item.getEnchantments().isEmpty() ? "" : " (enchanted)");
+        String iconUrl = "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.21.1/assets/minecraft/textures/item/" + texture(materialKey) + ".png";
+        String blockUrl = "https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/1.21.1/assets/minecraft/textures/block/" + texture(materialKey) + ".png";
+        return "<div class=\"inv-slot has-item\" title=\"" + M3.esc(tip) + "\" style=\"background:" + tint(item) + "\">"
+                + "<img src=\"" + iconUrl + "\" alt=\"" + M3.esc(itemName) + "\" loading=\"lazy\" onerror=\"this.onerror=function(){this.nextElementSibling.style.display='grid';this.remove();};this.src='" + blockUrl + "';\">"
+                + "<i style=\"position:absolute;inset:0;display:none;place-items:center\">" + M3.esc(itemName.length() > 10 ? itemName.substring(0, 10) : itemName) + "</i>"
+                + (amount > 1 ? "<b>" + amount + "</b>" : "") + "</div>";
     }
 
-    private static String renderAddItemSection(String playerName, String action, String materialPlaceholder,
-            String focusClass, String buttonClasses, boolean canInventoryWrite) {
-        String disabledAttrs = canInventoryWrite ? "" : " disabled";
-        String disabledInputStyle = canInventoryWrite ? "" : " opacity-50 cursor-not-allowed";
-        String disabledButtonStyle = canInventoryWrite ? "" : " bg-slate-700 text-slate-400 cursor-not-allowed";
-        String buttonStyle = canInventoryWrite
-                ? "px-4 py-2 rounded-lg " + buttonClasses + " text-white font-semibold transition-colors text-sm"
-                : "px-4 py-2 rounded-lg text-white font-semibold transition-colors text-sm" + disabledButtonStyle;
-        String readOnlyHint = canInventoryWrite ? ""
-                : "<p class='text-xs text-slate-500 mb-3'>Read-only access: you can view items, but not add new ones.</p>\n";
+    /** Items that render with another item's texture in the asset pack. */
+    private static String texture(String key) {
+        return switch (key) {
+            case "enchanted_golden_apple" -> "golden_apple";
+            case "enchanted_book" -> "enchanted_book";
+            case "debug_stick" -> "stick";
+            default -> key;
+        };
+    }
 
-        return "<div class='p-6 border-t border-white/5'>\n" +
-                "<h3 class='text-sm font-medium text-slate-400 mb-3 uppercase tracking-wider'>Add Item</h3>\n" +
-                readOnlyHint +
-                "<form action='/action' method='post' class='flex gap-2 items-end" + (canInventoryWrite ? "" : " opacity-80") + "'>\n" +
-                "<input type='hidden' name='action' value='" + action + "'>\n" +
-                "<input type='hidden' name='player' value='" + playerName + "'>\n" +
-                "<div class='flex-1'>\n" +
-                "<label class='text-xs text-slate-500 block mb-1'>Material</label>\n" +
-                "<input type='text' name='material' placeholder='" + materialPlaceholder + "' required" + disabledAttrs +
-                " class='w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 " +
-                focusClass + " outline-none" + disabledInputStyle + "'>\n" +
-                "</div>\n" +
-                "<div class='w-20'>\n" +
-                "<label class='text-xs text-slate-500 block mb-1'>Amount</label>\n" +
-                "<input type='number' name='amount' value='1' min='1' max='64'" + disabledAttrs +
-                " class='w-full bg-slate-800 border border-slate-600 rounded-lg px-3 py-2 text-sm text-white " +
-                focusClass + " outline-none" + disabledInputStyle + "'>\n" +
-                "</div>\n" +
-                "<button" + disabledAttrs + " class='" + buttonStyle + "'>Give</button>\n" +
-                "</form>\n" +
-                "</div>\n";
+    private static String tint(ItemStack item) {
+        String name = item.getType().name().toLowerCase(Locale.ROOT);
+        String color;
+        if (!item.getEnchantments().isEmpty() || name.contains("enchanted")) color = "var(--t)";
+        else if (name.contains("netherite")) color = "var(--onv)";
+        else if (name.contains("diamond")) color = "var(--p)";
+        else if (name.contains("gold")) color = "var(--warn)";
+        else if (name.contains("emerald")) color = "var(--ok)";
+        else if (name.contains("redstone")) color = "var(--e)";
+        else if (name.contains("lapis")) color = "var(--t)";
+        else if (item.getType().isEdible()) color = "var(--warn)";
+        else return "var(--sch)";
+        return "color-mix(in srgb," + color + " 22%,var(--sch))";
+    }
+
+    private static String giveSection(String playerName, String action, String placeholder, boolean canWrite) {
+        String dis = canWrite ? "" : " disabled";
+        return M3.section("add_box", "Give item", null,
+                (canWrite ? "" : M3.banner("lock", "Read-only access: you can view items, but not add new ones.", "info"))
+                        + "<form action=\"/action\" method=\"post\" data-toast=\"Item given\" style=\"display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:8px 0 0\">"
+                        + M3.hidden("action", action) + M3.hidden("player", playerName)
+                        + "<div style=\"flex:1 1 220px;min-width:0\">" + M3.field("Material", "<input type=\"text\" name=\"material\" placeholder=\"" + placeholder + "\" required autocomplete=\"off\" spellcheck=\"false\"" + dis + ">", null) + "</div>"
+                        + "<div style=\"width:110px\">" + M3.field("Amount", "<input type=\"number\" name=\"amount\" value=\"1\" min=\"1\" max=\"64\"" + dis + ">", null) + "</div>"
+                        + M3.button("filled", "redeem", "Give", canWrite ? null : "disabled") + "</form>");
+    }
+
+    private static String notFound(String playerName, String what) {
+        String body = "<div style=\"max-width:520px;margin:48px auto 0;background:var(--scl);border-radius:32px;padding:16px;display:flex;flex-direction:column;gap:12px\">"
+                + M3.empty("person_off", "Player not online", M3.stripFormatting(playerName == null ? "" : playerName) + " must be online to view the " + what.toLowerCase(Locale.ROOT) + ".")
+                + "<div style=\"display:flex;justify-content:center;gap:8px\">" + M3.linkButton("tonal", "person", "Open profile", "/players/" + M3.esc(playerName) + "/profile", null)
+                + M3.linkButton("filled", "group", "All players", "/players", null) + "</div></div>";
+        return HtmlTemplate.page("Player Not Found", "/players", body,
+                new HtmlTemplate.Header("profile", what, playerName == null ? "Player" : playerName, "/players"));
     }
 
     private static String formatMaterialName(String name) {
-        String[] parts = name.toLowerCase().split("_");
+        String[] parts = name.toLowerCase(Locale.ROOT).split("_");
         StringBuilder result = new StringBuilder();
         for (String part : parts) {
-            if (result.length() > 0)
-                result.append(" ");
+            if (part.isEmpty()) continue;
+            if (result.length() > 0) result.append(" ");
             result.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
         }
         return result.toString();
-    }
-
-    private static String getItemColor(Material material) {
-        String name = material.name().toLowerCase();
-        if (name.contains("netherite"))
-            return "bg-gradient-to-br from-slate-700 to-slate-900";
-        if (name.contains("diamond"))
-            return "bg-gradient-to-br from-cyan-500/40 to-cyan-700/40";
-        if (name.contains("gold"))
-            return "bg-gradient-to-br from-yellow-500/40 to-amber-600/40";
-        if (name.contains("iron"))
-            return "bg-gradient-to-br from-slate-400/40 to-slate-500/40";
-        if (name.contains("emerald"))
-            return "bg-gradient-to-br from-emerald-500/40 to-emerald-700/40";
-        if (name.contains("redstone"))
-            return "bg-gradient-to-br from-rose-500/40 to-rose-700/40";
-        if (name.contains("lapis"))
-            return "bg-gradient-to-br from-blue-500/40 to-blue-700/40";
-        if (name.contains("coal"))
-            return "bg-slate-800";
-        if (name.contains("leather"))
-            return "bg-gradient-to-br from-amber-700/40 to-amber-800/40";
-        if (name.contains("enchanted") || name.contains("book"))
-            return "bg-gradient-to-br from-purple-500/40 to-purple-700/40";
-        if (material.isEdible())
-            return "bg-gradient-to-br from-orange-500/30 to-orange-600/30";
-        return "bg-slate-700/50";
     }
 }

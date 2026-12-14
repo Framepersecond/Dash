@@ -18,16 +18,20 @@ import dash.api.ApiSettings;
 import dash.api.DashApiProvider;
 import dash.api.ReadApiHandler;
 import dash.web.*;
-import dash.ai.AiAgentManager;
 import com.google.gson.JsonObject;
+import dash.data.AutopilotEngine;
+import dash.data.AutopilotModels;
 import dash.data.GuardianDataManager;
 import dash.data.IntelligenceManager;
 import dash.data.OperationsManager;
+import dash.feature.FeatureHttp;
+import dash.feature.FeatureRegistry;
 import dash.guardian.GuardianActionService;
 import dash.integration.CoreProtectBridge;
 import dash.bridge.ConsoleCatcher;
 import dash.bridge.BridgeSecurity;
 import dash.security.BasePath;
+import dash.security.ClientIp;
 import dash.security.HttpSecurity;
 import dash.security.LoginRateLimiter;
 import dash.security.DiscordWebhookPolicy;
@@ -56,7 +60,6 @@ import javax.crypto.spec.SecretKeySpec;
 public class AdminWebServer {
 
     private static final String SESSION_COOKIE_NAME = "dash_auth";
-    private static final String BETA_FEATURES_CONFIG_KEY = "beta.enabled";
     private static final long SESSION_TTL_MS = 3600000L;
     private static final long SSO_SIGNATURE_MAX_AGE_SECONDS = 300L;
 
@@ -64,26 +67,83 @@ public class AdminWebServer {
     private final WebAuth auth;
     private final OperationsManager operationsManager;
     private final IntelligenceManager intelligenceManager;
-    private final AiAgentManager aiAgentManager;
+    /** Created by {@link #startAutopilot()}; null when the engine could not be built (the endpoints then answer 503). */
+    private volatile AutopilotHost autopilot;
+    /** Feature modules (dash.feature): registry, platform services and the HTTP gate; see startFeatures(). */
+    private final FeatureRegistry features;
+    private final FeatureHostImpl featureHost;
+    private final FeatureHttp featureHttp;
+    private final dash.mfa.TwoFactorService twoFactor;
+    private final dash.mfa.TwoFactorHttp twoFactorHttp;
+    private final dash.sessions.DeviceTracker deviceTracker;
+    private final dash.sessions.SessionAccess sessionAccess = new WebSessionAccess();
     private HttpServer server;
+    // IP allow-list + trusted proxies (Wave 2 / H3); created in start(), read by the filter and getClientIp.
+    private volatile dash.access.PanelAccess panelAccess;
     private ExecutorService httpExecutor;
     private final int port;
     private final Map<String, SessionInfo> sessions = new ConcurrentHashMap<>();
-    private final Map<String, Long> usedSsoSignatures = new ConcurrentHashMap<>();
+    /** Sessions carried over from before a restart, keyed by token hash until their browser comes back. */
+    private final Map<String, dash.security.SessionStore.Saved> restoredSessions = new ConcurrentHashMap<>();
+    // One replay cache for both SSO entry points (/sso and the signed query on any page), so a signature that was
+    // consumed on one path cannot be replayed on the other.
+    private final Map<String, Long> usedSsoSignatures = dash.web.SsoAuthHandler.replayCache();
     private final LoginRateLimiter loginRateLimiter = new LoginRateLimiter(
             5, Duration.ofMinutes(15), Duration.ofMinutes(15));
+    // Registration codes and the owner 2FA code are guessable secrets: allow only a few attempts per address.
+    private final LoginRateLimiter registrationRateLimiter = new LoginRateLimiter(
+            5, Duration.ofMinutes(15), Duration.ofMinutes(15));
+    // Anonymous public pages: bounded request rate per address, a short cache for the status page and a lock after
+    // repeated wrong report tokens.
+    private final dash.security.HitRateLimiter publicPageLimiter = new dash.security.HitRateLimiter(60, Duration.ofMinutes(1));
+    private final dash.security.HitRateLimiter reportSubmitLimiter = new dash.security.HitRateLimiter(10, Duration.ofMinutes(1));
+    private final LoginRateLimiter reportTokenLimiter = new LoginRateLimiter(
+            10, Duration.ofMinutes(10), Duration.ofMinutes(10));
+    private volatile IntelligenceManager.PublicStatus cachedPublicStatus;
+    private volatile long cachedPublicStatusAt;
+    // Password spraying: many different user names from one address never trip the per-name limiter above.
+    // Many addresses (proxies, an IPv6 /64) against one account: a per-name budget independent of the address.
+    private final LoginRateLimiter loginUserRateLimiter = new LoginRateLimiter(
+            50, Duration.ofMinutes(15), Duration.ofMinutes(5));
+    private final LoginRateLimiter loginIpRateLimiter = new LoginRateLimiter(
+            30, Duration.ofMinutes(15), Duration.ofMinutes(15));
+
+    private static final java.security.SecureRandom SESSION_ID_RANDOM = new java.security.SecureRandom();
+
+    /** Public id of a session in the session overview; unrelated to the cookie token. */
+    private static String newSessionId() {
+        byte[] raw = new byte[12];
+        SESSION_ID_RANDOM.nextBytes(raw);
+        return HexFormat.of().formatHex(raw);
+    }
 
     private static class SessionInfo {
+        final String id;
         final String username;
         final long expiresAt;
         final boolean bridgeBound;
         final String bridgeSecretSnapshot;
+        final long createdAt;
+        final String userAgent;
+        final String ip;
+        volatile long lastSeen;
 
         SessionInfo(String username, long expiresAt, boolean bridgeBound, String bridgeSecretSnapshot) {
+            this(newSessionId(), username, expiresAt, bridgeBound, bridgeSecretSnapshot, System.currentTimeMillis(),
+                    System.currentTimeMillis(), "", "");
+        }
+
+        SessionInfo(String id, String username, long expiresAt, boolean bridgeBound, String bridgeSecretSnapshot, long createdAt,
+                long lastSeen, String userAgent, String ip) {
+            this.id = id == null || id.isBlank() ? newSessionId() : id;
             this.username = username;
             this.expiresAt = expiresAt;
             this.bridgeBound = bridgeBound;
             this.bridgeSecretSnapshot = bridgeSecretSnapshot == null ? "" : bridgeSecretSnapshot.trim();
+            this.createdAt = createdAt;
+            this.lastSeen = lastSeen;
+            this.userAgent = userAgent == null ? "" : userAgent;
+            this.ip = ip == null ? "" : ip;
         }
     }
 
@@ -99,11 +159,150 @@ public class AdminWebServer {
                 plugin.getDataFolder().toPath().resolve("intelligence"),
                 Bukkit.getWorldContainer().toPath(),
                 "Paper");
-        this.aiAgentManager = new AiAgentManager(plugin.getDataFolder().toPath().resolve("ai"));
+        this.features = FeatureRegistry.production(this::isCoreAction);
+        this.featureHost = new FeatureHostImpl(plugin, intelligenceManager, this::userHasWebPermission, auth::isMainAdmin,
+                auth::userExists);
+        this.featureHttp = new FeatureHttp(features, featureHost, new FeatureServices());
+        // Plugin update manager: the Paper adapter and the MCP tools must exist before start() builds the MCP service.
+        dash.update.UpdateBackend.Holder.install(new PaperUpdateBackend(plugin, intelligenceManager));
+        dash.update.UpdateTools.register();
+        this.twoFactor = dash.mfa.TwoFactorService.forDir(plugin.getDataFolder().toPath());
+        this.twoFactor.setAudit((action, detail, actor, ip) -> WebActionLogger.log(action, detail,
+                actor == null || actor.isBlank() ? null : actor, ip == null || ip.isBlank() ? null : ip));
+        this.twoFactor.setPasswordCheck(auth::check);
+        this.twoFactor.setDirectory(new TwoFactorDirectory());
+        this.twoFactorHttp = new dash.mfa.TwoFactorHttp(twoFactor, new TwoFactorServices());
+        dash.web.LoginPage.passkeyAvailable = twoFactor::anyPasskey;
+        this.deviceTracker = new dash.sessions.DeviceTracker(plugin.getDataFolder().toPath().resolve("devices.dat"),
+                new SessionDirectory(),
+                (action, detail, actor, ip) -> WebActionLogger.log(action, detail,
+                        actor == null || actor.isBlank() ? null : actor, ip == null || ip.isBlank() ? null : ip),
+                this::notifySecurityEvent);
+        dash.securitycheck.SecurityPlatform.Holder.install(new PaperSecurityPlatform(plugin));
+        // A reset of somebody's second factor ends all their sessions: whoever held the old state loses it.
+        this.twoFactor.setOnReset(user -> {
+            int ended = sessionAccess.revokeAll(user);
+            WebActionLogger.log("SESSIONS_ENDED_2FA_RESET", "user=" + user + " count=" + ended, null, null);
+        });
+    }
+
+    /** Webhook event {@code security}: new devices and similar security news. */
+    private void notifySecurityEvent(String title, String message) {
+        try {
+            DiscordWebhookManager hooks = Dash.getDiscordWebhookManager();
+            if (hooks != null) {
+                hooks.dispatchEmbed(DiscordWebhookManager.EVENT_SECURITY, title, message, 0xF59E0B);
+            }
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("Security notification could not be sent: " + ex.getMessage());
+        }
+    }
+
+    private final class SessionDirectory implements dash.sessions.DeviceTracker.Directory {
+        @Override
+        public boolean isAdmin(String user) {
+            if (auth.isMainAdmin(user)) {
+                return true;
+            }
+            WebAuth.UserInfo info = auth.getUsers().get(user);
+            return info != null && info.role() != null
+                    && (info.role().equalsIgnoreCase("ADMIN") || info.role().equalsIgnoreCase("MAIN_ADMIN"));
+        }
+
+        @Override
+        public String mainAdmin() {
+            return auth.getMainAdmin();
+        }
+    }
+
+    /** The live sessions as the overview module sees them. */
+    private final class WebSessionAccess implements dash.sessions.SessionAccess {
+        private List<Entry> collect(String onlyUser) {
+            long now = System.currentTimeMillis();
+            List<Entry> out = new ArrayList<>();
+            sessions.forEach((token, s) -> {
+                if (s.expiresAt > now && (onlyUser == null || onlyUser.equalsIgnoreCase(s.username))) {
+                    out.add(new Entry(s.id, s.username, s.userAgent, s.ip, s.createdAt, s.lastSeen, s.expiresAt, s.bridgeBound));
+                }
+            });
+            restoredSessions.values().forEach(saved -> {
+                if (saved.expiresAt() > now && !saved.id().isEmpty() && auth.getUsers().containsKey(saved.username())
+                        && (onlyUser == null || onlyUser.equalsIgnoreCase(saved.username()))) {
+                    out.add(new Entry(saved.id(), saved.username(), saved.userAgent(), saved.ip(), saved.created(), saved.lastSeen(),
+                            saved.expiresAt(), false));
+                }
+            });
+            out.sort((a, b) -> Long.compare(b.lastSeen(), a.lastSeen()));
+            return out;
+        }
+
+        @Override
+        public List<Entry> list(String user) {
+            return user == null ? List.of() : collect(user);
+        }
+
+        @Override
+        public List<Entry> listAll() {
+            return collect(null);
+        }
+
+        @Override
+        public boolean revoke(String id) {
+            if (id == null || id.isBlank()) {
+                return false;
+            }
+            boolean live = sessions.entrySet().removeIf(e -> e.getValue().id.equals(id));
+            boolean restored = restoredSessions.values().removeIf(saved -> id.equals(saved.id()));
+            return live || restored;
+        }
+
+        @Override
+        public int revokeOthers(String user, String exceptId) {
+            return endSessions(user, exceptId);
+        }
+
+        @Override
+        public int revokeAll(String user) {
+            return endSessions(user, null);
+        }
+
+        @Override
+        public dash.sessions.DeviceTracker devices() {
+            return deviceTracker;
+        }
+    }
+
+    /** Ends the sessions of {@code user} except the one with id {@code exceptId}; returns how many were ended. */
+    private int endSessions(String user, String exceptId) {
+        if (user == null || user.isBlank()) {
+            return 0;
+        }
+        int[] ended = {0};
+        sessions.entrySet().removeIf(e -> {
+            boolean hit = user.equalsIgnoreCase(e.getValue().username) && !e.getValue().id.equals(exceptId);
+            if (hit) {
+                ended[0]++;
+            }
+            return hit;
+        });
+        restoredSessions.values().removeIf(saved -> {
+            boolean hit = user.equalsIgnoreCase(saved.username()) && !saved.id().equals(exceptId);
+            if (hit) {
+                ended[0]++;
+            }
+            return hit;
+        });
+        return ended[0];
     }
 
     public void start() {
         ConsoleLogAppender.register();
+        dash.security.SessionStore.load(sessionFile()).forEach((hash, saved) -> restoredSessions.put(hash, saved.id().isEmpty()
+                ? new dash.security.SessionStore.Saved(saved.username(), saved.expiresAt(), newSessionId(), 0L, 0L, "", "") : saved));
+        dash.sessions.SessionAccess.Holder.install(sessionAccess);
+        panelAccess = new dash.access.PanelAccess(new ConfigPanelAccessStore(),
+                (action, detail, ip) -> WebActionLogger.log(action, detail, "anonymous", ip), System::currentTimeMillis);
+        dash.access.PanelAccess.Holder.install(panelAccess);
         ensureUpdaterConfigStructure();
         PluginBrowserPage.recordStartupScan(
                 Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize(),
@@ -112,11 +311,20 @@ public class AdminWebServer {
                 "bukkit");
 
         try {
-            server = HttpServer.create(new InetSocketAddress(port), 0);
+            // IP allow-list (Wave 2 / H3): every context of this server runs the allow-list filter before its handler.
+            server = dash.access.PanelAccessFilter.guard(HttpServer.create(new InetSocketAddress(port), 0), this::clientIpMode);
 
-            server.createContext(BundledStyles.PATH, this::serveBundledStyles);
             server.createContext(BundledMotion.SCRIPT_PATH, this::serveBundledMotionScript);
             server.createContext(BundledMotion.STYLE_PATH, this::serveBundledMotionStyle);
+            server.createContext("/updates/check", new UpdateCheckHandler());
+            server.createContext(BundledM3.STYLE_PATH, t -> serveBundledAsset(t, BundledM3.style(),
+                    "text/css; charset=utf-8", "Design stylesheet unavailable"));
+            server.createContext(BundledM3.ELEMENTS_PATH, t -> serveBundledAsset(t, BundledM3.elements(),
+                    "text/javascript; charset=utf-8", "Design elements unavailable"));
+            server.createContext(BundledM3.RUNTIME_PATH, t -> serveBundledAsset(t, BundledM3.runtime(),
+                    "text/javascript; charset=utf-8", "Design runtime unavailable"));
+        server.createContext(dash.web.I18n.runtimePath(), t -> serveBundledAsset(t, dash.web.I18n.runtime(), "text/javascript; charset=utf-8", "Language runtime unavailable"));
+        server.createContext(dash.web.I18n.ASSET_PREFIX, t -> serveBundledAsset(t, dash.web.I18n.dictionaryForPath(t.getRequestURI().getPath()), "text/javascript; charset=utf-8", "Language pack unavailable"));
             registerReadApi();
             server.createContext("/", new PageHandler());
             server.createContext("/login", new PageHandler());
@@ -147,13 +355,15 @@ public class AdminWebServer {
             server.createContext("/updates", new PageHandler());
 
             server.createContext("/api/console", new ConsoleApiHandler());
-            server.createContext("/api/health", new HealthApiHandler());
-            server.createContext("/api/server/state", new HealthApiHandler());
-            server.createContext("/api/ping", new HealthApiHandler());
-            server.createContext("/api/logout", new LogoutApiHandler());
-            server.createContext("/api/stats", new StatsApiHandler());
+            server.createContext("/api/health", exactPath("/api/health", new HealthApiHandler()));
+            server.createContext("/api/server/state", exactPath("/api/server/state", new HealthApiHandler()));
+            server.createContext("/api/ping", exactPath("/api/ping", new HealthApiHandler()));
+            server.createContext("/api/restart-info", exactPath("/api/restart-info", new RestartInfoHandler()));
+            server.createContext("/api/logout", exactPath("/api/logout", new LogoutApiHandler()));
+            server.createContext("/api/stats", exactPath("/api/stats", new StatsApiHandler()));
             server.createContext("/api/stats/history", new StatsHistoryHandler());
             server.createContext("/api/guardian", new GuardianApiHandler());
+            server.createContext("/api/autopilot", exactPath("/api/autopilot", new AutopilotApiHandler()));
             server.createContext("/api/settings", new SettingsApiHandler());
             server.createContext("/api/plugin-browser/search", new PluginBrowserSearchHandler());
             server.createContext("/api/files/save", new FileSaveHandler());
@@ -171,8 +381,11 @@ public class AdminWebServer {
             server.createContext("/api/bridge/rotate-secret", new BridgeSecretRotationHandler());
             server.createContext("/api/webhook/approve", new WebhookApproveHandler());
             server.createContext("/api/ui-language", new UiLanguageHandler());
-            server.createContext("/api/ai", new AiApiHandler());
             server.createContext("/sso", new SsoAuthHandler(plugin, auth, this));
+            // Feature modules: their routes and API endpoints (a path the panel already serves switches that module off).
+            featureHttp.mount(server);
+            featureHttp.publicSite().apply(); // the optional public website listener (public-site.enabled)
+            server.createContext("/webauthn", twoFactorHttp);
 
             server.createContext("/action", new ActionHandler());
 
@@ -181,7 +394,15 @@ public class AdminWebServer {
                 thread.setDaemon(true);
                 return thread;
             });
-            server.setExecutor(httpExecutor);
+            // Wrap the pool so the per-request audit actor never leaks to the next request on a pooled thread.
+            final ExecutorService pool = httpExecutor;
+            server.setExecutor(command -> pool.execute(() -> {
+                try {
+                    command.run();
+                } finally {
+                    WebActionLogger.clearActor();
+                }
+            }));
             server.start();
             plugin.getLogger().info("Web admin started on port " + port);
         } catch (IOException e) {
@@ -189,13 +410,100 @@ public class AdminWebServer {
         }
     }
 
+    private java.nio.file.Path sessionFile() {
+        return plugin.getDataFolder().toPath().resolve("sessions.dat");
+    }
+
+    /** Remembers signed-in (non-bridge) sessions as token hashes so a panel restart keeps people logged in. */
+    private void persistSessions() {
+        Map<String, dash.security.SessionStore.Saved> keep = new java.util.HashMap<>(restoredSessions);
+        sessions.forEach((token, session) -> {
+            if (!session.bridgeBound) {
+                keep.put(dash.security.SessionStore.hash(token), new dash.security.SessionStore.Saved(session.username, session.expiresAt,
+                        session.id, session.createdAt, session.lastSeen, session.userAgent, session.ip));
+            }
+        });
+        dash.security.SessionStore.save(sessionFile(), keep);
+    }
+
+    /**
+     * Creates the Autopilot engine on top of the intelligence manager and starts its single evaluation thread.
+     * A failure here only disables the Autopilot: the panel keeps running.
+     */
+    public synchronized void startAutopilot() {
+        if (autopilot != null) {
+            return;
+        }
+        try {
+            AutopilotHost host = new AutopilotHost(plugin, intelligenceManager);
+            host.start();
+            autopilot = host;
+        } catch (RuntimeException | LinkageError ex) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "Autopilot could not start: " + ex.getMessage(), ex);
+        }
+    }
+
+    public synchronized void stopAutopilot() {
+        AutopilotHost host = autopilot;
+        autopilot = null;
+        if (host != null) {
+            host.close();
+        }
+    }
+
+    /**
+     * Enables the feature modules (onEnable, background jobs) once the web server is up. A failing module never stops
+     * the panel: the registry isolates it and marks it failed.
+     */
+    public synchronized void startFeatures() {
+        try {
+            PaperOperations.install(plugin, intelligenceManager, (name, uuid) -> auth.findLinkedUser(name, uuid) != null,
+                    () -> autopilot == null ? null : autopilot.engine());
+            FeatureRegistry.install(features);
+            features.start(featureHost);
+        } catch (RuntimeException | LinkageError ex) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "Feature modules could not start: " + ex.getMessage(), ex);
+        }
+    }
+
+    /** Stops the module jobs and calls onDisable (reverse order); first step of the shutdown. Safe to call twice. */
+    public synchronized void stopFeatures() {
+        try {
+            features.stop();
+        } catch (RuntimeException | LinkageError ex) {
+            plugin.getLogger().log(java.util.logging.Level.WARNING, "Feature modules did not stop cleanly: " + ex.getMessage(), ex);
+        } finally {
+            PaperOperations.uninstall();
+            FeatureRegistry.uninstall(features);
+            dash.update.UpdateTools.unregister();
+            dash.update.UpdateBackend.Holder.uninstall(dash.update.UpdateBackend.Holder.current());
+            featureHost.close();
+        }
+    }
+
     public void stop() {
-        aiAgentManager.close();
-        if (server != null)
-            server.stop(0);
-        if (httpExecutor != null) {
-            httpExecutor.shutdownNow();
-            httpExecutor = null;
+        dash.sessions.SessionAccess.Holder.uninstall(sessionAccess);
+        dash.access.PanelAccess.Holder.uninstall(panelAccess);
+        featureHttp.publicSite().stop();
+        stopFeatures();
+        stopAutopilot();
+        // Close the listener first so a failure in the cleanup below can never leave a half-dead panel online.
+        try {
+            if (server != null)
+                server.stop(0);
+        } finally {
+            try {
+                if (httpExecutor != null) {
+                    httpExecutor.shutdownNow();
+                    httpExecutor = null;
+                }
+            } finally {
+                try {
+                    persistSessions();
+                } catch (RuntimeException ex) {
+                    plugin.getLogger().warning("Could not persist sessions on shutdown: " + ex.getMessage());
+                }
+            }
         }
     }
 
@@ -221,8 +529,16 @@ public class AdminWebServer {
         sessions.entrySet().removeIf(entry -> entry.getValue().expiresAt < now);
         String token = HttpSecurity.newSessionToken();
         boolean bridgeBound = bridgeSecretSnapshot != null && !bridgeSecretSnapshot.isBlank();
-        sessions.put(token, new SessionInfo(username, now + SESSION_TTL_MS, bridgeBound,
-                bridgeSecretSnapshot));
+        String userAgent = t.getRequestHeaders().getFirst("User-Agent");
+        userAgent = userAgent == null ? "" : userAgent.length() > 300 ? userAgent.substring(0, 300) : userAgent;
+        String clientIp = getClientIp(t);
+        sessions.put(token, new SessionInfo(newSessionId(), username, now + SESSION_TTL_MS, bridgeBound,
+                bridgeSecretSnapshot, now, now, userAgent, clientIp));
+        try {
+            deviceTracker.observe(username, userAgent, clientIp, loginCountry(t));
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("New-device check failed: " + ex.getMessage());
+        }
         t.getResponseHeaders().add(
                 "Set-Cookie",
                 SESSION_COOKIE_NAME + "=" + token + "; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax"
@@ -234,12 +550,139 @@ public class AdminWebServer {
     }
 
     private SessionInfo resolveSession(HttpExchange t) {
+        SessionInfo session = resolveSessionRaw(t);
+        return session != null && twoFactorBlocked(t, session.username) ? null : session;
+    }
+
+    private boolean twoFactorEnforced(String user) {
+        if (user == null || twoFactor.policy().mode() == dash.mfa.TwoFactorPolicy.Mode.OFF || !twoFactor.usable()) {
+            return false;
+        }
+        WebAuth.UserInfo info = auth.getUsers().get(user);
+        return twoFactor.standing(user, info == null ? "" : info.role(), info != null && info.bridgeUser())
+                == dash.mfa.TwoFactorPolicy.Standing.ENFORCED;
+    }
+
+    /** Pages and calls a user may still use while 2FA is required and not yet set up. */
+    private boolean twoFactorBlocked(HttpExchange t, String user) {
+        if (!twoFactorEnforced(user)) {
+            return false;
+        }
+        String path = t.getRequestURI().getPath();
+        return !(path.equals("/security") || path.startsWith("/security/") || path.startsWith("/webauthn/")
+                || path.equals("/action") || path.equals("/api/logout") || path.equals("/login") || path.equals("/status")
+                || path.equals("/report") || path.equals("/api/ping") || path.equals("/api/health"));
+    }
+
+    /** Start page after a sign-in: the security page while a required second factor is missing. */
+    private String landingAfterLogin(String user) {
+        WebAuth.UserInfo info = auth.getUsers().get(user);
+        dash.mfa.TwoFactorPolicy.Standing standing = twoFactor.standing(user, info == null ? "" : info.role(),
+                info != null && info.bridgeUser());
+        return standing == dash.mfa.TwoFactorPolicy.Standing.GRACE || standing == dash.mfa.TwoFactorPolicy.Standing.ENFORCED
+                ? "/security" : "/";
+    }
+
+    private void sendTwoFactorPage(HttpExchange t, String ticket, String error, int status) throws IOException {
+        t.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+        sendResponseWithStatus(t, status, dash.web.TwoFactorLoginPage.render(ticket == null ? "" : ticket, error,
+                twoFactor.ticketHasTotp(ticket), twoFactor.ticketHasPasskey(ticket)));
+    }
+
+    private final class TwoFactorDirectory implements dash.mfa.TwoFactorService.Directory {
+        @Override
+        public List<String> roles() {
+            return new ArrayList<>(auth.getRoleNames());
+        }
+
+        @Override
+        public List<String> users() {
+            return new ArrayList<>(auth.getUsers().keySet());
+        }
+
+        @Override
+        public String roleOf(String user) {
+            WebAuth.UserInfo info = auth.getUsers().get(user);
+            return info == null ? "" : info.role();
+        }
+
+        @Override
+        public boolean bridgeUser(String user) {
+            WebAuth.UserInfo info = auth.getUsers().get(user);
+            return info != null && info.bridgeUser();
+        }
+
+        @Override
+        public boolean mainAdmin(String user) {
+            return auth.isMainAdmin(user);
+        }
+
+        @Override
+        public boolean hasPassword(String user) {
+            return auth.userExists(user);
+        }
+    }
+
+    private final class TwoFactorServices implements dash.mfa.TwoFactorHttp.Services {
+        @Override
+        public String sessionUser(HttpExchange t) {
+            return getSessionUser(t);
+        }
+
+        @Override
+        public boolean sameOrigin(HttpExchange t) {
+            return HttpSecurity.isSameOriginMutation(t, configuredPublicPanelUrl());
+        }
+
+        @Override
+        public String clientIp(HttpExchange t) {
+            return getClientIp(t);
+        }
+
+        @Override
+        public void send(HttpExchange t, int status, String body) throws IOException {
+            sendResponseWithStatus(t, status, body);
+        }
+
+        @Override
+        public String publicUrl() {
+            return configuredPublicPanelUrl();
+        }
+
+        @Override
+        public boolean https() {
+            return configuredHttps();
+        }
+
+        @Override
+        public void startSession(HttpExchange t, String user, String method) {
+            setSession(t, user);
+            String ip = getClientIp(t);
+            WebActionLogger.log("LOGIN_2FA", "user=" + user + " method=" + method + " from " + ip, user, ip);
+            WebActionLogger.logLogin(user, ip);
+        }
+
+        @Override
+        public String landingFor(String user) {
+            return landingAfterLogin(user);
+        }
+    }
+
+    private SessionInfo resolveSessionRaw(HttpExchange t) {
         String token = getSessionToken(t);
         if (token == null) {
             return null;
         }
 
         SessionInfo session = sessions.get(token);
+        if (session == null && !restoredSessions.isEmpty()) {
+            dash.security.SessionStore.Saved saved = restoredSessions.remove(dash.security.SessionStore.hash(token));
+            if (saved != null && saved.expiresAt() > System.currentTimeMillis() && auth.getUsers().containsKey(saved.username())) {
+                session = new SessionInfo(saved.id(), saved.username(), saved.expiresAt(), false, null, saved.created(),
+                        saved.lastSeen(), saved.userAgent(), saved.ip());
+                sessions.put(token, session);
+            }
+        }
         if (session == null) {
             return null;
         }
@@ -254,6 +697,9 @@ public class AdminWebServer {
             return null;
         }
 
+        session.lastSeen = System.currentTimeMillis();
+        // From here on this request thread acts for that user: audit rows use it as their actor.
+        WebActionLogger.setActor(session.username);
         return session;
     }
 
@@ -293,12 +739,14 @@ public class AdminWebServer {
             return;
         }
         sessions.values().removeIf(session -> username.equalsIgnoreCase(session.username));
+        restoredSessions.values().removeIf(saved -> username.equalsIgnoreCase(saved.username()));
     }
 
     private void clearSession(HttpExchange t) {
         String token = getSessionToken(t);
         if (token != null) {
             sessions.remove(token);
+            restoredSessions.remove(dash.security.SessionStore.hash(token));
         }
         t.getResponseHeaders().add(
                 "Set-Cookie",
@@ -511,7 +959,47 @@ public class AdminWebServer {
     }
 
     private String getClientIp(HttpExchange t) {
-        return t.getRemoteAddress().getAddress().getHostAddress();
+        // One rule for the whole panel (audit, rate limits, sessions, allow-list): the configured trusted proxies.
+        dash.access.PanelAccess access = panelAccess;
+        return ClientIp.resolve(t, clientIpMode(), (access == null ? dash.access.PanelAccess.Holder.current() : access).trustedRule());
+    }
+
+    /** Country of a sign-in from Cloudflare's header, only when the request really came through Cloudflare (see LoginCountry). */
+    private String loginCountry(HttpExchange t) {
+        try {
+            String peer = t.getRemoteAddress() == null || t.getRemoteAddress().getAddress() == null ? ""
+                    : t.getRemoteAddress().getAddress().getHostAddress();
+            dash.access.PanelAccess access = dash.access.PanelAccess.Holder.current();
+            return dash.sessions.LoginCountry.resolve(peer, name -> t.getRequestHeaders().getFirst(name), clientIpMode(),
+                    access == null ? null : access.trustedRule());
+        } catch (RuntimeException ex) {
+            return "";
+        }
+    }
+
+    private ClientIp.Mode clientIpMode() {
+        return ClientIp.mode(plugin.getConfig().getString("proxy.client-ip", "auto"),
+                plugin.getConfig().getBoolean("proxy.trust-forwarded-headers", false));
+    }
+
+    /** Settings of the IP allow-list in config.yml ({@code features.ip-allowlist.*}, {@code proxy.trusted-proxies}). */
+    private final class ConfigPanelAccessStore implements dash.access.PanelAccess.Store {
+        @Override
+        public dash.access.PanelAccess.Settings load() {
+            return new dash.access.PanelAccess.Settings(plugin.getConfig().getBoolean("features.ip-allowlist.enabled", false),
+                    plugin.getConfig().getString("features.ip-allowlist.entries", ""),
+                    plugin.getConfig().getString("proxy.trusted-proxies", ""));
+        }
+
+        @Override
+        public void save(dash.access.PanelAccess.Settings settings) {
+            synchronized (plugin.getConfig()) {
+                plugin.getConfig().set("features.ip-allowlist.enabled", settings.enabled());
+                plugin.getConfig().set("features.ip-allowlist.entries", settings.entries());
+                plugin.getConfig().set("proxy.trusted-proxies", settings.trustedProxies());
+                plugin.saveConfig();
+            }
+        }
     }
 
     private boolean ensurePermission(HttpExchange t, String permission, boolean jsonResponse) throws IOException {
@@ -592,11 +1080,45 @@ public class AdminWebServer {
 
         String authHeader = t.getRequestHeaders().getFirst("Authorization");
         String secret = plugin.getConfig().getString("bridge.secret", "");
-        if (!BridgeSecurity.bearerMatchesSecret(authHeader, secret)) {
+        if (!bearerAccepted(t, authHeader, secret)) {
             sendResponseWithStatus(t, 401, "Unauthorized");
             return false;
         }
         return true;
+    }
+
+    // Bearer credentials are guessable secrets too: a handful of wrong ones per address locks that address out.
+    private final LoginRateLimiter bearerRateLimiter = new LoginRateLimiter(
+            10, Duration.ofMinutes(15), Duration.ofMinutes(15));
+
+    private boolean bearerAccepted(HttpExchange t, String authHeader, String secret) {
+        if (authHeader == null || authHeader.isBlank()) {
+            return false; // a browser without credentials is not a guessing attempt
+        }
+        String key = "bearer|" + getClientIp(t);
+        if (!bearerRateLimiter.isAllowed(key)) {
+            return false;
+        }
+        boolean accepted = BridgeSecurity.bearerMatchesSecret(authHeader, secret);
+        if (accepted) {
+            bearerRateLimiter.recordSuccess(key);
+        } else {
+            bearerRateLimiter.recordFailure(key);
+            WebActionLogger.log("BRIDGE_AUTH_FAILED", "path=" + t.getRequestURI().getPath() + " ip=" + getClientIp(t),
+                    "anonymous", getClientIp(t));
+        }
+        return accepted;
+    }
+
+    /** Serves {@code delegate} only for exactly {@code path}: a context also matches every longer path prefix. */
+    private HttpHandler exactPath(String path, HttpHandler delegate) {
+        return exchange -> {
+            if (!path.equals(exchange.getRequestURI().getPath())) {
+                sendResponseWithStatus(exchange, 404, "{\"error\":\"Not found\"}");
+                return;
+            }
+            delegate.handle(exchange);
+        };
     }
 
     private boolean isBridgeBearerAuthorized(HttpExchange t) {
@@ -605,15 +1127,35 @@ public class AdminWebServer {
         }
         String authHeader = t.getRequestHeaders().getFirst("Authorization");
         String secret = plugin.getConfig().getString("bridge.secret", "");
-        return BridgeSecurity.bearerMatchesSecret(authHeader, secret);
+        return bearerAccepted(t, authHeader, secret);
     }
 
     private class PageHandler implements HttpHandler {
         @Override
         public void handle(HttpExchange t) throws IOException {
+            HtmlTemplate.setUiLanguage(dash.web.I18n.resolve(null, t.getRequestHeaders().getFirst("Cookie"), t.getRequestHeaders().getFirst("Accept-Language")));
+            try {
+                handlePage(t);
+            } finally {
+                HtmlTemplate.clearUiLanguage();
+            }
+        }
+
+        private void handlePage(HttpExchange t) throws IOException {
             HttpSecurity.ensureContentType(t.getResponseHeaders(), HttpSecurity.HTML_UTF8);
             String path = t.getRequestURI().getPath();
             String query = t.getRequestURI().getQuery();
+
+            // A public module (status page) may take over a path the core serves; it answers only while it is switched on.
+            if (featureHttp.handlePublic(t)) {
+                return;
+            }
+
+            SessionInfo rawSession = resolveSessionRaw(t);
+            if (rawSession != null && twoFactorBlocked(t, rawSession.username)) {
+                redirect(t, "/security");
+                return;
+            }
 
             if (bootstrapBridgeSessionFromSignedQuery(t, path)) {
                 return;
@@ -624,8 +1166,21 @@ public class AdminWebServer {
                     sendResponseWithStatus(t, 404, "Feature disabled");
                     return;
                 }
-                sendResponse(t, IntelligencePage.renderPublicStatus(
-                        intelligenceManager.publicStatus(), "Paper server", 0L, List.of()));
+                if (!publicPageLimiter.allow("status|" + getClientIp(t))) {
+                    t.getResponseHeaders().set("Retry-After", "30");
+                    sendResponseWithStatus(t, 429, "Too many requests");
+                    return;
+                }
+                // Building the status opens several databases: reuse the result for a few seconds.
+                long statusNow = System.currentTimeMillis();
+                IntelligenceManager.PublicStatus publicStatus = cachedPublicStatus;
+                if (publicStatus == null || statusNow - cachedPublicStatusAt > 10_000L) {
+                    publicStatus = intelligenceManager.publicStatus();
+                    cachedPublicStatus = publicStatus;
+                    cachedPublicStatusAt = statusNow;
+                }
+                t.getResponseHeaders().set("Cache-Control", "public, max-age=10");
+                sendResponse(t, IntelligencePage.renderPublicStatus(publicStatus, "Paper server", 0L, List.of()));
                 return;
             }
 
@@ -636,6 +1191,14 @@ public class AdminWebServer {
                 }
                 String token = getQueryParam(query, "token");
                 String message = null;
+                String reportClient = getClientIp(t);
+                if (!publicPageLimiter.allow("report|" + reportClient)
+                        || ("POST".equalsIgnoreCase(t.getRequestMethod()) && !reportSubmitLimiter.allow("submit|" + reportClient))
+                        || !reportTokenLimiter.isAllowed(reportClient)) {
+                    t.getResponseHeaders().set("Retry-After", "60");
+                    sendResponseWithStatus(t, 429, "Too many requests");
+                    return;
+                }
                 if ("POST".equalsIgnoreCase(t.getRequestMethod())) {
                     Map<String, String> params = parseFormData(new String(readRequestBodyStrict(t, 24L * 1024L), StandardCharsets.UTF_8));
                     token = params.get("token");
@@ -649,6 +1212,12 @@ public class AdminWebServer {
                 } else if (!"GET".equalsIgnoreCase(t.getRequestMethod())) {
                     sendResponseWithStatus(t, 405, "Method not allowed");
                     return;
+                }
+                if (token != null && !token.isBlank()
+                        && PublicReportLinks.inspect(plugin.getDataFolder().toPath(), token) == null
+                        && (message == null || !message.startsWith("Report submitted"))) {
+                    // Wrong, expired or used token: counts toward the lock so tokens cannot be probed in bulk.
+                    reportTokenLimiter.recordFailure(reportClient);
                 }
                 sendResponse(t, PublicReportLinks.render(plugin.getDataFolder().toPath(), token, message));
                 return;
@@ -666,11 +1235,9 @@ public class AdminWebServer {
             }
 
             if (path.equals("/waiting-room")) {
+                // This page is reachable without a session, so the user parameter is display-only: the verified
+                // SSO paths (handleSso here and SsoAuthHandler) create the pending bridge entry before redirecting.
                 String pendingUser = getQueryParam(query, "user");
-                if (pendingUser != null && !pendingUser.isBlank()) {
-                    // Ensure pending bridge entries exist once a verified SSO user lands in waiting room.
-                    auth.getOrCreateBridgeUserForSso(pendingUser.trim());
-                }
                 sendResponse(t, WaitingRoomPage.render(pendingUser));
                 return;
             }
@@ -702,7 +1269,8 @@ public class AdminWebServer {
                 boolean sessionIsBridgeUser = sessionUserInfo != null && sessionUserInfo.bridgeUser();
                 String bridgeMasterUrl = plugin.getConfig().getString("bridge.master_url", "");
                 HtmlTemplate.setBridgeContext(sessionIsBridgeUser, bridgeMasterUrl);
-                HtmlTemplate.setUiLanguage(auth.getUserLanguage(sessionUser));
+                HtmlTemplate.setUiLanguagePreference(auth.getUserLanguage(sessionUser));
+                HtmlTemplate.setUiLanguage(dash.web.I18n.resolve(auth.getUserLanguage(sessionUser), t.getRequestHeaders().getFirst("Cookie"), t.getRequestHeaders().getFirst("Accept-Language")));
 
                 String requestedFeature = FeatureFlags.featureForPath(path);
                 if (requestedFeature != null && !FeatureFlags.enabled(requestedFeature)) {
@@ -768,22 +1336,17 @@ public class AdminWebServer {
                         html = IntelligencePage.renderUnavailable(incident);
                     }
                 } else if (path.equals("/ai")) {
-                    if (!ensurePermission(t, "dash.web.ai.read", false))
-                        return;
-                    WebAuth.UserInfo aiUser = auth.getUsers().get(sessionUser);
-                    String aiRole = aiUser == null ? "USER" : aiUser.role();
-                    html = AiPage.render(aiAgentManager, sessionUser, aiRole,
-                            auth.isMainAdmin(sessionUser),
-                            userHasWebPermission(sessionUser, "dash.web.ai.audit"),
-                            getQueryParam(query, "conversation"), getQueryParam(query, "msg"),
-                            "1".equals(getQueryParam(query, "setup")));
+                    // The internal Dash AI was removed; its page address now leads to the MCP "AI access" page.
+                    redirect(t, "/ai-access");
+                    return;
                 } else if (path.equals("/maintenance")) {
                     if (!ensurePermission(t, "dash.web.settings.read", false))
                         return;
                     String msg = getQueryParam(query, "msg");
                     html = MaintenancePage.render(msg);
                 } else if (path.equals("/doctor")) {
-                    redirect(t, "/ai");
+                    // The old standalone Doctor page was folded into Maintenance (crash diagnostics and repair actions).
+                    redirect(t, "/maintenance");
                     return;
                 } else if (path.equals("/staff")) {
                     if (!ensurePermission(t, "dash.web.stats.read", false))
@@ -832,15 +1395,28 @@ public class AdminWebServer {
                     } catch (Exception ex) {
                         plugin.getLogger().warning("Failed to render settings page: " + ex.getMessage());
                         html = HtmlTemplate.page("Settings", "/settings",
-                                "<main class=\"p-4 sm:p-6 flex-1 w-full\"><div class=\"rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-rose-200\">"
-                                        + "Settings are temporarily unavailable on this server type. Check missing config files and try again."
-                                        + "</div></main>");
+                                M3.banner("error", "Settings are temporarily unavailable on this server type. Check missing config files and try again.", "err"));
                     }
+                } else if (path.equals("/audit/export")) {
+                    if (!ensurePermission(t, "dash.web.audit.read", false))
+                        return;
+                    dash.data.AuditDataManager exportMgr = Dash.getAuditDataManager();
+                    String exportQuery = getQueryParam(query, "q");
+                    List<dash.data.AuditDataManager.AuditEntry> exportRows = exportMgr == null ? List.of()
+                            : exportQuery != null && !exportQuery.isBlank() ? exportMgr.searchLogs(exportQuery.trim(), 10_000, 0)
+                            : exportMgr.getRecentLogs(10_000, 0);
+                    WebActionLogger.log("AUDIT_EXPORT", "rows=" + exportRows.size() + " query=" + (exportQuery == null ? "" : exportQuery),
+                            sessionUser, getClientIp(t));
+                    t.getResponseHeaders().set("Content-Type", "text/csv; charset=utf-8");
+                    t.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"dash-audit.csv\"");
+                    t.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+                    sendResponse(t, AuditLogPage.csv(exportRows));
+                    return;
                 } else if (path.equals("/audit")) {
                     if (!ensurePermission(t, "dash.web.audit.read", false))
                         return;
                     String searchQ = getQueryParam(query, "q");
-                    html = AuditLogPage.render(searchQ);
+                    html = AuditLogPage.render(searchQ, parseInt(getQueryParam(query, "page"), 1));
                 } else if (path.equals("/plugin-settings")) {
                     if (!ensurePermission(t, "dash.web.pluginsettings.read", false))
                         return;
@@ -866,7 +1442,7 @@ public class AdminWebServer {
                         updatePrepared = updater.isUpdatePrepared();
                     }
                     html = UpdatesPage.render(currentVersion, latestVersion, updateAvailable, updatePrepared,
-                            updaterEnabled);
+                            updaterEnabled, updater == null ? null : updater.getLastCheckError());
                 } else if (path.equals("/files")) {
                     if (!ensurePermission(t, "dash.web.files.read", false))
                         return;
@@ -885,7 +1461,7 @@ public class AdminWebServer {
                     if (!ensurePermission(t, "dash.web.players.read", false))
                         return;
                     String playerName = path.replace("/players/", "").replace("/profile", "");
-                    html = PlayerProfilePage.render(playerName);
+                    html = PlayerProfilePage.render(playerName, auth);
                 } else if (path.startsWith("/players/") && path.endsWith("/teleport")) {
                     if (!ensurePermission(t, "dash.web.players.moderate", false))
                         return;
@@ -896,13 +1472,20 @@ public class AdminWebServer {
                         return;
                     String playerName = path.replace("/players/", "");
                     if (!playerName.isEmpty()) {
-                        html = PlayerProfilePage.render(playerName);
+                        html = PlayerProfilePage.render(playerName, auth);
                     } else {
                         html = PlayersPage.render(query, auth);
                     }
                 } else {
                     html = DashboardPage.render();
                 }
+            } catch (RuntimeException | LinkageError renderFailure) {
+                // Without this the JDK server just drops the connection: no log line, no page for the user.
+                plugin.getLogger().log(java.util.logging.Level.WARNING, "Page render failed for " + path, renderFailure);
+                sendResponseWithStatus(t, 500, "<!doctype html><meta charset=\"utf-8\"><title>Page error</title>"
+                        + "<body style=\"font-family:sans-serif;padding:32px\"><h1>This page could not be rendered</h1>"
+                        + "<p>The error was written to the server log.</p><p><a href=\"/\">Back to the dashboard</a></p></body>");
+                return;
             } finally {
                 HtmlTemplate.clearUiPermissions();
                 HtmlTemplate.clearBridgeContext();
@@ -914,32 +1497,41 @@ public class AdminWebServer {
         }
     }
 
-    private void serveRegistration(HttpExchange t) throws IOException {
-        String html = "<!DOCTYPE html><html class=\"dark\" lang=\"en\"><head><meta charset=\"utf-8\"/><title>Dash Setup</title>"
-                +
-                "<link rel=\"stylesheet\" href=\"/assets/dash-4.3.css\"></head><body class=\"bg-slate-900 text-white flex items-center justify-center h-screen\">"
-                +
-                "<div class=\"bg-slate-800 p-8 rounded-xl shadow-2xl w-96 border border-slate-700\">" +
-                "<h2 class=\"text-2xl font-bold mb-6 text-center text-sky-400\">Dash Admin Setup</h2>" +
-                "<p class=\"text-sm text-slate-400 mb-4 text-center\">Enter the registration code from /dash register</p>"
-                +
-                "<form action=\"/action\" method=\"post\" class=\"flex flex-col gap-4\">" +
-                "<input type=\"hidden\" name=\"action\" value=\"register\">" +
-                "<div><label class=\"text-sm text-slate-400\">Registration Code</label><input type=\"text\" name=\"code\" required placeholder=\"XXXXXXXX\" class=\"w-full bg-slate-900 border border-slate-600 rounded p-2 focus:border-sky-500 outline-none uppercase tracking-widest text-center font-mono\"></div>"
-                +
-                "<div><label class=\"text-sm text-slate-400\">Username</label><input type=\"text\" name=\"username\" required class=\"w-full bg-slate-900 border border-slate-600 rounded p-2 focus:border-sky-500 outline-none\"></div>"
-                +
-                "<div><label class=\"text-sm text-slate-400\">Password</label><input type=\"password\" name=\"password\" required class=\"w-full bg-slate-900 border border-slate-600 rounded p-2 focus:border-sky-500 outline-none\"></div>"
-                +
-                "<button type=\"submit\" class=\"bg-sky-500 hover:bg-sky-600 text-white font-bold py-2 rounded transition\">Complete Setup</button>"
-                +
-                "</form></div></body></html>";
-        sendResponse(t, html);
-    }
-
     private void serveLogin(HttpExchange t) throws IOException {
         String error = getQueryParam(t.getRequestURI().getRawQuery(), "error");
         sendResponse(t, LoginPage.render(error));
+    }
+
+    private class UpdateCheckHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange t) throws IOException {
+            if (!"POST".equalsIgnoreCase(t.getRequestMethod())) {
+                t.sendResponseHeaders(405, -1);
+                t.close();
+                return;
+            }
+            if (!ensurePermission(t, "dash.web.settings.read", true)) {
+                return;
+            }
+            t.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+            GithubUpdater updater = Dash.getGithubUpdater();
+            if (updater == null || !updater.isEnabled()) {
+                sendResponseWithStatus(t, 400, "{\"success\":false,\"error\":\"Updater disabled\"}");
+                return;
+            }
+            String latestVersion = updater.checkForUpdates();
+            boolean updateAvailable = updater.isUpdateAvailable();
+            String checkError = updater.getLastCheckError();
+            WebActionLogger.log("UPDATE_CHECK", "latest=" + latestVersion + " available=" + updateAvailable
+                    + (checkError == null ? "" : " error=" + checkError), getSessionUser(t), getClientIp(t));
+            if (checkError != null) {
+                // Do not report "up to date" when the check itself failed.
+                sendResponseWithStatus(t, 502, "{\"success\":false,\"error\":\"" + jsonEscape(checkError) + "\"}");
+                return;
+            }
+            sendResponseWithStatus(t, 200, "{\"success\":true,\"latestVersion\":\"" + jsonEscape(latestVersion)
+                    + "\",\"updateAvailable\":" + updateAvailable + "}");
+        }
     }
 
     private class ConsoleApiHandler implements HttpHandler {
@@ -948,8 +1540,35 @@ public class AdminWebServer {
             if (!ensurePermission(t, "dash.web.console.read", true)) {
                 return;
             }
+            String query = t.getRequestURI().getRawQuery();
+            if ("json".equals(getQueryParam(query, "format"))) {
+                long after = 0L;
+                try {
+                    String raw = getQueryParam(query, "after");
+                    after = raw == null ? 0L : Long.parseLong(raw);
+                } catch (NumberFormatException ignored) {
+                }
+                java.time.format.DateTimeFormatter clock = java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss");
+                java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+                StringBuilder json = new StringBuilder("{\"lines\":[");
+                boolean first = true;
+                for (ConsoleLogAppender.Entry entry : ConsoleLogAppender.getEntries(after)) {
+                    json.append(first ? "" : ",").append("{\"seq\":").append(entry.seq())
+                            .append(",\"t\":\"").append(clock.format(java.time.Instant.ofEpochMilli(entry.time()).atZone(zone)))
+                            .append("\",\"lvl\":\"").append(jsonEscape(entry.level()))
+                            .append("\",\"msg\":\"").append(jsonEscape(entry.display())).append("\"}");
+                    first = false;
+                }
+                json.append("]}");
+                t.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+                sendResponse(t, json.toString());
+                return;
+            }
             List<String> logs = ConsoleLogAppender.getLogs();
             String response = String.join("\n", logs);
+            // Raw log lines are attacker-influenced text (chat, player names): never let a browser treat them as HTML.
+            t.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+            t.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
             sendResponse(t, response);
         }
     }
@@ -969,7 +1588,7 @@ public class AdminWebServer {
                     // Keep standalone panel behavior (session+permission), but also allow bridge bearer auth.
                     String authHeader = t.getRequestHeaders().getFirst("Authorization");
                     String bridgeSecret = plugin.getConfig().getString("bridge.secret", "");
-                    boolean bridgeAuthorized = BridgeSecurity.bearerMatchesSecret(authHeader, bridgeSecret);
+                    boolean bridgeAuthorized = bearerAccepted(t, authHeader, bridgeSecret);
                     if (!bridgeAuthorized && !ensurePermission(t, "dash.web.stats.read", true)) {
                         return;
                     }
@@ -1011,11 +1630,16 @@ public class AdminWebServer {
                 int netherChunks = latestSample != null ? latestSample.netherChunks : 0;
                 int endChunks = latestSample != null ? latestSample.endChunks : 0;
 
+                long uptimeSeconds = ManagementFactory.getRuntimeMXBean().getUptime() / 1000L;
+                int onlinePlayers = Bukkit.getOnlinePlayers().size();
+                int maxPlayers = Bukkit.getMaxPlayers();
+
                 // Keep legacy keys for the local dashboard and add camelCase keys for NeoDash.
-                String json = String.format(
-                        "{\"tps\": %.2f, \"ram_used\": %d, \"ram_max\": %d, \"ramUsed\": %d, \"ramMax\": %d, \"cpu_percent\": %.2f, \"cpuPercent\": %.2f, \"cpuUsage\": %.2f, \"uptime\": \"%s\", \"dashVersion\": \"%s\", \"overworld_chunks\": %d, \"nether_chunks\": %d, \"end_chunks\": %d, \"mspt\": %.2f}",
+                // Locale.ROOT: a German-locale JVM would otherwise print "20,00" and break the JSON.
+                String json = String.format(Locale.ROOT,
+                        "{\"tps\": %.2f, \"ram_used\": %d, \"ram_max\": %d, \"ramUsed\": %d, \"ramMax\": %d, \"cpu_percent\": %.2f, \"cpuPercent\": %.2f, \"cpuUsage\": %.2f, \"uptime\": \"%s\", \"uptime_seconds\": %d, \"online_players\": %d, \"max_players\": %d, \"dashVersion\": \"%s\", \"overworld_chunks\": %d, \"nether_chunks\": %d, \"end_chunks\": %d, \"mspt\": %.2f}",
                         currentTps, usedMem, maxMem, usedMem, maxMem, cpuPercent, cpuPercent, cpuPercent,
-                        jsonEscape(uptimeStr), jsonEscape(dashVersion),
+                        jsonEscape(uptimeStr), uptimeSeconds, onlinePlayers, maxPlayers, jsonEscape(dashVersion),
                         overworldChunks, netherChunks, endChunks, mspt);
 
                 t.getResponseHeaders().add("Content-Type", "application/json");
@@ -1038,7 +1662,7 @@ public class AdminWebServer {
             if (!isSetupTelemetryBypass(t)) {
                 String authHeader = t.getRequestHeaders().getFirst("Authorization");
                 String secret = plugin.getConfig().getString("bridge.secret", "");
-                if (!BridgeSecurity.bearerMatchesSecret(authHeader, secret)) {
+                if (!bearerAccepted(t, authHeader, secret)) {
                     sendResponseWithStatus(t, 401, "{\"error\":\"Unauthorized\"}");
                     return;
                 }
@@ -1052,12 +1676,40 @@ public class AdminWebServer {
         }
     }
 
+    /** Tells the signed-in panel what a restart will really do (linked NeoDash, restart script, or stop only). */
+    private class RestartInfoHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange t) throws IOException {
+            if (!"GET".equalsIgnoreCase(t.getRequestMethod()) || resolveSession(t) == null) {
+                sendResponseWithStatus(t, 401, "{\"error\":\"Unauthorized\"}");
+                return;
+            }
+            String script = "";
+            try {
+                java.io.File yml = new java.io.File(Bukkit.getWorldContainer(), "spigot.yml");
+                if (yml.isFile()) {
+                    script = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(yml).getString("settings.restart-script", "");
+                }
+            } catch (RuntimeException ignored) {
+                // unknown: treated as no script
+            }
+            String mode = dash.restart.RestartMode.detect(plugin.getConfig().getString("bridge.restart_url", ""), script, Bukkit.getWorldContainer());
+            t.getResponseHeaders().add("Content-Type", "application/json");
+            t.getResponseHeaders().set("Cache-Control", "no-store");
+            sendResponse(t, "{\"mode\":\"" + mode + "\"}");
+        }
+    }
+
     private class LogoutApiHandler implements HttpHandler {
         @Override
         public void handle(HttpExchange t) throws IOException {
-            if (!"POST".equalsIgnoreCase(t.getRequestMethod()) && !"GET".equalsIgnoreCase(t.getRequestMethod())) {
+            // Logging out changes state: POST only, same-origin only (a cross-site GET used to end the session).
+            if (!"POST".equalsIgnoreCase(t.getRequestMethod())) {
                 t.sendResponseHeaders(405, -1);
                 t.close();
+                return;
+            }
+            if (!ensureSameOriginMutation(t, true)) {
                 return;
             }
 
@@ -1226,6 +1878,16 @@ public class AdminWebServer {
                 return;
             }
             if (!bridgeAuthorized && !ensurePermission(t, "dash.web.guardian.read", true)) return;
+            // The UI hides these areas from plain readers; the API must enforce the same split.
+            if (!bridgeAuthorized) {
+                if ((path.startsWith("/api/guardian/cases") || path.equals("/api/guardian/incidents"))
+                        && !ensureAnyPermission(t, true, "dash.web.guardian.cases", "dash.web.guardian.manage")) return;
+                if ((path.startsWith("/api/guardian/protected-regions") || path.startsWith("/api/guardian/alert-rules")
+                        || path.equals("/api/guardian/activity"))
+                        && !ensurePermission(t, "dash.web.guardian.manage", true)) return;
+                if (path.equals("/api/guardian/retention")
+                        && !ensureAnyPermission(t, true, "dash.web.guardian.purge", "dash.web.guardian.manage")) return;
+            }
 
             GuardianDataManager guardian = Dash.getGuardianDataManager();
             if (guardian == null) {
@@ -1398,6 +2060,10 @@ public class AdminWebServer {
         String body = new String(readRequestBodyStrict(t, 1024L * 1024L), StandardCharsets.UTF_8);
         Map<String, String> params = parseFormData(body);
         GuardianActionService.ActionRequest request = guardianActionRequest(params);
+        // Previews change nothing; real rollbacks and restores obey the same guardrails as every other action.
+        if (!request.preview() && guardianBlockedByGuardrail(t, "guardian_" + mode, params)) {
+            return;
+        }
         GuardianActionService.ActionResult result = "restore".equals(mode)
                 ? new GuardianActionService(plugin).restore(guardian, request)
                 : new GuardianActionService(plugin).rollback(guardian, request);
@@ -1408,6 +2074,32 @@ public class AdminWebServer {
         sendResponse(t, guardianActionResultJson(result));
     }
 
+    /**
+     * Applies the intelligence guardrails (operator reason, player limit, backup, maintenance window, dual control)
+     * to a destructive Guardian API call. Answers 428 and returns true when the call must not run.
+     */
+    private boolean guardianBlockedByGuardrail(HttpExchange t, String action, Map<String, String> params)
+            throws IOException {
+        String user = getSessionUser(t);
+        if (user == null || user.isBlank()) {
+            user = "NeoDash"; // bridge-authorized call: the human was identified by NeoDash
+        }
+        IntelligenceManager.GuardDecision decision = intelligenceManager.authorizeAction(action, user,
+                params.get("reason"), Bukkit.getOnlinePlayers().size(), params);
+        if (decision.allowed()) {
+            return false;
+        }
+        WebActionLogger.log("ACTION_GUARDRAIL", "action=" + action + " actor=" + user + " result=" + decision.message(),
+                user, getClientIp(t));
+        String lower = decision.message() == null ? "" : decision.message().toLowerCase(Locale.ROOT);
+        String error = lower.contains("reason is required") ? "reason_required"
+                : lower.contains("dual control") ? "dual_control" : "guardrail_blocked";
+        t.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        sendResponseWithStatus(t, 428, "{\"success\":false,\"error\":\"" + error + "\",\"message\":\""
+                + jsonEscape(decision.message()) + "\",\"approvalId\":\"" + jsonEscape(decision.approvalId()) + "\"}");
+        return true;
+    }
+
     private void handleGuardianPurge(HttpExchange t) throws IOException {
         GuardianDataManager guardian = Dash.getGuardianDataManager();
         if (guardian == null) {
@@ -1416,6 +2108,9 @@ public class AdminWebServer {
         }
         String body = new String(readRequestBodyStrict(t, 1024L * 1024L), StandardCharsets.UTF_8);
         Map<String, String> params = parseFormData(body);
+        if (guardianBlockedByGuardrail(t, "guardian_purge", params)) {
+            return;
+        }
         int hours = Math.max(1, Math.min(parseInt(params.get("hours"), 720), 24000));
         long cutoff = (System.currentTimeMillis() / 1000L) - (hours * 3600L);
         GuardianDataManager.PurgeResult result = guardian.purgeOlderThan(cutoff, params.get("world"),
@@ -1681,6 +2376,10 @@ public class AdminWebServer {
             sendResponseWithStatus(t, 503, "{\"success\":false,\"error\":\"guardian_unavailable\"}");
             return;
         }
+        if (guardianBlockedByGuardrail(t, "guardian_retention_apply",
+                parseFormData(new String(readRequestBodyStrict(t, 64L * 1024L), StandardCharsets.UTF_8)))) {
+            return;
+        }
         GuardianDataManager.PurgeResult result = guardian.applyRetentionPolicy();
         WebActionLogger.log("GUARDIAN_RETENTION_APPLY",
                 "user=" + actorLabel(t) + " blocks=" + result.blockRows() + " containers=" + result.containerRows());
@@ -1696,30 +2395,46 @@ public class AdminWebServer {
             return;
         }
         String query = t.getRequestURI().getRawQuery();
+        // The export honours every filter of the lookup (position, radius, include/exclude) and reads page by page up
+        // to a hard cap, instead of silently cutting at the data layer's per-query limit.
+        Integer x = parseOptionalInt(getQueryParam(query, "x"));
+        Integer y = parseOptionalInt(getQueryParam(query, "y"));
+        Integer z = parseOptionalInt(getQueryParam(query, "z"));
+        Integer radius = parseOptionalInt(getQueryParam(query, "radius"));
+        List<String> include = csvList(getQueryParam(query, "include"));
+        List<String> exclude = csvList(getQueryParam(query, "exclude"));
+        final int pageSize = 10_000;
+        final int maxPages = 10;
         if (path.endsWith("/blocks")) {
-            List<GuardianDataManager.BlockLogEntry> rows = guardian.searchBlockLogs(
-                    getQueryParam(query, "player"),
-                    getQueryParam(query, "world"),
-                    sinceFromQuery(query),
-                    null,
-                    GuardianDataManager.parseBlockAction(getQueryParam(query, "action")),
-                    1,
-                    100000);
+            List<GuardianDataManager.BlockLogEntry> rows = new ArrayList<>();
+            boolean truncated = false;
+            for (int page = 1; page <= maxPages; page++) {
+                List<GuardianDataManager.BlockLogEntry> chunk = guardian.searchBlockLogsAdvanced(
+                        getQueryParam(query, "player"), getQueryParam(query, "world"), sinceFromQuery(query), null,
+                        GuardianDataManager.parseBlockAction(getQueryParam(query, "action")), x, y, z, radius,
+                        include, exclude, page, pageSize, false);
+                rows.addAll(chunk);
+                if (chunk.size() < pageSize) break;
+                truncated = page == maxPages;
+            }
             t.getResponseHeaders().set("Content-Type", "text/csv; charset=utf-8");
             t.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"guardian-blocks.csv\"");
-            sendResponse(t, guardianBlocksCsv(rows));
+            sendResponse(t, guardianBlocksCsv(rows) + (truncated ? "# truncated at " + rows.size() + " rows\r\n" : ""));
         } else if (path.endsWith("/containers")) {
-            List<GuardianDataManager.ContainerLogEntry> rows = guardian.searchContainerLogs(
-                    getQueryParam(query, "player"),
-                    getQueryParam(query, "world"),
-                    sinceFromQuery(query),
-                    null,
-                    GuardianDataManager.parseContainerAction(getQueryParam(query, "action")),
-                    1,
-                    100000);
+            List<GuardianDataManager.ContainerLogEntry> rows = new ArrayList<>();
+            boolean truncated = false;
+            for (int page = 1; page <= maxPages; page++) {
+                List<GuardianDataManager.ContainerLogEntry> chunk = guardian.searchContainerLogsAdvanced(
+                        getQueryParam(query, "player"), getQueryParam(query, "world"), sinceFromQuery(query), null,
+                        GuardianDataManager.parseContainerAction(getQueryParam(query, "action")), x, y, z, radius,
+                        include, exclude, page, pageSize, false);
+                rows.addAll(chunk);
+                if (chunk.size() < pageSize) break;
+                truncated = page == maxPages;
+            }
             t.getResponseHeaders().set("Content-Type", "text/csv; charset=utf-8");
             t.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"guardian-containers.csv\"");
-            sendResponse(t, guardianContainersCsv(rows));
+            sendResponse(t, guardianContainersCsv(rows) + (truncated ? "# truncated at " + rows.size() + " rows\r\n" : ""));
         } else {
             sendResponseWithStatus(t, 404, "Not found");
         }
@@ -1743,7 +2458,14 @@ public class AdminWebServer {
                 return;
             }
 
+            if (!updater.isUpdateAvailable()) {
+                WebActionLogger.log("UPDATE_DOWNLOAD", "result=no_newer_release", getSessionUser(t), getClientIp(t));
+                sendResponseWithStatus(t, 409, "{\"success\":false,\"error\":\"No newer release is available\"}");
+                return;
+            }
             boolean downloaded = updater.downloadUpdate();
+            WebActionLogger.log("UPDATE_DOWNLOAD", "version=" + updater.getLatestVersion() + " staged=" + downloaded,
+                    getSessionUser(t), getClientIp(t));
             if (downloaded) {
                 sendResponseWithStatus(t, 200,
                         "{\"success\":true,\"message\":\"Update downloaded and staged as Dash-update.jar. It will be applied automatically when the server stops.\"}");
@@ -1765,6 +2487,8 @@ public class AdminWebServer {
                 return;
             }
 
+            WebActionLogger.log("UPDATE_RESTART", "server stop scheduled to apply the staged update", getSessionUser(t),
+                    getClientIp(t));
             Bukkit.getScheduler().runTaskLater(plugin, Bukkit::shutdown, 40L);
             sendResponseWithStatus(t, 200, "{\"success\":true,\"message\":\"Server shutdown scheduled — update will be applied automatically.\"}");
         }
@@ -1824,8 +2548,17 @@ public class AdminWebServer {
                 return;
             }
 
+            // The approval token is a guessable-in-principle secret: limit wrong tokens per address.
+            String approvalKey = "webhook|" + getClientIp(t);
+            if (!bearerRateLimiter.isAllowed(approvalKey)) {
+                t.getResponseHeaders().set("Retry-After", Long.toString(bearerRateLimiter.retryAfterSeconds(approvalKey)));
+                sendResponseWithStatus(t, 429, "Too many attempts");
+                return;
+            }
             WebAuth.AuthResult result = auth.approveBridgeByToken(token, allow, "MODERATOR");
             if (!result.success()) {
+                bearerRateLimiter.recordFailure(approvalKey);
+                WebActionLogger.log("BRIDGE_WEBHOOK_APPROVAL_FAILED", "ip=" + getClientIp(t), "anonymous", getClientIp(t));
                 sendResponseWithStatus(t, 400, "Request failed: " + result.message());
                 return;
             }
@@ -1878,6 +2611,11 @@ public class AdminWebServer {
                     sendResponse(t, "{\"success\":false,\"error\":\"This file type cannot be edited\"}");
                     return;
                 }
+                // The editor changes existing scripts; it does not create new start scripts or executables.
+                if (!Files.exists(fileTarget) && dash.security.FileUploadPolicy.isScriptOrBinary(file.getName())) {
+                    sendResponse(t, "{\"success\":false,\"error\":\"New scripts cannot be created in the editor\"}");
+                    return;
+                }
                 if (Files.exists(fileTarget) && (!Files.isRegularFile(fileTarget) || Files.size(fileTarget) > 1024L * 1024L)) {
                     sendResponse(t, "{\"success\":false,\"error\":\"File is not editable in the web editor\"}");
                     return;
@@ -1893,9 +2631,28 @@ public class AdminWebServer {
                             java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                 }
 
+                // Keep the line-ending style of the file: the editor's text area only knows "\n".
+                String toWrite = content;
+                if (Files.isRegularFile(fileTarget)) {
+                    try {
+                        String existing = Files.readString(fileTarget, StandardCharsets.UTF_8);
+                        int crlf = 0;
+                        int lf = 0;
+                        for (int i = 0; i < existing.length(); i++) {
+                            if (existing.charAt(i) == '\n') {
+                                if (i > 0 && existing.charAt(i - 1) == '\r') crlf++; else lf++;
+                            }
+                        }
+                        if (crlf > lf && !content.contains("\r")) {
+                            toWrite = content.replace("\n", "\r\n");
+                        }
+                    } catch (java.io.IOException | RuntimeException ignored) {
+                        // Not valid UTF-8 text: write exactly what the editor sent.
+                    }
+                }
                 Path temp = Files.createTempFile(parent, "." + file.getName() + "-", ".dash-save");
                 try {
-                    Files.writeString(temp, content, StandardCharsets.UTF_8);
+                    Files.writeString(temp, toWrite, StandardCharsets.UTF_8);
                     try {
                         Files.move(temp, fileTarget,
                                 java.nio.file.StandardCopyOption.ATOMIC_MOVE,
@@ -1907,11 +2664,12 @@ public class AdminWebServer {
                     Files.deleteIfExists(temp);
                 }
 
-                WebActionLogger.logFileEdit(filePath, getClientIp(t));
+                WebActionLogger.logFileEdit(serverDir.toPath().relativize(fileTarget).toString().replace('\\', '/'),
+                        getClientIp(t));
                 sendResponse(t, "{\"success\":true}");
             } catch (Exception e) {
-                sendResponse(t, "{\"success\":false,\"error\":\"" + jsonEscape(
-                        e.getMessage() == null ? "Save failed" : e.getMessage()) + "\"}");
+                plugin.getLogger().warning("File save failed: " + e);
+                sendResponse(t, "{\"success\":false,\"error\":\"Save failed\"}");
             }
         }
     }
@@ -1937,11 +2695,22 @@ public class AdminWebServer {
 
             File serverDir = Bukkit.getWorldContainer().getCanonicalFile();
             File file = new File(serverDir, relativePath).getCanonicalFile();
-            if (!file.toPath().startsWith(serverDir.toPath())) {
+            HttpSecurity.applyResponseHeaders(t, configuredHttps());
+            t.getResponseHeaders().set("Cache-Control", "no-store");
+            if (!file.toPath().startsWith(serverDir.toPath())
+                    || dash.security.PanelFileGuard.isPanelData(plugin.getDataFolder(), file)) {
                 t.sendResponseHeaders(403, -1);
                 t.close();
                 return;
             }
+            // A ZIP of the whole server would carry every world and every secret outside the panel folder.
+            if (file.equals(serverDir)) {
+                t.sendResponseHeaders(403, -1);
+                t.close();
+                return;
+            }
+            WebActionLogger.log("FILE_DOWNLOAD", "path=" + serverDir.toPath().relativize(file.toPath()).toString()
+                    .replace('\\', '/') + (file.isDirectory() ? " (zip)" : ""), getSessionUser(t), getClientIp(t));
             if (!file.exists()) {
                 t.sendResponseHeaders(404, -1);
                 t.close();
@@ -1993,6 +2762,7 @@ public class AdminWebServer {
                     if (path.equals(root) || Files.isSymbolicLink(path)) continue;
                     java.nio.file.Path canonical = path.toFile().getCanonicalFile().toPath();
                     if (!canonical.startsWith(allowedRoot)) continue;
+                    if (dash.security.PanelFileGuard.isPanelData(plugin.getDataFolder(), path.toFile())) continue;
                     String entryName = root.relativize(path).toString().replace('\\', '/');
                     if (Files.isDirectory(path)) entryName += "/";
                     zip.putNextEntry(new java.util.zip.ZipEntry(entryName));
@@ -2087,14 +2857,28 @@ public class AdminWebServer {
                 String owner2fa = params.get("owner_2fa_code");
 
                 if (code != null && username != null && password != null) {
-                    if (!username.trim().matches("[A-Za-z0-9_.-]{3,32}")) {
-                        redirect(t, "/setup?msg=" + encodeForQuery(
-                                "Username must contain 3-32 letters, numbers, dots, underscores or hyphens. The code was not consumed."));
+                    String registrationKey = "register:" + clientIp;
+                    if (!registrationRateLimiter.isAllowed(registrationKey)) {
+                        WebActionLogger.log("REGISTRATION_RATE_LIMITED", "ip=" + clientIp);
+                        redirect(t, "/setup?msg=" + encodeForQuery("Too many registration attempts. Try again later."));
                         return;
                     }
+                    registrationRateLimiter.recordFailure(registrationKey);
+                    if (!username.trim().matches("[A-Za-z0-9_-]{3,32}")) {
+                        redirect(t, "/setup?msg=" + encodeForQuery(
+                                "Username must contain 3-32 letters, numbers, underscores or hyphens. The code was not consumed."));
+                        return;
+                    }
+                    // Store exactly what was validated: a trailing space would create a look-alike account.
+                    username = username.trim();
                     if (password.length() < 12 || password.length() > 256) {
                         redirect(t, "/setup?msg=" + encodeForQuery(
                                 "Password must contain 12-256 characters. The registration code is still valid."));
+                        return;
+                    }
+                    String passwordProblem = dash.security.PasswordPolicy.problem(username, password);
+                    if (passwordProblem != null) {
+                        redirect(t, "/setup?msg=" + encodeForQuery(passwordProblem + " The registration code is still valid."));
                         return;
                     }
                     if (!password.equals(passwordConfirm)) {
@@ -2105,20 +2889,23 @@ public class AdminWebServer {
                     if (auth.isSetupRequired()) {
                         boolean success = auth.registerFirstAdminWithCode(code, username, password);
                         if (success) {
-                            FeatureFlags.applySetupPreset(params.get("setup_profile"), isChecked(params, "beta_opt_in"));
+                            FeatureFlags.applySetupPreset(params.get("setup_profile"));
                             setSession(t, username);
                             redirect(t, "/");
                             return;
                         }
                     } else {
                         if (!auth.verifyOwner2faCode(owner2fa)) {
-                            redirect(t, "/setup?msg=" + encodeForQuery("Invalid owner 2FA code."));
+                            // Same answer as for a wrong code: the reply must not tell which of the two secrets was right.
+                            redirect(t, "/setup?msg=" + encodeForQuery(
+                                    "Invalid registration data. Check the registration code and the owner 2FA code."));
                             return;
                         }
 
                         RegistrationManager.RegistrationCode regCode = Dash.getRegistrationManager().validateAndConsume(code);
                         if (regCode == null) {
-                            redirect(t, "/setup?msg=" + encodeForQuery("Invalid or expired registration code."));
+                            redirect(t, "/setup?msg=" + encodeForQuery(
+                                    "Invalid registration data. Check the registration code and the owner 2FA code."));
                             return;
                         }
                         RegistrationApprovalManager approvalManager = Dash.getRegistrationApprovalManager();
@@ -2134,30 +2921,75 @@ public class AdminWebServer {
                         return;
                     }
                 }
-                sendResponse(t,
-                        "<!DOCTYPE html><html><body style='background:#0f172a;color:white;display:flex;justify-content:center;align-items:center;height:100vh;font-family:sans-serif'><div style='text-align:center'><h1 style='color:#f43f5e'>Registration Failed</h1><p>Invalid, expired or already-used code.</p><a href='/setup' style='color:#0ea5e9'>Try Again</a></div></body></html>");
+                redirect(t, "/setup?msg=" + encodeForQuery("Invalid, expired or already-used registration code."));
                 return;
             }
 
             if ("login".equals(action)) {
                 String username = params.getOrDefault("username", "").trim();
-                String loginKey = clientIp + "|" + username;
-                if (!loginRateLimiter.isAllowed(loginKey)) {
-                    t.getResponseHeaders().set("Retry-After",
-                            Long.toString(loginRateLimiter.retryAfterSeconds(loginKey)));
-                    sendResponseWithStatus(t, 429,
-                            "<h1>Login temporarily unavailable</h1><p>Try again later.</p>");
+                if (username.length() > 64) {
+                    username = username.substring(0, 64);
+                }
+                String ipBucket = dash.security.ClientIp.bucket(clientIp);
+                String loginKey = ipBucket + "|" + username;
+                String ipKey = "ip|" + ipBucket;
+                String nameKey = "user|" + username;
+                boolean userLimited = !loginRateLimiter.isAllowed(loginKey);
+                boolean nameLimited = !userLimited && !loginUserRateLimiter.isAllowed(nameKey);
+                if (userLimited || nameLimited || !loginIpRateLimiter.isAllowed(ipKey)) {
+                    String limitedKey = userLimited ? loginKey : nameLimited ? nameKey : ipKey;
+                    LoginRateLimiter limiter = userLimited ? loginRateLimiter : nameLimited ? loginUserRateLimiter : loginIpRateLimiter;
+                    t.getResponseHeaders().set("Retry-After", Long.toString(limiter.retryAfterSeconds(limitedKey)));
+                    t.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
+                    sendResponseWithStatus(t, 429, LoginPage.render("rate_limited"));
                     return;
                 }
                 if (auth.check(username, params.get("password"))) {
                     loginRateLimiter.recordSuccess(loginKey);
+                    if (!twoFactor.usable()) {
+                        // Fail closed: treating everybody as "no 2FA" would be a bypass. The console can reset the store.
+                        WebActionLogger.log("LOGIN_BLOCKED_2FA_STORE", "user=" + username + " problem=" + twoFactor.loadProblem()
+                                + " from " + clientIp);
+                        redirect(t, "/login?error=2fa_unavailable");
+                        return;
+                    }
+                    String twoFactorTicket = twoFactor.beginLogin(username);
+                    if (twoFactorTicket != null) {
+                        // Password correct, second step pending: no session until the code or passkey is accepted.
+                        sendTwoFactorPage(t, twoFactorTicket, null, 200);
+                        return;
+                    }
                     setSession(t, username);
                     WebActionLogger.logLogin(username, clientIp);
-                    redirect(t, "/");
+                    redirect(t, landingAfterLogin(username));
                 } else {
                     loginRateLimiter.recordFailure(loginKey);
+                    // Not reset on success: otherwise a spraying client could interleave one valid login.
+                    loginIpRateLimiter.recordFailure(ipKey);
+                    loginUserRateLimiter.recordFailure(nameKey);
                     WebActionLogger.log("LOGIN_FAILED", "User '" + username + "' failed from " + clientIp);
-                    sendResponse(t, "<h1>Login Failed</h1><a href='/'>Try Again</a>");
+                    redirect(t, "/login?error=invalid");
+                }
+                return;
+            }
+
+            if ("login_2fa".equals(action)) {
+                String ticket = params.get("ticket");
+                dash.mfa.TwoFactorService.Outcome outcome = twoFactor.submitCode(ticket, params.get("code"), clientIp);
+                switch (outcome.status()) {
+                    case OK -> {
+                        setSession(t, outcome.user());
+                        WebActionLogger.log("LOGIN_2FA", "user=" + outcome.user() + " method="
+                                + (outcome.usedRecoveryCode() ? "recovery_code" : "totp") + " from " + clientIp, outcome.user(), clientIp);
+                        WebActionLogger.logLogin(outcome.user(), clientIp);
+                        redirect(t, landingAfterLogin(outcome.user()));
+                    }
+                    case WRONG -> sendTwoFactorPage(t, ticket, "wrong", 200);
+                    case LOCKED -> {
+                        t.getResponseHeaders().set("Retry-After", "600");
+                        sendTwoFactorPage(t, ticket, "locked", 429);
+                    }
+                    default -> redirect(t, "/login?error=2fa_expired");
                 }
                 return;
             }
@@ -2181,6 +3013,18 @@ public class AdminWebServer {
                 clearSession(t);
                 WebActionLogger.logLogout(clientIp);
                 redirect(t, "/");
+                return;
+            }
+
+            // Required 2FA not set up yet (grace over): only logout and the security page work.
+            if (twoFactorEnforced(getSessionUser(t))) {
+                redirect(t, "/security");
+                return;
+            }
+
+            // Feature modules: a module action goes through the module gate (permission, main admin, guardrails, audit);
+            // a name no module owns continues below and stays unknown.
+            if (featureHttp.handleAction(t, params, redirectTo)) {
                 return;
             }
 
@@ -2235,26 +3079,12 @@ public class AdminWebServer {
                 }
             }
 
-            if ("save_beta_settings".equals(action)) {
-                boolean enabled = isChecked(params, "beta_enabled");
-                plugin.getConfig().set(BETA_FEATURES_CONFIG_KEY, enabled);
-                plugin.saveConfig();
-                WebActionLogger.logSettingChange(BETA_FEATURES_CONFIG_KEY, String.valueOf(enabled), clientIp);
-                redirect(t, "/settings?msg=" + encodeForQuery(enabled ? "Beta features enabled." : "Beta features disabled."));
-                return;
-            }
-
             if ("save_feature_settings".equals(action)) {
                 java.util.Map<String, Boolean> features = new java.util.LinkedHashMap<>();
                 for (String id : FeatureFlags.IDS) features.put(id, isChecked(params, "feature_" + id));
-                boolean beta = isChecked(params, "beta_enabled");
-                FeatureFlags.save(beta, features);
-                WebActionLogger.log("FEATURE_SETTINGS_SAVE", "beta=" + beta + " by " + getSessionUser(t));
+                FeatureFlags.save(features);
+                WebActionLogger.log("FEATURE_SETTINGS_SAVE", "by " + getSessionUser(t));
                 redirect(t, "/settings?msg=" + encodeForQuery("Feature availability updated."));
-                return;
-            }
-
-            if (isBetaFeatureAction(action) && !ensureBetaFeatureEnabled(t)) {
                 return;
             }
 
@@ -2263,7 +3093,29 @@ public class AdminWebServer {
                 return;
             }
 
-            if (shouldApplyGuardrails(action)) {
+            // Dual control only means something if one operator cannot switch the rules off: changing or deleting
+            // guardrails is reserved for the main admin.
+            if (action != null && (action.equals("intel_guardrail_save") || action.equals("intel_guardrail_delete"))
+                    && !auth.isMainAdmin(getSessionUser(t))) {
+                WebActionLogger.log("ACTION_GUARDRAIL", "action=" + action + " actor=" + getSessionUser(t)
+                        + " result=main_admin_required");
+                redirect(t, intelligenceRedirect(action, "Only the main admin can change guardrails."));
+                return;
+            }
+
+            // Mode and settings decide what the Autopilot may do on its own: the main admin only.
+            if (AutopilotApi.isAutopilotAction(action)) {
+                String autopilotProblem = AutopilotApi.accessProblem(action, params, auth.isMainAdmin(getSessionUser(t)));
+                if (autopilotProblem != null) {
+                    WebActionLogger.log("INTELLIGENCE_BLOCKED", "action=" + action + " reason=" + autopilotProblem,
+                            getSessionUser(t), clientIp);
+                    respondAutopilot(t, redirectTo, false, autopilotProblem);
+                    return;
+                }
+            }
+
+            // The kill switch (mode OFF) is never held back by a guardrail: stopping the Autopilot must always work.
+            if (shouldApplyGuardrails(action) && !AutopilotApi.exemptFromGuardrails(action, params)) {
                 IntelligenceManager.GuardDecision decision = intelligenceManager.authorizeAction(
                         action,
                         getSessionUser(t),
@@ -2285,6 +3137,11 @@ public class AdminWebServer {
                 }
             }
 
+            if (AutopilotApi.isAutopilotAction(action)) {
+                handleAutopilotAction(t, params, getSessionUser(t), clientIp, redirectTo);
+                return;
+            }
+
             if (action != null && action.startsWith("intel_")) {
                 handleIntelligenceAction(t, params, getSessionUser(t), clientIp);
                 return;
@@ -2301,6 +3158,13 @@ public class AdminWebServer {
                 String invitePermsRaw = params.get("permissions");
                 List<String> invitePerms = invitePermsRaw == null || invitePermsRaw.isBlank() ? List.of()
                         : Arrays.stream(invitePermsRaw.split(",")).map(String::trim).filter(s -> !s.isBlank()).toList();
+                String inviteError = auth.validateInvite(getSessionUser(t), inviteRole, invitePerms);
+                if (inviteError != null) {
+                    WebActionLogger.log("INVITE_CODE_BLOCKED", "role=" + inviteRole + " by " + getSessionUser(t)
+                            + " reason=" + inviteError + " from " + clientIp);
+                    redirect(t, "/users?msg=Blocked:%20" + inviteError);
+                    return;
+                }
                 String targetName = invitePlayer == null || invitePlayer.isBlank() ? "Unbound" : invitePlayer;
                 String targetUuid = "UNBOUND";
                 if (!"Unbound".equals(targetName)) {
@@ -2401,14 +3265,12 @@ public class AdminWebServer {
                     WebAuth.AuthResult result = auth.setUserRoleSafe(getSessionUser(t), roleUser, newRole);
                     if (result.success()) {
                         WebActionLogger.log("ROLE_CHANGE",
-                                "user=" + roleUser + " role=" + newRole + " by " + getSessionUser(t)
-                                        + " from " + clientIp);
+                                "target=" + roleUser + " role=" + newRole + " from " + clientIp);
                         redirect(t, "/users?msg=Role%20updated");
                         return;
                     }
-                    WebActionLogger.log("ROLE_CHANGE",
-                            "BLOCKED user=" + roleUser + " role=" + newRole + " by " + getSessionUser(t)
-                                    + " from " + clientIp + " reason=" + result.message());
+                    WebActionLogger.log("ROLE_CHANGE_BLOCKED",
+                            "target=" + roleUser + " role=" + newRole + " from " + clientIp + " reason=" + result.message());
                     redirect(t, "/users?msg=" + encodeForQuery(humanizeRolePermissionError(result.message())));
                     return;
                 }
@@ -2437,8 +3299,9 @@ public class AdminWebServer {
                     WebAuth.AuthResult result = auth.deleteUserSafe(getSessionUser(t), targetUser);
                     if (result.success()) {
                         invalidateSessionsFor(targetUser);
-                        WebActionLogger.log("USER_DELETE", "user=" + getSessionUser(t) + " deleted=" + targetUser
-                                + " ip=" + getClientIp(t));
+                        twoFactor.forgetUser(targetUser);
+                        deviceTracker.forgetUser(targetUser);
+                        // WebAuth.deleteUserSafe already wrote the USER_DELETED entry with actor and target.
                         redirect(t, "/users?msg=User%20deleted");
                         return;
                     }
@@ -2468,19 +3331,36 @@ public class AdminWebServer {
                 String taskType = params.get("task_type");
                 String payload = params.get("payload");
                 String intervalStr = params.get("interval");
-                if (taskType != null && payload != null && intervalStr != null) {
-                    try {
-                        int interval = Integer.parseInt(intervalStr.trim());
-                        if (interval >= 1 && interval <= 10080) {
-                            dash.data.ScheduledTaskManager mgr = Dash.getScheduledTaskManager();
-                            if (mgr != null) {
-                                int id = mgr.addTask(taskType, interval, payload, true);
-                                WebActionLogger.log("TASK_ADD", "id=" + id + " type=" + taskType + " interval=" + interval + "min by " + getSessionUser(t) + " from " + clientIp);
+                if (taskType != null && payload != null && intervalStr != null
+                        && intervalStr.trim().matches("[0-9]{1,6}")) {
+                    int interval = Integer.parseInt(intervalStr.trim());
+                    if (interval >= 1 && interval <= 10080) {
+                        // A command task runs as the server console later, so it needs the same rights the console does.
+                        if (dash.data.ScheduledTaskManager.TYPE_COMMAND.equalsIgnoreCase(taskType.trim())) {
+                            String taskUser = getSessionUser(t);
+                            String extra = dash.security.ConsoleCommandPolicy.requiredExtraPermission(payload);
+                            if (!userHasWebPermission(taskUser, "dash.web.console.command")
+                                    || (extra != null && !userHasWebPermission(taskUser, extra))) {
+                                WebActionLogger.log("TASK_ADD_BLOCKED", "type=command command="
+                                        + dash.security.ConsoleCommandPolicy.maskForLog(payload), taskUser, clientIp);
+                                redirect(t, "/scheduled-tasks?msg=" + encodeForQuery(
+                                        "Error: Command tasks need the console command right"
+                                                + (extra == null ? "." : " and " + extra + ".")));
+                                return;
+                            }
+                        }
+                        dash.data.ScheduledTaskManager mgr = Dash.getScheduledTaskManager();
+                        if (mgr != null) {
+                            int id = mgr.addTask(taskType, interval, payload, true);
+                            if (id >= 1) {
+                                WebActionLogger.log("TASK_ADD", "id=" + id + " type=" + taskType.trim() + " interval=" + interval
+                                        + "min payload=" + dash.security.ConsoleCommandPolicy.maskForLog(payload) + " by "
+                                        + getSessionUser(t) + " from " + clientIp);
                                 redirect(t, "/scheduled-tasks?msg=Task%20created%20successfully");
                                 return;
                             }
                         }
-                    } catch (NumberFormatException ignored) {}
+                    }
                 }
                 redirect(t, "/scheduled-tasks?msg=Error:%20Invalid%20task%20parameters");
                 return;
@@ -2495,6 +3375,10 @@ public class AdminWebServer {
                         int taskId = Integer.parseInt(taskIdStr.trim());
                         boolean enabled = Boolean.parseBoolean(enabledStr);
                         dash.data.ScheduledTaskManager mgr = Dash.getScheduledTaskManager();
+                        if (mgr != null && mgr.getTask(taskId) == null) {
+                            redirect(t, "/scheduled-tasks?msg=Error:%20Task%20not%20found");
+                            return;
+                        }
                         if (mgr != null) {
                             mgr.setEnabled(taskId, enabled);
                             WebActionLogger.log("TASK_TOGGLE", "id=" + taskId + " enabled=" + enabled + " by " + getSessionUser(t) + " from " + clientIp);
@@ -2512,6 +3396,10 @@ public class AdminWebServer {
                     try {
                         int taskId = Integer.parseInt(taskIdStr.trim());
                         dash.data.ScheduledTaskManager mgr = Dash.getScheduledTaskManager();
+                        if (mgr != null && mgr.getTask(taskId) == null) {
+                            redirect(t, "/scheduled-tasks?msg=Error:%20Task%20not%20found");
+                            return;
+                        }
                         if (mgr != null) {
                             mgr.deleteTask(taskId);
                             WebActionLogger.log("TASK_DELETE", "id=" + taskId + " by " + getSessionUser(t) + " from " + clientIp);
@@ -2614,8 +3502,13 @@ public class AdminWebServer {
                         redirect(t, "/files?msg=" + encodeForQuery("Access denied."));
                         return;
                     }
-                    if (isProtectedLockFile(target)) {
+                    if (isProtectedLockFile(target) || isProtectedLockFile(target.getCanonicalFile())) {
                         redirect(t, "/files?msg=" + encodeForQuery("Protected lock file cannot be deleted."));
+                        return;
+                    }
+                    if (isProtectedFolder(serverDir.getCanonicalFile(), target.getCanonicalFile())) {
+                        redirect(t, "/files?msg=" + encodeForQuery(
+                                "The server folder, the plugins folder and active worlds cannot be deleted here."));
                         return;
                     }
                     boolean deleted = target.isDirectory() ? deleteRecursively(target) : target.delete();
@@ -2638,7 +3531,7 @@ public class AdminWebServer {
 
                 newName = newName.trim();
                 if (newName.contains("/") || newName.contains("\\") || newName.contains("..") || ".".equals(newName)
-                        || newName.isBlank()) {
+                        || newName.isBlank() || newName.endsWith(".")) {
                     redirect(t, "/files?msg=" + encodeForQuery("Invalid target name."));
                     return;
                 }
@@ -2674,6 +3567,25 @@ public class AdminWebServer {
                         redirect(t, "/files?msg=" + encodeForQuery("Protected lock file name is not allowed."));
                         return;
                     }
+                    if (isProtectedFolder(serverDir.getCanonicalFile(), source.getCanonicalFile())) {
+                        redirect(t, "/files?msg=" + encodeForQuery(
+                                "The server folder, the plugins folder and active worlds cannot be renamed here."));
+                        return;
+                    }
+                    // Renaming must not be a way around the upload policy (x.txt -> x.jar / x.sh).
+                    String sourceBare = dash.security.FileUploadPolicy.bareName(source.getName());
+                    String targetBare = dash.security.FileUploadPolicy.bareName(newName);
+                    String sourceExt = sourceBare.contains(".") ? sourceBare.substring(sourceBare.lastIndexOf('.')) : "";
+                    String targetExt = targetBare.contains(".") ? targetBare.substring(targetBare.lastIndexOf('.')) : "";
+                    if (!sourceExt.equals(targetExt)) {
+                        String blocked = dash.security.FileUploadPolicy.blockedReason(
+                                serverDir.getCanonicalFile().toPath(), target.getCanonicalFile().toPath(), newName,
+                                PLUGIN_JAR_FOLDERS);
+                        if (blocked != null) {
+                            redirect(t, "/files?msg=" + encodeForQuery(blocked));
+                            return;
+                        }
+                    }
                     if (target.exists()) {
                         redirect(t, "/files?msg=" + encodeForQuery("Target already exists."));
                         return;
@@ -2702,15 +3614,35 @@ public class AdminWebServer {
                     return;
                 }
                 Plugin p = pluginName == null ? null : Bukkit.getPluginManager().getPlugin(pluginName);
-                if (p != null && p.equals(plugin)) {
+                File pluginsDir = new File(Bukkit.getWorldContainer(), "plugins");
+                String safePluginFile = pluginFile.replaceAll("[^a-zA-Z0-9._-]", "_");
+                File target = new File(pluginsDir, safePluginFile);
+                // The protection must not depend on the "plugin" parameter the caller chooses: compare the jar itself.
+                File ownJar = ownJarFile();
+                boolean targetsOwnJar = false;
+                try {
+                    targetsOwnJar = ownJar != null && target.getCanonicalFile().equals(ownJar);
+                } catch (IOException ignored) {
+                }
+                if ((p != null && p.equals(plugin)) || targetsOwnJar
+                        || (ownJar != null && ownJar.getName().equalsIgnoreCase(safePluginFile))
+                        || "dash-update.jar".equalsIgnoreCase(safePluginFile)) {
                     redirect(t, "/plugins?msg=" + encodeForQuery("Dash cannot delete itself while running."));
                     return;
                 }
                 if (p != null && p.isEnabled()) {
-                    Bukkit.getPluginManager().disablePlugin(p);
+                    final Plugin toDisable = p;
+                    try {
+                        // Plugin state changes belong on the server thread, not on an HTTP worker.
+                        Bukkit.getScheduler().callSyncMethod(plugin, () -> {
+                            Bukkit.getPluginManager().disablePlugin(toDisable);
+                            return null;
+                        }).get(10, TimeUnit.SECONDS);
+                    } catch (Exception ex) {
+                        redirect(t, "/plugins?msg=" + encodeForQuery("The plugin could not be disabled before deleting."));
+                        return;
+                    }
                 }
-                File pluginsDir = new File(Bukkit.getWorldContainer(), "plugins");
-                File target = new File(pluginsDir, pluginFile.replaceAll("[^a-zA-Z0-9._-]", "_"));
                 try {
                     if (!target.getCanonicalFile().toPath().startsWith(pluginsDir.getCanonicalFile().toPath())) {
                         redirect(t, "/plugins?msg=" + encodeForQuery("Access denied."));
@@ -2722,27 +3654,47 @@ public class AdminWebServer {
                 WebActionLogger.log("PLUGIN_DELETE",
                         "plugin=" + pluginName + " file=" + pluginFile + " by " + getSessionUser(t)
                                 + " success=" + deleted + " from " + clientIp);
-                redirect(t, "/plugins");
+                redirect(t, "/plugins?msg=" + encodeForQuery(deleted ? "Plugin file deleted."
+                        : "The plugin file could not be deleted (not found or still in use)."));
                 return;
             }
 
             if ("plugin_browser_install".equals(action)) {
                 try {
-                    if (plugin.getConfig().getBoolean("backups.pre_update", true) && Dash.getBackupManager() != null) {
-                        Dash.getBackupManager().createBackup();
+                    String requestedName = params.get("file_name") == null ? ""
+                            : params.get("file_name").trim().replaceAll("[^a-zA-Z0-9._-]", "_");
+                    File ownJar = ownJarFile();
+                    if ((ownJar != null && ownJar.getName().equalsIgnoreCase(requestedName))
+                            || "dash-update.jar".equalsIgnoreCase(requestedName)) {
+                        redirect(t, "/plugin-browser?msg=" + encodeForQuery(
+                                "The running Dash jar cannot be replaced here. Use Updates instead."));
+                        return;
                     }
+                    String hostProblem = pluginDownloadHostProblem(params.get("download_url"),
+                            isChecked(params, "allow_other_host"));
+                    if (hostProblem != null) {
+                        WebActionLogger.log("PLUGIN_BROWSER_INSTALL_BLOCKED",
+                                "file=" + requestedName + " reason=" + hostProblem, getSessionUser(t), clientIp);
+                        redirect(t, "/plugin-browser?msg=" + encodeForQuery(hostProblem));
+                        return;
+                    }
+                    // Validation and download come first. No world backup is taken here (it ran before any check and
+                    // rotated the real backups away); the jar that gets replaced is kept instead, right before the swap.
                     String msg = PluginBrowserPage.installFromUrl(
                             Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize(),
                             "plugins",
                             params.get("download_url"),
                             params.get("file_name"),
                             params.get("sha256"),
-                            params.get("sha512"));
+                            params.get("sha512"),
+                            AdminWebServer.this::keepReplacedJar);
                     WebActionLogger.log("PLUGIN_BROWSER_INSTALL",
-                            "file=" + params.get("file_name") + " by " + getSessionUser(t) + " from " + clientIp);
+                            "file=" + requestedName + " host=" + downloadHost(params.get("download_url"))
+                                    + " result=" + msg, getSessionUser(t), clientIp);
                     redirect(t, "/plugin-browser?msg=" + encodeForQuery(msg));
                 } catch (Exception ex) {
-                    redirect(t, "/plugin-browser?msg=" + encodeForQuery("Install failed: " + ex.getMessage()));
+                    plugin.getLogger().warning("Plugin browser install failed: " + ex);
+                    redirect(t, "/plugin-browser?msg=" + encodeForQuery("Install failed: " + safeFailureMessage(ex)));
                 }
                 return;
             }
@@ -2759,7 +3711,11 @@ public class AdminWebServer {
             }
 
             if ("save_notification_settings".equals(action)) {
-                saveNotificationSettings(params);
+                String notificationError = saveNotificationSettings(params);
+                if (notificationError != null) {
+                    redirect(t, "/notifications?msg=" + encodeForQuery(notificationError));
+                    return;
+                }
                 WebActionLogger.log("NOTIFICATION_SETTINGS_SAVE", "by " + getSessionUser(t) + " from " + clientIp);
                 redirect(t, "/notifications?msg=" + encodeForQuery("Notification and cloud backup settings saved."));
                 return;
@@ -2796,7 +3752,16 @@ public class AdminWebServer {
                 WebActionLogger.log("PUBLIC_REPORT_LINK_CREATE", "by=" + getSessionUser(t) + " from=" + clientIp);
                 redirect(t, "/staff?view=links" + (link.success()
                         ? "&report_token=" + encodeForQuery(link.token())
-                        : "&msg=" + encodeForQuery("Report link could not be created.")));
+                        : "&msg=" + encodeForQuery(link.reason() == null || link.reason().isBlank()
+                                ? "Report link could not be created." : link.reason())));
+                return;
+            }
+
+            if ("staff_report_link_revoke".equals(action)) {
+                boolean revoked = PublicReportLinks.revoke(plugin.getDataFolder().toPath(), params.get("link_id"));
+                WebActionLogger.log("PUBLIC_REPORT_LINK_REVOKE", "link=" + params.get("link_id") + " revoked=" + revoked
+                        + " from=" + clientIp);
+                redirect(t, "/staff?view=links&msg=" + encodeForQuery(revoked ? "Report link revoked." : "Report link not found."));
                 return;
             }
 
@@ -2829,23 +3794,25 @@ public class AdminWebServer {
                     return;
                 }
                 try {
-                    dash.data.BackupManager.BackupResult result = manager.createBackupAsync().get(15, TimeUnit.MINUTES);
+                    // The HTTP pool is small: wait a bounded time, the backup itself keeps running in the background.
+                    dash.data.BackupManager.BackupResult result = manager.createBackupAsync().get(120, TimeUnit.SECONDS);
                     if (result.success()) {
                         WebActionLogger.logBackup("CREATE", result.fileName() + " from " + clientIp);
                         redirect(t, withActionMessage(redirectTo,
                                 "Verified backup created: " + result.fileName() + "."));
                     } else {
+                        // "&err=1" lets a client tell a failed backup from a finished one.
                         redirect(t, withActionMessage(redirectTo,
-                                "Backup failed: " + (result.error() == null ? "Unknown error" : result.error())));
+                                "Backup failed: " + (result.error() == null ? "Unknown error" : result.error())) + "&err=1");
                     }
                 } catch (java.util.concurrent.TimeoutException ex) {
                     redirect(t, withActionMessage(redirectTo,
                             "Backup is still running. Refresh this page to see it when verification finishes."));
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
-                    redirect(t, withActionMessage(redirectTo, "Backup was interrupted. Please retry."));
+                    redirect(t, withActionMessage(redirectTo, "Backup was interrupted. Please retry.") + "&err=1");
                 } catch (Exception ex) {
-                    redirect(t, withActionMessage(redirectTo, "Backup failed safely."));
+                    redirect(t, withActionMessage(redirectTo, "Backup failed safely.") + "&err=1");
                 }
                 return;
             }
@@ -2866,13 +3833,73 @@ public class AdminWebServer {
                 return;
             }
 
+            if ("command".equals(action)) {
+                String commandText = params.get("cmd") == null ? "" : params.get("cmd").trim();
+                while (commandText.startsWith("/")) {
+                    commandText = commandText.substring(1).trim();
+                }
+                if (!commandText.isEmpty()) {
+                    String commandProblem = dash.security.ConsoleCommandPolicy.problem(commandText);
+                    if (commandProblem != null) {
+                        redirect(t, withActionMessage(redirectTo, commandProblem));
+                        return;
+                    }
+                    // The console runs as the server console: commands that stop the server, change ops/permissions,
+                    // ban or edit the whitelist need the matching right on top of "send commands".
+                    String extraPermission = dash.security.ConsoleCommandPolicy.requiredExtraPermission(commandText);
+                    if (extraPermission != null && !userHasWebPermission(getSessionUser(t), extraPermission)) {
+                        WebActionLogger.log("COMMAND_BLOCKED", "missing=" + extraPermission + " command="
+                                + dash.security.ConsoleCommandPolicy.maskForLog(commandText), getSessionUser(t), clientIp);
+                        redirect(t, withActionMessage(redirectTo,
+                                "This command needs the additional permission " + extraPermission + "."));
+                        return;
+                    }
+                }
+            }
+
+            // Player-targeting actions: the name is used as an identifier (ban list, whitelist), so only real
+            // player names are accepted. Without this an empty name ended up in banned-players.json.
+            if (action != null && Set.of("kick", "ban", "unban", "freeze", "mute", "whitelist_add", "whitelist_remove",
+                    "tp_to_coords", "give_item", "give_enderchest").contains(action)
+                    && !dash.security.InputRules.isPlayerName(params.get("player"))) {
+                redirect(t, withActionMessage(redirectTo, "Invalid player name."));
+                return;
+            }
+            if ("tp_player_to_player".equals(action)
+                    && (!dash.security.InputRules.isPlayerName(params.get("target"))
+                    || !dash.security.InputRules.isPlayerName(params.get("destination")))) {
+                redirect(t, withActionMessage(redirectTo, "Invalid player name."));
+                return;
+            }
+            if ("delete_note".equals(action) && !String.valueOf(params.get("id")).matches("[0-9]{1,9}")) {
+                redirect(t, withActionMessage(redirectTo, "Invalid note id."));
+                return;
+            }
+            if ("plugin_disable".equals(action) && plugin.getName().equalsIgnoreCase(String.valueOf(params.get("plugin")))) {
+                redirect(t, withActionMessage(redirectTo, "Dash cannot disable itself."));
+                return;
+            }
+
+            final String actingUser = getSessionUser(t);
+            // Set by the action body when something the operator asked for did not happen (offline player, bad item ...),
+            // so the panel can say so instead of showing a success toast.
+            final java.util.concurrent.atomic.AtomicReference<String> actionNote =
+                    new java.util.concurrent.atomic.AtomicReference<>();
             CompletableFuture<Void> actionCompletion = new CompletableFuture<>();
             Bukkit.getScheduler().runTask(plugin, () -> {
+                WebActionLogger.setActor(actingUser);
                 try {
                     switch (action) {
                     case "command":
                         String cmd = params.get("cmd");
+                        if (cmd != null) {
+                            cmd = cmd.trim();
+                            if (cmd.startsWith("/")) {
+                                cmd = cmd.substring(1).trim();
+                            }
+                        }
                         if (cmd != null && !cmd.isEmpty()) {
+                            ConsoleLogAppender.recordCommand(cmd);
                             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
                             WebActionLogger.logCommand(cmd, clientIp);
                         }
@@ -2890,6 +3917,8 @@ public class AdminWebServer {
                         if (kickTarget != null) {
                             kickTarget.kick(Component.text("Kicked by admin"));
                             WebActionLogger.logPlayerAction("KICK", params.get("player"), clientIp);
+                        } else {
+                            actionNote.set("Player is not online.");
                         }
                         break;
                     case "ban":
@@ -2899,6 +3928,15 @@ public class AdminWebServer {
                         if (banTarget != null)
                             banTarget.kick(Component.text("Banned by admin"));
                         WebActionLogger.logPlayerAction("BAN", banName, clientIp);
+                        break;
+                    case "unban":
+                        String unbanName = params.get("player");
+                        if (Bukkit.getBanList(BanList.Type.NAME).isBanned(unbanName)) {
+                            Bukkit.getBanList(BanList.Type.NAME).pardon(unbanName);
+                            WebActionLogger.logPlayerAction("UNBAN", unbanName, clientIp);
+                        } else {
+                            actionNote.set("That player is not banned.");
+                        }
                         break;
                     case "freeze":
                         Player freezeTarget = Bukkit.getPlayerExact(params.get("player"));
@@ -2913,6 +3951,8 @@ public class AdminWebServer {
                                         .text("§aYou have been unfrozen by an admin."));
                                 WebActionLogger.logPlayerAction("UNFREEZE", params.get("player"), clientIp);
                             }
+                        } else {
+                            actionNote.set("Player is not online.");
                         }
                         break;
                     case "tp_to_coords":
@@ -2927,11 +3967,25 @@ public class AdminWebServer {
                                     double x = Double.parseDouble(xStr);
                                     double y = Double.parseDouble(yStr);
                                     double z = Double.parseDouble(zStr);
-                                    coordsTarget.teleport(new Location(coordsTarget.getWorld(), x, y, z));
+                                    // Out-of-range coordinates make the server throw while ticking the world (crash),
+                                    // so only teleport inside the world border limits and the world height.
+                                    World coordsWorld = coordsTarget.getWorld();
+                                    if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                                            || Math.abs(x) > 29_999_984D || Math.abs(z) > 29_999_984D
+                                            || y < coordsWorld.getMinHeight() || y > coordsWorld.getMaxHeight()) {
+                                        WebActionLogger.logPlayerAction("TELEPORT_COORDS_REJECTED",
+                                                coordsPlayer + " to " + xStr + "," + yStr + "," + zStr, clientIp);
+                                        actionNote.set("Coordinates are outside the world limits.");
+                                        break;
+                                    }
+                                    coordsTarget.teleport(new Location(coordsWorld, x, y, z));
                                     WebActionLogger.logPlayerAction("TELEPORT_COORDS",
                                             coordsPlayer + " to " + x + "," + y + "," + z, clientIp);
                                 } catch (NumberFormatException ignored) {
+                                    actionNote.set("Coordinates must be numbers.");
                                 }
+                            } else {
+                                actionNote.set("Player is not online.");
                             }
                         }
                         break;
@@ -2945,6 +3999,8 @@ public class AdminWebServer {
                                 targetPlayer.teleport(destPlayer.getLocation());
                                 WebActionLogger.logPlayerAction("TELEPORT_TO_PLAYER", targetName + " to " + destName,
                                         clientIp);
+                            } else {
+                                actionNote.set("Both players must be online.");
                             }
                         }
                         break;
@@ -3009,6 +4065,8 @@ public class AdminWebServer {
                             if (p != null) {
                                 Bukkit.getPluginManager().enablePlugin(p);
                                 WebActionLogger.logPluginAction("ENABLE", enablePlugin, clientIp);
+                            } else {
+                                actionNote.set("Plugin not found.");
                             }
                         }
                         break;
@@ -3016,15 +4074,22 @@ public class AdminWebServer {
                         String disablePlugin = params.get("plugin");
                         if (disablePlugin != null) {
                             Plugin p = Bukkit.getPluginManager().getPlugin(disablePlugin);
-                            if (p != null) {
+                            if (p != null && p.equals(plugin)) {
+                                actionNote.set("Dash cannot disable itself.");
+                            } else if (p != null) {
                                 Bukkit.getPluginManager().disablePlugin(p);
                                 WebActionLogger.logPluginAction("DISABLE", disablePlugin, clientIp);
+                            } else {
+                                actionNote.set("Plugin not found.");
                             }
                         }
                         break;
                     case "chat":
                         String chatMsg = params.get("message");
                         String chatAs = params.get("as");
+                        if (chatMsg != null && chatMsg.length() > 256) {
+                            chatMsg = chatMsg.substring(0, 256);
+                        }
                         if (chatMsg != null && !chatMsg.isEmpty()) {
                             String prefix = "as".equals(chatAs) ? "[ADMIN]" : "[SERVER]";
                             Bukkit.broadcast(Component.text(prefix + " " + chatMsg));
@@ -3068,6 +4133,15 @@ public class AdminWebServer {
                     case "set_motd":
                         String motd = params.get("motd");
                         if (motd != null) {
+                            motd = motd.replace("\r\n", "\n").replace('\r', '\n');
+                            // The MOTD has two lines; anything else is rejected instead of being cut silently.
+                            if (motd.length() > 300 || motd.split("\n", -1).length > 2
+                                    || motd.replace("\n", "").chars().anyMatch(Character::isISOControl)) {
+                                actionNote.set("The MOTD can have two lines and up to 300 characters.");
+                                break;
+                            }
+                            // Only the section sign works as a colour code in server.properties; "&a" would show up literally.
+                            motd = motd.replaceAll("&([0-9a-fk-orA-FK-OR])", "§$1");
                             try {
                                 File serverProps = new File(Bukkit.getWorldContainer(), "server.properties");
                                 if (serverProps.exists()) {
@@ -3080,8 +4154,11 @@ public class AdminWebServer {
                                         props.store(fos, null);
                                     }
                                     WebActionLogger.logSettingChange("motd", motd, clientIp);
+                                } else {
+                                    actionNote.set("server.properties was not found.");
                                 }
-                            } catch (Exception ignored) {
+                            } catch (Exception ex) {
+                                actionNote.set("server.properties could not be written.");
                             }
                         }
                         break;
@@ -3097,7 +4174,7 @@ public class AdminWebServer {
                         if (noteUuid != null && noteText != null) {
                             dash.data.PlayerDataManager pdm = Dash.getPlayerDataManager();
                             if (pdm != null) {
-                                pdm.addNote(noteUuid, "WebAdmin", noteText);
+                                pdm.addNote(noteUuid, actingUser == null || actingUser.isBlank() ? "WebAdmin" : actingUser, noteText);
                                 WebActionLogger.log("ADD_NOTE", "Player " + noteUuid + " from " + clientIp);
                             }
                         }
@@ -3107,7 +4184,7 @@ public class AdminWebServer {
                         if (noteIdStr != null) {
                             dash.data.PlayerDataManager pdm2 = Dash.getPlayerDataManager();
                             if (pdm2 != null) {
-                                pdm2.deleteNote(Integer.parseInt(noteIdStr));
+                                pdm2.deleteNote(Integer.parseInt(noteIdStr.trim()));
                                 WebActionLogger.log("DELETE_NOTE", "Note " + noteIdStr + " from " + clientIp);
                             }
                         }
@@ -3117,6 +4194,12 @@ public class AdminWebServer {
                         String simDist = params.get("sim");
                         boolean supportsSimulationDistance = ServerSettingsPage
                                 .supportsPaperExtras(ServerSettingsPage.detectServerType());
+                        if (!distanceInRange(viewDist, 2, 32) || !distanceInRange(simDist, 2, 32)) {
+                            WebActionLogger.log("SETTING_REJECTED", "distances view=" + viewDist + " sim=" + simDist
+                                    + " ip=" + clientIp);
+                            actionNote.set("View and simulation distance must be whole numbers from 2 to 32.");
+                            break;
+                        }
                         if ((viewDist != null && !viewDist.isBlank()) || (simDist != null && !simDist.isBlank())) {
                             try {
                                 File propsFile = new File(Bukkit.getWorldContainer(), "server.properties");
@@ -3137,7 +4220,8 @@ public class AdminWebServer {
                                         "view=" + (viewDist == null ? "-" : viewDist) + ",sim="
                                                 + (simDist == null ? "-" : simDist),
                                         clientIp);
-                            } catch (Exception ignored) {
+                            } catch (Exception ex) {
+                                actionNote.set("server.properties could not be updated.");
                             }
                         }
                         break;
@@ -3149,17 +4233,25 @@ public class AdminWebServer {
                             Player target = Bukkit.getPlayerExact(giveItemPlayer);
                             if (target != null) {
                                 try {
-                                    Material mat = Material.matchMaterial(giveItemMaterial.toUpperCase());
-                                    int amount = giveItemAmountStr != null ? Integer.parseInt(giveItemAmountStr) : 1;
+                                    Material mat = Material.matchMaterial(giveItemMaterial.trim().toUpperCase(Locale.ROOT));
+                                    int amount = giveItemAmountStr != null && !giveItemAmountStr.isBlank()
+                                            ? Integer.parseInt(giveItemAmountStr.trim()) : 1;
                                     amount = Math.max(1, Math.min(amount, 64));
-                                    if (mat != null && mat.isItem()) {
+                                    if (mat != null && mat.isItem() && !mat.isAir()) {
                                         ItemStack item = new ItemStack(mat, amount);
                                         target.getInventory().addItem(item);
                                         WebActionLogger.log("GIVE_ITEM", amount + "x " + mat.name() + " to "
                                                 + giveItemPlayer + " from " + clientIp);
+                                    } else {
+                                        actionNote.set("Unknown or unsupported item.");
                                     }
+                                } catch (NumberFormatException ex) {
+                                    actionNote.set("Amount must be a whole number.");
                                 } catch (Exception ignored) {
+                                    actionNote.set("The item could not be given.");
                                 }
+                            } else {
+                                actionNote.set("Player is not online.");
                             }
                         }
                         break;
@@ -3171,17 +4263,25 @@ public class AdminWebServer {
                             Player target = Bukkit.getPlayerExact(giveECPlayer);
                             if (target != null) {
                                 try {
-                                    Material mat = Material.matchMaterial(giveECMaterial.toUpperCase());
-                                    int amount = giveECAmountStr != null ? Integer.parseInt(giveECAmountStr) : 1;
+                                    Material mat = Material.matchMaterial(giveECMaterial.trim().toUpperCase(Locale.ROOT));
+                                    int amount = giveECAmountStr != null && !giveECAmountStr.isBlank()
+                                            ? Integer.parseInt(giveECAmountStr.trim()) : 1;
                                     amount = Math.max(1, Math.min(amount, 64));
-                                    if (mat != null && mat.isItem()) {
+                                    if (mat != null && mat.isItem() && !mat.isAir()) {
                                         ItemStack item = new ItemStack(mat, amount);
                                         target.getEnderChest().addItem(item);
                                         WebActionLogger.log("GIVE_ENDERCHEST", amount + "x " + mat.name() + " to "
                                                 + giveECPlayer + " from " + clientIp);
+                                    } else {
+                                        actionNote.set("Unknown or unsupported item.");
                                     }
+                                } catch (NumberFormatException ex) {
+                                    actionNote.set("Amount must be a whole number.");
                                 } catch (Exception ignored) {
+                                    actionNote.set("The item could not be given.");
                                 }
+                            } else {
+                                actionNote.set("Player is not online.");
                             }
                         }
                         break;
@@ -3190,6 +4290,7 @@ public class AdminWebServer {
                     plugin.getLogger().warning("Web action '" + action + "' failed: " + ex.getMessage());
                     actionCompletion.completeExceptionally(ex);
                 } finally {
+                    WebActionLogger.clearActor();
                     if (!actionCompletion.isDone()) {
                         actionCompletion.complete(null);
                     }
@@ -3205,6 +4306,11 @@ public class AdminWebServer {
             } catch (Exception ex) {
                 plugin.getLogger().warning("Web action '" + action + "' did not complete in time.");
                 sendResponseWithStatus(t, 500, "Server action failed or timed out.");
+                return;
+            }
+            String note = actionNote.get();
+            if (note != null) {
+                redirect(t, withActionMessage(redirectTo, note));
                 return;
             }
             redirect(t, redirectTo);
@@ -3237,6 +4343,11 @@ public class AdminWebServer {
         }
     }
 
+    /**
+     * Saves the plugin settings form. Every value is validated first and nothing is written unless all of them are
+     * valid, so an error never leaves a half-applied configuration behind. Returns null on success, otherwise an
+     * "Error: ..." sentence for the operator.
+     */
     private String applyPluginSettings(Map<String, String> params, String clientIp) {
         try {
             String webPortStr = params.get("web_port");
@@ -3253,32 +4364,33 @@ public class AdminWebServer {
                 return "Error: Server IP, Panel URL and Public Report URL are required when SSL is enabled";
             }
 
+            Integer newPort = null;
             if (webPortStr != null) {
-                try {
-                    int newPort = Integer.parseInt(webPortStr.trim());
-                    if (newPort >= 1 && newPort <= 65535) {
-                        plugin.getConfig().set("port", newPort);
-                    }
-                } catch (NumberFormatException ignored) {
+                newPort = dash.security.InputRules.parseIntInRange(webPortStr, 1, 65535);
+                if (newPort == null) {
+                    return "Error: Web port must be a number from 1 to 65535";
+                }
+                if (newPort == Bukkit.getPort()) {
+                    return "Error: Web port must differ from the Minecraft server port";
                 }
             }
-            if (serverIpVal != null) {
-                plugin.getConfig().set("server-ip", serverIpVal.trim());
+            if (serverIpVal != null && !serverIpVal.trim().isEmpty()
+                    && !dash.security.InputRules.isHostLike(serverIpVal.trim())) {
+                return "Error: Server IP must be a host name or IP address";
             }
-            plugin.getConfig().set("ssl-enabled", sslEnabled);
-            if (panelUrlVal != null) {
-                plugin.getConfig().set("panel-url", panelUrlVal.trim());
+            String urlProblem = dash.security.InputRules.httpUrlProblem(panelUrlVal, false);
+            if (urlProblem != null) {
+                return "Error: Panel URL " + urlProblem;
             }
-            if (reportUrlVal != null) {
-                plugin.getConfig().set("report-url", reportUrlVal.trim());
+            urlProblem = dash.security.InputRules.httpUrlProblem(reportUrlVal, false);
+            if (urlProblem != null) {
+                return "Error: Public Report URL " + urlProblem;
             }
+            Integer maxBackups = null;
             if (maxBackupsStr != null) {
-                try {
-                    int val = Integer.parseInt(maxBackupsStr.trim());
-                    if (val >= 1 && val <= 100) {
-                        plugin.getConfig().set("backups.max-backups", val);
-                    }
-                } catch (NumberFormatException ignored) {
+                maxBackups = dash.security.InputRules.parseIntInRange(maxBackupsStr, 1, 100);
+                if (maxBackups == null) {
+                    return "Error: Max backups must be a number from 1 to 100";
                 }
             }
 
@@ -3286,22 +4398,19 @@ public class AdminWebServer {
             String bridgeSecret = params.get("bridge_secret");
             String bridgeMasterUrl = params.get("bridge_master_url");
             String normalizedBridgeSecret = bridgeSecret == null ? "" : bridgeSecret.trim();
-            if (bridgeEnabled && !normalizedBridgeSecret.isBlank()
-                    && (normalizedBridgeSecret.length() < 32 || "your-super-secret-key".equals(normalizedBridgeSecret))) {
+            if (!normalizedBridgeSecret.isBlank()
+                    && (normalizedBridgeSecret.length() < 32 || "your-super-secret-key".equals(normalizedBridgeSecret)
+                    || dash.security.InputRules.hasControlChars(normalizedBridgeSecret))) {
                 return "Error: Bridge secret must contain at least 32 characters";
             }
-            if (bridgeEnabled && normalizedBridgeSecret.isBlank()) {
-                normalizedBridgeSecret = plugin.getConfig().getString("bridge.secret", "").trim();
-                if (normalizedBridgeSecret.isBlank()) normalizedBridgeSecret = BridgeSecurity.generateSecret();
+            urlProblem = dash.security.InputRules.httpUrlProblem(bridgeMasterUrl, false);
+            if (urlProblem != null) {
+                return "Error: NeoDash URL " + urlProblem;
             }
-            plugin.getConfig().set("bridge.enabled", bridgeEnabled);
-            plugin.getConfig().set("bridge.secret", normalizedBridgeSecret);
-            plugin.getConfig().set("bridge-secret", normalizedBridgeSecret);
-            plugin.getConfig().set("bridge.master_url", bridgeMasterUrl == null ? "" : bridgeMasterUrl.trim());
 
-            ensureUpdaterConfigStructure();
-            plugin.saveConfig();
-
+            // Webhooks: an unchanged (masked) URL keeps the stored one; everything else must be a Discord webhook.
+            DiscordWebhookManager whMgr = Dash.getDiscordWebhookManager();
+            List<DiscordWebhookManager.WebhookEntry> stored = whMgr == null ? List.of() : whMgr.getWebhooks();
             List<Integer> webhookIndexes = params.keySet().stream()
                     .filter(k -> k.startsWith("wh_url_"))
                     .map(k -> k.substring("wh_url_".length()))
@@ -3322,7 +4431,14 @@ public class AdminWebServer {
                 if (whUrl == null || whUrl.isBlank()) {
                     continue;
                 }
-                if (!DiscordWebhookPolicy.isAllowed(whUrl)) {
+                String effectiveUrl = whUrl.trim();
+                for (DiscordWebhookManager.WebhookEntry existing : stored) {
+                    if (effectiveUrl.equals(DiscordWebhookManager.maskUrl(existing.url()))) {
+                        effectiveUrl = existing.url();
+                        break;
+                    }
+                }
+                if (!DiscordWebhookPolicy.isAllowed(effectiveUrl)) {
                     return "Error: Only Discord HTTPS webhook URLs are allowed";
                 }
                 List<String> events = new ArrayList<>();
@@ -3331,15 +4447,75 @@ public class AdminWebServer {
                         events.add(evt);
                     }
                 }
-                webhookEntries.add(new DiscordWebhookManager.WebhookEntry(whUrl.trim(), events));
+                webhookEntries.add(new DiscordWebhookManager.WebhookEntry(effectiveUrl, events));
             }
 
-            DiscordWebhookManager whMgr = Dash.getDiscordWebhookManager();
+            // All input is valid: apply it in one go and save once.
+            List<String> changed = new ArrayList<>();
+            if (newPort != null && plugin.getConfig().getInt("port", 0) != newPort) {
+                plugin.getConfig().set("port", newPort);
+                changed.add("port");
+            }
+            if (serverIpVal != null && !serverIpVal.trim().equals(plugin.getConfig().getString("server-ip", ""))) {
+                plugin.getConfig().set("server-ip", serverIpVal.trim());
+                changed.add("server-ip");
+            }
+            if (sslEnabled != plugin.getConfig().getBoolean("ssl-enabled", false)) {
+                plugin.getConfig().set("ssl-enabled", sslEnabled);
+                changed.add("ssl-enabled");
+            }
+            if (panelUrlVal != null && !panelUrlVal.trim().equals(plugin.getConfig().getString("panel-url", ""))) {
+                plugin.getConfig().set("panel-url", panelUrlVal.trim());
+                changed.add("panel-url");
+            }
+            if (reportUrlVal != null && !reportUrlVal.trim().equals(plugin.getConfig().getString("report-url", ""))) {
+                plugin.getConfig().set("report-url", reportUrlVal.trim());
+                changed.add("report-url");
+            }
+            if (maxBackups != null && plugin.getConfig().getInt("backups.max-backups", 10) != maxBackups) {
+                plugin.getConfig().set("backups.max-backups", maxBackups);
+                changed.add("max-backups");
+            }
+
+            String existingSecret = plugin.getConfig().getString("bridge.secret", "");
+            existingSecret = existingSecret == null ? "" : existingSecret.trim();
+            // A blank secret field means "keep the current secret" (the page no longer sends the secret back).
+            String finalSecret = normalizedBridgeSecret.isBlank() ? existingSecret : normalizedBridgeSecret;
+            if (bridgeEnabled && finalSecret.isBlank()) {
+                finalSecret = BridgeSecurity.generateSecret();
+            }
+            if (!finalSecret.equals(existingSecret)) {
+                plugin.getConfig().set("bridge.secret", finalSecret);
+                if (plugin.getConfig().contains("bridge-secret")) {
+                    plugin.getConfig().set("bridge-secret", finalSecret);
+                }
+                changed.add("bridge-secret");
+            }
+            if (bridgeEnabled != plugin.getConfig().getBoolean("bridge.enabled", true)) {
+                plugin.getConfig().set("bridge.enabled", bridgeEnabled);
+                changed.add("bridge-enabled");
+            }
+            String newMasterUrl = bridgeMasterUrl == null ? "" : bridgeMasterUrl.trim();
+            if (!newMasterUrl.equals(plugin.getConfig().getString("bridge.master_url", ""))) {
+                plugin.getConfig().set("bridge.master_url", newMasterUrl);
+                changed.add("bridge-master-url");
+            }
+
+            ensureUpdaterConfigStructure();
+            plugin.saveConfig();
+
             if (whMgr != null) {
                 whMgr.saveWebhooks(webhookEntries);
+                if (stored.size() != webhookEntries.size()
+                        || !stored.stream().map(DiscordWebhookManager.WebhookEntry::url).toList()
+                                .equals(webhookEntries.stream().map(DiscordWebhookManager.WebhookEntry::url).toList())) {
+                    changed.add("webhooks");
+                }
             }
 
-            WebActionLogger.logSettingChange("plugin_settings", "updated", clientIp);
+            // Field names only, never values: the audit log is readable by more people than the secrets are.
+            WebActionLogger.logSettingChange("plugin_settings",
+                    changed.isEmpty() ? "no changes" : "changed " + String.join(",", changed), clientIp);
             return null;
         } catch (Exception ex) {
             plugin.getLogger().warning("Failed to save plugin settings: " + ex.getMessage());
@@ -3369,7 +4545,9 @@ public class AdminWebServer {
 
             t.getResponseHeaders().add("Content-Type", "application/json");
             if (error != null) {
-                sendResponseWithStatus(t, 500, "{\"success\":false,\"error\":\"" + jsonEscape(error) + "\"}");
+                // Validation problems are the caller's fault (400); only an internal save failure is a 500.
+                sendResponseWithStatus(t, error.startsWith("Error: failed") ? 500 : 400,
+                        "{\"success\":false,\"error\":\"" + jsonEscape(error) + "\"}");
                 return;
             }
             sendResponseWithStatus(t, 200, "{\"success\":true}");
@@ -3423,6 +4601,10 @@ public class AdminWebServer {
 
     private boolean userHasWebPermission(String username, String permission) {
         if (username == null || username.isBlank() || permission == null || permission.isBlank()) return false;
+        if (dash.mfa.TwoFactorModule.PERMISSION.equals(permission)) {
+            // Everybody manages their own second factor.
+            return auth.getUsers().containsKey(username) || auth.isMainAdmin(username);
+        }
         if (auth.userHasPermission(username, permission)
                 || intelligenceManager.hasTemporaryGrant(username, permission)) return true;
         if ("dash.web.intelligence.read".equals(permission)) {
@@ -3432,31 +4614,20 @@ public class AdminWebServer {
         if ("dash.web.intelligence.write".equals(permission)) {
             return auth.userHasPermission(username, "dash.web.settings.write");
         }
-        if ("dash.web.ai.read".equals(permission)) {
-            return auth.userHasPermission(username, "dash.web.stats.read")
-                    || auth.userHasPermission(username, "dash.web.settings.read");
-        }
-        if ("dash.web.ai.use".equals(permission)) {
-            return auth.userHasPermission(username, "dash.web.stats.read");
-        }
         return false;
     }
 
     private Set<String> effectiveUiPermissions(String username) {
         Set<String> permissions = new LinkedHashSet<>(auth.getEffectivePermissions(username));
+        if (auth.getUsers().containsKey(username) || auth.isMainAdmin(username)) {
+            permissions.add(dash.mfa.TwoFactorModule.PERMISSION);
+        }
         if (auth.userHasPermission(username, "dash.web.stats.read")
                 || auth.userHasPermission(username, "dash.web.settings.read")) {
             permissions.add("dash.web.intelligence.read");
         }
         if (auth.userHasPermission(username, "dash.web.settings.write")) {
             permissions.add("dash.web.intelligence.write");
-        }
-        if (auth.userHasPermission(username, "dash.web.stats.read")
-                || auth.userHasPermission(username, "dash.web.settings.read")) {
-            permissions.add("dash.web.ai.read");
-        }
-        if (auth.userHasPermission(username, "dash.web.stats.read")) {
-            permissions.add("dash.web.ai.use");
         }
         intelligenceManager.temporaryGrants(true).stream()
                 .filter(grant -> grant.username().equalsIgnoreCase(username))
@@ -3486,30 +4657,15 @@ public class AdminWebServer {
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
             return false;
         }
-        redirect(t, restartUrl);
-        return true;
-    }
-
-    private boolean betaFeaturesEnabled() {
-        return plugin.getConfig().getBoolean(BETA_FEATURES_CONFIG_KEY, false);
-    }
-
-    private boolean ensureBetaFeatureEnabled(HttpExchange t) throws IOException {
-        if (betaFeaturesEnabled()) {
+        if ("dash-mutation".equalsIgnoreCase(String.valueOf(t.getRequestHeaders().getFirst("X-Requested-With")))) {
+            // fetch() cannot follow a cross-origin redirect (no CORS on the NeoDash page): tell the page to navigate itself.
+            t.getResponseHeaders().set("X-Dash-Navigate", restartUrl);
+            t.getResponseHeaders().set("Cache-Control", "no-store");
+            sendResponseWithStatus(t, 200, "Continue at the linked NeoDash to confirm the restart.");
             return true;
         }
-        redirect(t, "/settings?msg=" + encodeForQuery("Enable Beta Features in Settings to use this section."));
-        return false;
-    }
-
-    private boolean isBetaFeatureAction(String action) {
-        if (action == null) {
-            return false;
-        }
-        return switch (action) {
-            case "spark_profile", "doctor_delete_crash", "doctor_mark_reviewed" -> true;
-            default -> false;
-        };
+        redirect(t, restartUrl);
+        return true;
     }
 
     private boolean isSetupTelemetryBypass(HttpExchange t) {
@@ -3520,9 +4676,24 @@ public class AdminWebServer {
         return "/api/stats".equals(path) || "/api/ping".equals(path);
     }
 
+    /** Permission of an action: module actions first (the registry rejects names the core owns), then the core table. */
     private String requiredPermissionForAction(String action) {
+        String modulePermission = features.permissionForAction(action);
+        return modulePermission != null ? modulePermission : corePermissionForAction(action);
+    }
+
+    /** True for names the core panel owns; a module may not declare them (checked by the registry at start). */
+    private boolean isCoreAction(String action) {
+        return corePermissionForAction(action) != null || usesSeparateActionAuthorization(action);
+    }
+
+    private String corePermissionForAction(String action) {
         if (action == null) {
             return null;
+        }
+        if (AutopilotApi.isAutopilotAction(action)) {
+            // Mode and settings are further limited to the main admin in the action handler.
+            return AutopilotApi.requiredPermission(action);
         }
         if (action.startsWith("intel_")) {
             return "dash.web.intelligence.write";
@@ -3531,7 +4702,7 @@ public class AdminWebServer {
             case "command" -> "dash.web.console.command";
             case "restart", "stop" -> "dash.web.server.control";
             case "kick" -> "dash.web.players.kick";
-            case "ban" -> "dash.web.players.ban";
+            case "ban", "unban" -> "dash.web.players.ban";
             case "freeze", "tp_to_coords", "tp_player_to_player" -> "dash.web.players.moderate";
             case "gamerule", "set_motd", "set_distance" -> null;
             case "whitelist_add", "whitelist_remove", "whitelist_toggle" -> "dash.web.whitelist.manage";
@@ -3552,13 +4723,13 @@ public class AdminWebServer {
             case "registration_approve", "registration_deny" -> "dash.web.users.manage";
             case "file_delete", "file_rename" -> "dash.web.files.write";
             case "owner_2fa_regen" -> "dash.web.settings.write";
-            case "save_beta_settings" -> "dash.web.settings.write";
             case "save_feature_settings" -> "dash.web.settings.write";
             case "save_plugin_settings" -> "dash.web.pluginsettings.write";
             case "save_notification_settings", "test_notification" -> "dash.web.pluginsettings.write";
             case "doctor_delete_crash", "doctor_mark_reviewed" -> "dash.web.settings.write";
             case "staff_ticket_create" -> null;
-            case "staff_note_create", "staff_ticket_status", "staff_ticket_reply", "staff_ticket_delete", "staff_report_link_create" -> "dash.web.players.moderate";
+            case "staff_note_create", "staff_ticket_status", "staff_ticket_reply", "staff_ticket_delete", "staff_report_link_create",
+                    "staff_report_link_revoke" -> "dash.web.players.moderate";
             case "task_add", "task_toggle", "task_delete" -> "dash.web.tasks.write";
             case "operations_plan_create", "operations_plan_prepare", "operations_plan_status",
                     "operations_incident_create", "operations_incident_close",
@@ -3599,10 +4770,293 @@ public class AdminWebServer {
         return true;
     }
 
+    /** The panel services the feature module gate needs; every method delegates to the helper the pages already use. */
+    private final class FeatureServices implements FeatureHttp.Services {
+        @Override
+        public String sessionUser(HttpExchange exchange) {
+            return getSessionUser(exchange);
+        }
+
+        @Override
+        public boolean sameOriginMutation(HttpExchange exchange) {
+            return HttpSecurity.isSameOriginMutation(exchange, configuredPublicPanelUrl());
+        }
+
+        @Override
+        public String clientIp(HttpExchange exchange) {
+            return getClientIp(exchange);
+        }
+
+        @Override
+        public void send(HttpExchange exchange, int status, String body) throws IOException {
+            sendResponseWithStatus(exchange, status, body);
+        }
+
+        @Override
+        public void sendBytes(HttpExchange exchange, int status, byte[] body, String contentType) throws IOException {
+            HttpSecurity.applyResponseHeaders(exchange, configuredHttps());
+            exchange.getResponseHeaders().set("Content-Type", contentType);
+            exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+            if (exchange.getResponseHeaders().getFirst("Cache-Control") == null) {
+                exchange.getResponseHeaders().set("Cache-Control", "no-store");
+            }
+            exchange.sendResponseHeaders(status, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body, 0, body.length);
+                os.flush();
+            }
+        }
+
+        @Override
+        public void redirect(HttpExchange exchange, String location) throws IOException {
+            AdminWebServer.this.redirect(exchange, location);
+        }
+
+        @Override
+        public String withMessage(String returnTarget, String message) {
+            return withActionMessage(returnTarget, message);
+        }
+
+        @Override
+        public String renderPage(HttpExchange exchange, String user, String title, String crumb, String path, String bodyHtml) {
+            // Same thread-local context as PageHandler; cleared again so nothing leaks to the next pooled request.
+            try {
+                HtmlTemplate.setUiPermissions(effectiveUiPermissions(user));
+                HtmlTemplate.setUiUser(user);
+                WebAuth.UserInfo info = auth.getUsers().get(user);
+                HtmlTemplate.setBridgeContext(info != null && info.bridgeUser(), plugin.getConfig().getString("bridge.master_url", ""));
+                HtmlTemplate.setUiLanguagePreference(auth.getUserLanguage(user));
+                HtmlTemplate.setUiLanguage(dash.web.I18n.resolve(auth.getUserLanguage(user),
+                        exchange.getRequestHeaders().getFirst("Cookie"), exchange.getRequestHeaders().getFirst("Accept-Language")));
+                return HtmlTemplate.page(title, path, bodyHtml,
+                        new HtmlTemplate.Header(HtmlTemplate.routeFor(path), title, crumb, null));
+            } finally {
+                HtmlTemplate.clearUiPermissions();
+                HtmlTemplate.clearBridgeContext();
+                HtmlTemplate.clearUiLanguage();
+                HtmlTemplate.clearUiUser();
+            }
+        }
+
+        @Override
+        public void loginPage(HttpExchange exchange) throws IOException {
+            serveLogin(exchange);
+        }
+
+        @Override
+        public void publicEnter(HttpExchange exchange) {
+            HtmlTemplate.setUiLanguage(dash.web.I18n.resolve(null, exchange.getRequestHeaders().getFirst("Cookie"),
+                    exchange.getRequestHeaders().getFirst("Accept-Language")));
+        }
+
+        @Override
+        public void publicExit() {
+            HtmlTemplate.clearUiLanguage();
+        }
+
+        @Override
+        public boolean publicAsset(HttpExchange exchange) throws IOException {
+            String path = exchange.getRequestURI().getPath();
+            if (path.equals(BundledMotion.SCRIPT_PATH)) {
+                serveBundledMotionScript(exchange);
+            } else if (path.equals(BundledMotion.STYLE_PATH)) {
+                serveBundledMotionStyle(exchange);
+            } else if (path.equals(BundledM3.STYLE_PATH)) {
+                serveBundledAsset(exchange, BundledM3.style(), "text/css; charset=utf-8", "Design stylesheet unavailable");
+            } else if (path.equals(BundledM3.ELEMENTS_PATH)) {
+                serveBundledAsset(exchange, BundledM3.elements(), "text/javascript; charset=utf-8", "Design elements unavailable");
+            } else if (path.equals(BundledM3.RUNTIME_PATH)) {
+                serveBundledAsset(exchange, BundledM3.runtime(), "text/javascript; charset=utf-8", "Design runtime unavailable");
+            } else if (path.equals(dash.web.I18n.runtimePath())) {
+                serveBundledAsset(exchange, dash.web.I18n.runtime(), "text/javascript; charset=utf-8", "Language runtime unavailable");
+            } else if (path.startsWith(dash.web.I18n.ASSET_PREFIX)) {
+                serveBundledAsset(exchange, dash.web.I18n.dictionaryForPath(path), "text/javascript; charset=utf-8", "Language pack unavailable");
+            } else {
+                return false;
+            }
+            return true;
+        }
+
+        @Override
+        public boolean guardrailChallenge(HttpExchange exchange, String message, Map<String, String> params) throws IOException {
+            return sendGuardrailChallengeIfNeeded(exchange, new IntelligenceManager.GuardDecision(false, message, ""), params);
+        }
+
+        @Override
+        public String sessionId(HttpExchange exchange) {
+            SessionInfo session = resolveSessionRaw(exchange);
+            return session == null ? "" : session.id;
+        }
+    }
+
+    /** {@code GET /api/autopilot}: status, diagnosis, approvals and journal; per-user data, never cached. */
+    private class AutopilotApiHandler implements HttpHandler {
+        @Override
+        public void handle(HttpExchange t) throws IOException {
+            t.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+            t.getResponseHeaders().set("Cache-Control", "no-store");
+            if (!"GET".equalsIgnoreCase(t.getRequestMethod())) {
+                t.getResponseHeaders().set("Allow", "GET");
+                sendResponseWithStatus(t, 405, AutopilotApi.unavailableJson("Use GET."));
+                return;
+            }
+            // The NeoDash fleet bridge reads this with the bridge secret as bearer: read-only and only the card view.
+            String bearer = t.getRequestHeaders().getFirst("Authorization");
+            boolean bridgeCall = bearer != null && !bearer.isBlank();
+            if (bridgeCall && !isBridgeBearerAuthorized(t)) {
+                sendResponseWithStatus(t, 401, AutopilotApi.unavailableJson("Unauthorized"));
+                return;
+            }
+            if (!bridgeCall && !ensurePermission(t, AutopilotApi.READ_PERMISSION, true)) {
+                return;
+            }
+            AutopilotHost host = autopilot;
+            if (host == null) {
+                sendResponseWithStatus(t, 503, AutopilotApi.unavailableJson("Autopilot is not running on this server."));
+                return;
+            }
+            if (bridgeCall) {
+                sendResponse(t, AutopilotApi.bridgeJson(host.engine(), host.redactionList(), System.currentTimeMillis()));
+                return;
+            }
+            String user = getSessionUser(t);
+            String query = t.getRequestURI().getRawQuery();
+            if ("1".equals(getQueryParam(query, "export"))) {
+                t.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"autopilot-statistics.json\"");
+                sendResponse(t, AutopilotExtras.exportJson(host.engine(), System.currentTimeMillis()));
+                return;
+            }
+            String view = AutopilotApi.viewFor(getQueryParam(query, "brief"), getQueryParam(query, "view"));
+            AutopilotApi.Viewer viewer = new AutopilotApi.Viewer(
+                    userHasWebPermission(user, AutopilotApi.WRITE_PERMISSION), auth.isMainAdmin(user));
+            sendResponse(t, AutopilotApi.statusJson(host.engine(), viewer, view, host.redactionList(),
+                    System.currentTimeMillis()));
+        }
+    }
+
+    /** Answers an Autopilot action: JSON for the page script, a redirect with a message for a plain form post. */
+    private void respondAutopilot(HttpExchange t, String redirectTo, boolean ok, String message) throws IOException {
+        if ("dash-mutation".equals(t.getRequestHeaders().getFirst("X-Requested-With"))) {
+            t.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+            sendResponse(t, "{\"ok\":" + ok + ",\"message\":" + M3.json(message == null ? "" : message) + "}");
+            return;
+        }
+        redirect(t, withActionMessage(redirectTo, message));
+    }
+
+    private void handleAutopilotAction(HttpExchange t, Map<String, String> params, String actor, String clientIp,
+            String redirectTo) throws IOException {
+        String action = params.getOrDefault("action", "");
+        AutopilotHost host = autopilot;
+        if (host == null) {
+            respondAutopilot(t, redirectTo, false, "Autopilot is not running on this server.");
+            return;
+        }
+        AutopilotEngine engine = host.engine();
+        String reason = params.get("reason") == null ? "" : params.get("reason").trim();
+        String message;
+        boolean ok = true;
+        try {
+            switch (action) {
+                case AutopilotApi.ACTION_MODE -> {
+                    AutopilotModels.Mode mode = AutopilotApi.parseMode(params.get("mode"));
+                    if (mode == null) {
+                        ok = false;
+                        message = "Unknown Autopilot mode.";
+                    } else {
+                        AutopilotModels.Mode before = engine.settings().mode();
+                        host.applyConfig(Map.of(AutopilotModels.Settings.KEY_MODE, mode.name()), actor);
+                        WebActionLogger.log("AUTOPILOT_MODE", "from=" + before + " to=" + mode, actor, clientIp);
+                        message = mode == AutopilotModels.Mode.OFF
+                                ? "Autopilot is off. Queued actions were cancelled."
+                                : "Autopilot mode is now " + mode.name().charAt(0) + mode.name().substring(1).toLowerCase(Locale.ROOT) + ".";
+                    }
+                }
+                case AutopilotApi.ACTION_CONFIG -> {
+                    AutopilotApi.ConfigChange change = AutopilotApi.parseConfig(params);
+                    if (!change.ok()) {
+                        ok = false;
+                        message = change.error();
+                    } else {
+                        host.applyConfig(change.values(), actor);
+                        WebActionLogger.log("AUTOPILOT_CONFIG", "values=" + change.values(), actor, clientIp);
+                        message = "Autopilot settings saved.";
+                    }
+                }
+                case AutopilotApi.ACTION_RUN_NOW -> message = host.runNow(actor);
+                case AutopilotApi.ACTION_RULE_SAVE, AutopilotApi.ACTION_RULE_DELETE, AutopilotApi.ACTION_RULE_TOGGLE,
+                        AutopilotApi.ACTION_RULE_TEST, AutopilotApi.ACTION_UNSNOOZE -> {
+                    AutopilotExtras.Result extra = AutopilotExtras.run(engine, action, params, actor, auth.isMainAdmin(actor),
+                            host.redactionList());
+                    ok = extra.ok();
+                    message = extra.message();
+                    if (ok && AutopilotApi.ACTION_UNSNOOZE.equals(action)) {
+                        message = message + " " + host.runNow(actor);
+                    }
+                    if (extra.json() != null && "dash-mutation".equals(t.getRequestHeaders().getFirst("X-Requested-With"))) {
+                        t.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+                        WebActionLogger.log("INTELLIGENCE", "action=" + action + " actor=" + actor + " ip=" + clientIp + " ok=" + ok,
+                                actor, clientIp);
+                        sendResponse(t, extra.json());
+                        return;
+                    }
+                }
+                default -> {
+                    String id = params.get("journal_id") == null ? "" : params.get("journal_id").trim();
+                    if (!id.matches("[A-Za-z0-9_-]{1,64}")) {
+                        respondAutopilot(t, redirectTo, false, "Unknown journal entry.");
+                        return;
+                    }
+                    java.util.Optional<AutopilotModels.JournalEntry> entry = engine.entry(id);
+                    String rights = AutopilotApi.rightsProblem(action, entry.orElse(null),
+                            userHasWebPermission(actor, "dash.web.files.write"),
+                            userHasWebPermission(actor, "dash.web.plugins.manage"),
+                            userHasWebPermission(actor, "dash.web.server.control"), !reason.isEmpty());
+                    if (rights != null) {
+                        if (AutopilotApi.REASON_REQUIRED.equals(rights) && sendGuardrailChallengeIfNeeded(t,
+                                new IntelligenceManager.GuardDecision(false, rights, ""), params)) {
+                            return;
+                        }
+                        WebActionLogger.log("INTELLIGENCE_BLOCKED", "action=" + action + " reason=" + rights, actor, clientIp);
+                        respondAutopilot(t, redirectTo, false, rights);
+                        return;
+                    }
+                    AutopilotModels.ActionResult result = switch (action) {
+                        case AutopilotApi.ACTION_APPROVE -> engine.approve(id, actor);
+                        case AutopilotApi.ACTION_REJECT -> engine.reject(id, actor, params.get("snooze"));
+                        default -> engine.undo(id, actor);
+                    };
+                    ok = result.ok();
+                    message = result.message();
+                }
+            }
+        } catch (RuntimeException ex) {
+            plugin.getLogger().warning("Autopilot action failed safely: " + ex.getMessage());
+            ok = false;
+            message = "Autopilot action failed safely: " + (ex.getMessage() == null ? "internal error" : ex.getMessage());
+        }
+        WebActionLogger.log("INTELLIGENCE", "action=" + action + " actor=" + actor + " ip=" + clientIp + " ok=" + ok
+                + (reason.isEmpty() ? "" : " reason=" + reason), actor, clientIp);
+        respondAutopilot(t, redirectTo, ok, message);
+    }
+
     private void handleIntelligenceAction(HttpExchange t, Map<String, String> params, String actor, String clientIp)
             throws IOException {
         String action = params.getOrDefault("action", "");
         String message;
+        String rightsProblem = intelligenceRightsProblem(action, actor, params);
+        if (rightsProblem != null) {
+            WebActionLogger.log("INTELLIGENCE_BLOCKED", "action=" + action + " reason=" + rightsProblem, actor, clientIp);
+            redirect(t, intelligenceRedirect(action, rightsProblem));
+            return;
+        }
+        if (action.equals("intel_guardrail_save") || action.equals("intel_guardrail_delete")) {
+            WebActionLogger.log("GUARDRAIL_CHANGE", "action=" + action + " pattern=" + params.get("action_pattern")
+                    + " id=" + params.get("guardrail_id") + " max_players=" + params.get("max_players")
+                    + " dual_control=" + isChecked(params, "dual_control") + " require_reason="
+                    + isChecked(params, "require_reason") + " require_backup=" + isChecked(params, "require_backup"),
+                    actor, clientIp);
+        }
         try {
             switch (action) {
                 case "intel_shadow_start" -> message = intelligenceManager.startShadowBootLab(
@@ -3633,8 +5087,14 @@ public class AdminWebServer {
                         params.get("case_id"), params.get("status"), params.get("owner"));
                 case "intel_support_reply" -> message = intelligenceManager.addSupportReply(
                         params.get("case_id"), actor, params.get("message"), isChecked(params, "public_reply"));
-                case "intel_jit_grant" -> message = intelligenceManager.grantTemporaryAccess(
-                        params.get("username"), params.get("permission"), parseInt(params.get("minutes"), 0), actor);
+                case "intel_jit_grant" -> {
+                    String grantProblem = auth.validateTemporaryGrant(actor, params.get("username"), params.get("permission"));
+                    message = grantProblem != null ? grantProblem : intelligenceManager.grantTemporaryAccess(
+                            params.get("username"), params.get("permission"), parseInt(params.get("minutes"), 0), actor);
+                    WebActionLogger.log("JIT_GRANT", "target=" + params.get("username") + " permission="
+                            + params.get("permission") + " minutes=" + params.get("minutes") + " allowed="
+                            + (grantProblem == null), actor, clientIp);
+                }
                 case "intel_jit_revoke" -> message = intelligenceManager.revokeTemporaryAccess(params.get("grant_id"), actor);
                 case "intel_approval_decide" -> {
                     String decision = params.getOrDefault("decision", "");
@@ -3661,9 +5121,16 @@ public class AdminWebServer {
                         params.get("room_id"), actor, params.get("message"), params.get("kind"),
                         isChecked(params, "publish"));
                 case "intel_war_close" -> message = intelligenceManager.closeWarRoom(
-                        params.get("room_id"), actor, params.get("resolution"));
+                        params.get("room_id"), actor, params.get("resolution"), isChecked(params, "publish"));
                 case "intel_status_update" -> message = intelligenceManager.updateStatusComponent(
                         params.get("component"), params.get("status"), params.get("message"), actor);
+                case "intel_status_notice" -> message = intelligenceManager.postStatusNotice(
+                        params.get("status"), params.get("title"), params.get("message"), isChecked(params, "apply_overall"), actor);
+                case "intel_status_notice_delete" -> message = intelligenceManager.deleteStatusNotice(params.get("notice_id"));
+                case "intel_status_override" -> message = intelligenceManager.setStatusOverride(
+                        params.get("status"), params.get("message"), actor);
+                case "intel_status_component_delete" -> message = intelligenceManager.deleteStatusComponent(params.get("component"));
+                case "intel_status_unpublish" -> message = intelligenceManager.unpublishIncident(params.get("room_id"));
                 default -> message = "Unsupported intelligence action.";
             }
         } catch (Exception ex) {
@@ -3671,8 +5138,42 @@ public class AdminWebServer {
             message = "Intelligence action failed safely: "
                     + (ex.getMessage() == null ? "internal error" : ex.getMessage());
         }
-        WebActionLogger.log("INTELLIGENCE", "action=" + action + " actor=" + actor + " ip=" + clientIp);
+        WebActionLogger.log("INTELLIGENCE", "action=" + action + " actor=" + actor + " ip=" + clientIp
+                + (params.get("reason") == null || params.get("reason").isBlank() ? "" : " reason=" + params.get("reason")));
         redirect(t, intelligenceRedirect(action, message));
+    }
+
+    /**
+     * Intelligence actions that write files or move plugin jars need the matching file/plugin right as well: the
+     * "intelligence.write" right alone (implied by settings.write) must not be a way to replace code on the server.
+     * Restores and retention cleanup also need a reason, enforced here and not only in the browser form.
+     */
+    private String intelligenceRightsProblem(String action, String actor, Map<String, String> params) {
+        boolean files = userHasWebPermission(actor, "dash.web.files.write");
+        boolean plugins = userHasWebPermission(actor, "dash.web.plugins.manage");
+        boolean reason = params.get("reason") != null && !params.get("reason").isBlank();
+        switch (action) {
+            case "intel_state_restore":
+                if (!files || !plugins) {
+                    return "Restoring a snapshot can replace plugin jars: it needs the file write and plugin manage rights.";
+                }
+                return reason ? null : "A reason is required for this action.";
+            case "intel_backup_restore":
+                String entry = params.get("entry") == null ? "" : params.get("entry");
+                boolean code = dash.security.FileUploadPolicy.bareName(entry).endsWith(".jar")
+                        || dash.security.FileUploadPolicy.isScriptOrBinary(entry);
+                if (!files || (code && !plugins)) {
+                    return "Restoring this entry needs the file write right" + (code ? " and the plugin manage right." : ".");
+                }
+                return null;
+            case "intel_safe_quarantine":
+            case "intel_safe_restore":
+                return plugins ? null : "Moving plugin jars needs the plugin manage right.";
+            case "intel_retention_apply":
+                return reason ? null : "A reason is required for this action.";
+            default:
+                return null;
+        }
     }
 
     private String intelligenceRedirect(String action, String message) {
@@ -3832,15 +5333,17 @@ public class AdminWebServer {
                 || "staff_ticket_create".equals(action);
     }
 
-    private void saveNotificationSettings(Map<String, String> params) {
+    /** Saves the notification form after validating every value; returns null on success, otherwise the reason. */
+    private String saveNotificationSettings(Map<String, String> params) {
         if ("ingame".equals(params.get("settings_scope"))) {
             plugin.getConfig().set("notifications.ingame.enabled", params.containsKey("notifications.ingame.enabled"));
             plugin.getConfig().set("notifications.ingame.tickets", params.containsKey("notifications.ingame.tickets"));
             plugin.getConfig().set("notifications.ingame.security", params.containsKey("notifications.ingame.security"));
+            plugin.getConfig().set("notifications.ingame.autopilot", params.containsKey("notifications.ingame.autopilot"));
             plugin.getConfig().set("notifications.ingame.users",
                     splitCsv(params.getOrDefault("notifications.ingame.users", "")));
             plugin.saveConfig();
-            return;
+            return null;
         }
         List<String> booleans = List.of(
                 "notifications.panel.enabled",
@@ -3856,9 +5359,6 @@ public class AdminWebServer {
                 "cloud-backups.pre_update",
                 "backups.pre_restart",
                 "backups.pre_update");
-        for (String key : booleans) {
-            plugin.getConfig().set(key, params.containsKey(key));
-        }
         List<String> strings = List.of(
                 "discord.webhook_url",
                 "notifications.email.to",
@@ -3871,10 +5371,41 @@ public class AdminWebServer {
                 "cloud-backups.bucket",
                 "cloud-backups.path",
                 "cloud-backups.retention_days");
+        // Validate everything before touching the configuration.
+        Map<String, String> clean = new LinkedHashMap<>();
         for (String key : strings) {
-            plugin.getConfig().set(key, params.getOrDefault(key, ""));
+            String raw = params.getOrDefault(key, "");
+            int limit = key.startsWith("notifications.messages.") ? 300 : key.endsWith("webhook_url") ? 500 : 256;
+            if (raw.length() > limit || dash.security.InputRules.hasControlChars(raw)) {
+                return "Error: " + key + " is too long or contains control characters.";
+            }
+            clean.put(key, raw.trim());
+        }
+        String discordUrl = clean.get("discord.webhook_url");
+        if (!discordUrl.isEmpty() && !DiscordWebhookPolicy.isAllowed(discordUrl)) {
+            return "Error: Only Discord HTTPS webhook URLs are allowed.";
+        }
+        String mobileUrl = clean.get("notifications.mobile.webhook_url");
+        if (!mobileUrl.isEmpty() && (dash.security.InputRules.httpUrlProblem(mobileUrl, false) != null
+                || !mobileUrl.toLowerCase(Locale.ROOT).startsWith("https://"))) {
+            return "Error: The mobile webhook must be an https:// URL.";
+        }
+        String smtpHost = clean.get("notifications.email.smtp_host");
+        if (!smtpHost.isEmpty() && !dash.security.InputRules.isHostLike(smtpHost)) {
+            return "Error: SMTP host must be a host name or IP address.";
+        }
+        String retention = clean.get("cloud-backups.retention_days");
+        if (!retention.isEmpty() && dash.security.InputRules.parseIntInRange(retention, 0, 3650) == null) {
+            return "Error: Retention must be a number of days from 0 to 3650.";
+        }
+        for (String key : booleans) {
+            plugin.getConfig().set(key, params.containsKey(key));
+        }
+        for (Map.Entry<String, String> entry : clean.entrySet()) {
+            plugin.getConfig().set(entry.getKey(), entry.getValue());
         }
         plugin.saveConfig();
+        return null;
     }
 
     private void notifyIngameTicket(String author, String target) {
@@ -4006,8 +5537,18 @@ public class AdminWebServer {
                 }
             };
             ApiKeyStore store = readApiKeyStore();
+            // Tokens (scopes, owner rights, writes) run through the platform-free TokenApiV1 on top of this backend.
+            PaperTokenApiBackend tokenBackend = new PaperTokenApiBackend(plugin, featureHost, () -> autopilot);
+            dash.api.TokenApiV1 tokenApi = new dash.api.TokenApiV1(tokenBackend, store);
             server.createContext(ReadApiHandler.BASE_PATH, new ReadApiHandler(
-                    () -> DashApiProvider.get().orElse(null), store, settings, WebActionLogger::log));
+                    () -> DashApiProvider.get().orElse(null), store, settings, WebActionLogger::log, tokenApi));
+            // MCP server for external AI assistants: POST /mcp, bearer tokens of the token API, off until the main admin switches it on.
+            dash.mcp.McpService mcpService = new dash.mcp.McpService(
+                    new dash.mcp.McpServices(tokenApi, tokenBackend, () -> DashApiProvider.get().orElse(null), new PaperMcpPlatform(plugin)),
+                    dash.mcp.McpState.forDir(dash.mcp.McpAccessModule.mcpDir(plugin.getDataFolder().toPath())),
+                    plugin.getDescription().getVersion());
+            server.createContext(dash.mcp.McpHttpHandler.PATH, new dash.mcp.McpHttpHandler(
+                    mcpService, store, this::configuredPublicPanelUrl, this::configuredHttps));
         } catch (RuntimeException ex) {
             plugin.getLogger().warning("[Dash] Read API could not be mounted: " + ex.getMessage());
         }
@@ -4042,7 +5583,7 @@ public class AdminWebServer {
         if (HttpSecurity.isSameOriginMutation(t, configuredPublicPanelUrl())) {
             return true;
         }
-        WebActionLogger.log("CSRF_BLOCKED", "ip=" + getClientIp(t) + " path=" + t.getRequestURI().getPath());
+        WebActionLogger.log("CSRF_BLOCKED", "ip=" + getClientIp(t) + " path=" + t.getRequestURI().getPath() + " " + HttpSecurity.describeOrigin(t));
         t.getResponseHeaders().set("Content-Type", jsonResponse ? "application/json" : "text/html; charset=utf-8");
         sendResponseWithStatus(t, 403,
                 jsonResponse ? "{\"success\":false,\"error\":\"Cross-site request blocked\"}"
@@ -4077,6 +5618,10 @@ public class AdminWebServer {
 
     private void sendResponse(HttpExchange t, String response) throws IOException {
         HttpSecurity.applyResponseHeaders(t, configuredHttps());
+        // Panel pages and API answers are per-user data: browsers and proxies must not keep copies.
+        if (t.getResponseHeaders().getFirst("Cache-Control") == null) {
+            t.getResponseHeaders().set("Cache-Control", "no-store");
+        }
         String basePath = basePathFor(t);
         if (!basePath.isEmpty() && BasePath.isHtml(t.getResponseHeaders().getFirst("Content-Type"))) {
             response = BasePath.rewriteHtml(response, basePath);
@@ -4126,35 +5671,11 @@ public class AdminWebServer {
         }
     }
 
-    private void serveBundledStyles(HttpExchange t) throws IOException {
-        boolean head = "HEAD".equalsIgnoreCase(t.getRequestMethod());
-        if (!head && !"GET".equalsIgnoreCase(t.getRequestMethod())) {
-            t.getResponseHeaders().set("Allow", "GET, HEAD");
-            sendResponseWithStatus(t, 405, "Method not allowed");
-            return;
-        }
-        byte[] css = BundledStyles.css();
-        if (css.length == 0) {
-            sendResponseWithStatus(t, 500, "Dashboard stylesheet unavailable");
-            return;
-        }
-        HttpSecurity.applyResponseHeaders(t, configuredHttps());
-        t.getResponseHeaders().set("Content-Type", "text/css; charset=utf-8");
-        t.getResponseHeaders().set("Cache-Control", "public, max-age=31536000, immutable");
-        if (head) {
-            t.getResponseHeaders().set("Content-Length", Integer.toString(css.length));
-            t.sendResponseHeaders(200, -1);
-            t.close();
-            return;
-        }
-        t.sendResponseHeaders(200, css.length);
-        try (OutputStream output = t.getResponseBody()) {
-            output.write(css);
-        }
-    }
-
     private void sendResponseWithStatus(HttpExchange t, int status, String response) throws IOException {
         HttpSecurity.applyResponseHeaders(t, configuredHttps());
+        if (t.getResponseHeaders().getFirst("Cache-Control") == null) {
+            t.getResponseHeaders().set("Cache-Control", "no-store");
+        }
         String basePath = basePathFor(t);
         if (!basePath.isEmpty() && BasePath.isHtml(t.getResponseHeaders().getFirst("Content-Type"))) {
             response = BasePath.rewriteHtml(response, basePath);
@@ -4168,426 +5689,6 @@ public class AdminWebServer {
         }
     }
 
-    private class AiApiHandler implements HttpHandler {
-        @Override
-        public void handle(HttpExchange t) throws IOException {
-            t.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
-            if (!isAuthenticated(t)) {
-                sendResponseWithStatus(t, 401, jsonError("unauthorized"));
-                return;
-            }
-            String path = t.getRequestURI().getPath();
-            String method = t.getRequestMethod();
-            String user = getSessionUser(t);
-            if ("GET".equalsIgnoreCase(method)) {
-                if (!userHasWebPermission(user, "dash.web.ai.read")) {
-                    sendResponseWithStatus(t, 403, jsonError("forbidden"));
-                    return;
-                }
-                if (path.endsWith("/status")) {
-                    AiAgentManager.ConfigStatus status = aiAgentManager.status(user);
-                    JsonObject body = new JsonObject();
-                    body.addProperty("enabled", status.enabled());
-                    body.addProperty("agenticEnabled", status.agenticEnabled());
-                    body.addProperty("model", status.model());
-                    body.addProperty("configured", status.keyConfigured());
-                    body.addProperty("ownerAccepted", status.ownerAccepted());
-                    body.addProperty("userAccepted", status.userAccepted());
-                    body.addProperty("thinkingLevel", status.thinkingLevel());
-                    body.addProperty("maxOutputTokens", status.maxOutputTokens());
-                    body.addProperty("thinkingSummaries", status.thinkingSummaries());
-                    body.addProperty("toolChoice", status.toolChoice());
-                    body.addProperty("retryCount", status.retryCount());
-                    body.addProperty("maxProviderCalls", status.maxProviderCalls());
-                    body.addProperty("requestsPerMinute", status.requestsPerMinute());
-                    body.addProperty("requestsPerDay", status.requestsPerDay());
-                    body.addProperty("inputTokensPerMinute", status.inputTokensPerMinute());
-                    sendResponse(t, body.toString()); return;
-                }
-                if (path.endsWith("/conversations")) {
-                    sendResponse(t, new com.google.gson.Gson().toJson(aiAgentManager.conversations(user, 100))); return;
-                }
-                if (path.endsWith("/messages")) {
-                    if (!userHasWebPermission(user, "dash.web.ai.use")) {
-                        sendResponseWithStatus(t, 403, jsonError("forbidden")); return;
-                    }
-                    Map<String, String> query = parseFormData(t.getRequestURI().getRawQuery() == null ? "" : t.getRequestURI().getRawQuery());
-                    sendResponse(t, new com.google.gson.Gson().toJson(aiAgentManager.messages(user, query.get("conversation"), 300))); return;
-                }
-                if (path.endsWith("/audit")) {
-                    if (!userHasWebPermission(user, "dash.web.ai.audit")) {
-                        sendResponseWithStatus(t, 403, jsonError("forbidden")); return;
-                    }
-                    sendResponse(t, new com.google.gson.Gson().toJson(aiAgentManager.proposals(user, true, 300))); return;
-                }
-                if (path.endsWith("/proposals")) {
-                    if (!userHasWebPermission(user, "dash.web.ai.agentic")) {
-                        sendResponseWithStatus(t, 403, jsonError("forbidden")); return;
-                    }
-                    sendResponse(t, new com.google.gson.Gson().toJson(aiAgentManager.proposals(user, false, 100))); return;
-                }
-                sendResponseWithStatus(t, 404, jsonError("not_found")); return;
-            }
-            if (!"POST".equalsIgnoreCase(method)) {
-                sendResponseWithStatus(t, 405, jsonError("method_not_allowed"));
-                return;
-            }
-            if (!ensureSameOriginMutation(t, true)) return;
-            byte[] raw = readRequestBodyOrReject(t, 128 * 1024L);
-            if (raw == null) return;
-            Map<String, String> params = parseFormData(new String(raw, StandardCharsets.UTF_8));
-            try {
-                if (path.endsWith("/consent")) {
-                    handleAiConsent(t, user, params);
-                } else if (path.endsWith("/config")) {
-                    handleAiConfig(t, user, params);
-                } else if (path.endsWith("/chat")) {
-                    handleAiChat(t, user, params);
-                } else if (path.endsWith("/cancel")) {
-                    if (!userHasWebPermission(user, "dash.web.ai.use")) {
-                        sendResponseWithStatus(t, 403, jsonError("forbidden")); return;
-                    }
-                    JsonObject body = new JsonObject(); body.addProperty("cancelled", aiAgentManager.cancel(user));
-                    sendResponse(t, body.toString());
-                } else if (path.endsWith("/proposal")) {
-                    handleAiProposal(t, user, params);
-                } else if (path.endsWith("/conversation/delete")) {
-                    if (!userHasWebPermission(user, "dash.web.ai.use")) {
-                        sendResponseWithStatus(t, 403, jsonError("forbidden")); return;
-                    }
-                    JsonObject body = new JsonObject();
-                    body.addProperty("deleted", aiAgentManager.deleteConversation(user, params.get("conversation")));
-                    sendResponse(t, body.toString());
-                } else {
-                    sendResponseWithStatus(t, 404, jsonError("not_found"));
-                }
-            } catch (Exception ex) {
-                plugin.getLogger().warning("Dash AI request failed: " + dash.ai.AiRedactor.redact(ex.getMessage(), 240));
-                sendResponseWithStatus(t, 400, jsonError(dash.ai.AiRedactor.redact(ex.getMessage(), 240)));
-            }
-        }
-    }
-
-    private void handleAiConsent(HttpExchange t, String user, Map<String, String> params) throws IOException {
-        if (!userHasWebPermission(user, "dash.web.ai.read")) {
-            sendResponseWithStatus(t, 403, jsonError("forbidden")); return;
-        }
-        String operation = params.getOrDefault("operation", "accept");
-        boolean owner = "owner".equalsIgnoreCase(params.get("scope"))
-                || "true".equalsIgnoreCase(params.get("owner"));
-        if (owner && !auth.isMainAdmin(user)) {
-            sendResponseWithStatus(t, 403, jsonError("Only the Main Admin can accept owner terms.")); return;
-        }
-        if ("revoke".equalsIgnoreCase(operation)) {
-            aiAgentManager.revokeConsent(owner ? "__OWNER__" : user);
-            WebActionLogger.log("AI_CONSENT_REVOKED", "user=" + user + " scope=" + (owner ? "owner" : "user"));
-        } else {
-            if (!"true".equalsIgnoreCase(params.get("agree"))) {
-                sendResponseWithStatus(t, 400, jsonError("All current terms must be accepted.")); return;
-            }
-            WebAuth.UserInfo info = auth.getUsers().get(user);
-            aiAgentManager.acceptTerms(user, info == null ? "USER" : info.role(), owner);
-            WebActionLogger.log("AI_CONSENT_ACCEPTED", "user=" + user + " scope=" + (owner ? "owner" : "user")
-                    + " version=1.0 digest=" + aiAgentManager.termsDigest());
-        }
-        redirect(t, "/ai?setup=" + (owner ? "1" : "0") + "&msg=" + encodeForQuery("AI terms updated."));
-    }
-
-    private void handleAiConfig(HttpExchange t, String user, Map<String, String> params) throws IOException {
-        if (!auth.isMainAdmin(user)) {
-            sendResponseWithStatus(t, 403, jsonError("Only the Main Admin can configure Dash AI.")); return;
-        }
-        String operation = params.getOrDefault("operation", "save");
-        AiAgentManager.ConfigStatus current = aiAgentManager.status(user);
-        boolean remove = "remove_key".equals(operation) || "true".equalsIgnoreCase(params.get("remove_key"));
-        boolean enabled = !remove && "true".equalsIgnoreCase(params.get("enabled"));
-        boolean agentic = enabled && "true".equalsIgnoreCase(params.get("agentic_enabled"));
-        String model = params.getOrDefault("model", current.model());
-        String message = aiAgentManager.configure(enabled, agentic, model, params.get("api_key"), remove,
-                params.get("thinking_level"), parseInt(params.get("max_output_tokens"), 4096), params.get("seed"),
-                params.get("stop_sequences"), params.get("thinking_summaries"), params.get("tool_choice"),
-                parseInt(params.get("retry_count"), 0), parseInt(params.get("max_provider_calls"), 2),
-                parseInt(params.get("requests_per_minute"), 3), parseInt(params.get("requests_per_day"), 15),
-                parseInt(params.get("input_tokens_per_minute"), 150000));
-        if ("test".equals(operation) && !message.toLowerCase(Locale.ROOT).contains("before enabling")) {
-            message = aiAgentManager.testConnection();
-        }
-        WebActionLogger.log("AI_CONFIGURATION", "user=" + user + " operation=" + operation + " enabled=" + enabled
-                + " agentic=" + agentic + " model=" + model);
-        redirect(t, "/ai?setup=1&msg=" + encodeForQuery(message));
-    }
-
-    private void handleAiChat(HttpExchange t, String user, Map<String, String> params) throws IOException {
-        if (!userHasWebPermission(user, "dash.web.ai.use")) {
-            sendResponseWithStatus(t, 403, jsonError("forbidden")); return;
-        }
-        boolean agentic = "agentic".equalsIgnoreCase(params.get("mode"))
-                || "true".equalsIgnoreCase(params.get("agentic"));
-        if (agentic && !userHasWebPermission(user, "dash.web.ai.agentic")) {
-            sendResponseWithStatus(t, 403, jsonError("Agentic permission is required.")); return;
-        }
-        String prompt = params.getOrDefault("message", params.getOrDefault("prompt", ""));
-        if (prompt.isBlank()) {
-            sendResponseWithStatus(t, 400, jsonError("Message is required.")); return;
-        }
-        Set<String> permissions = effectiveUiPermissions(user);
-        String context = buildAiContext(params.getOrDefault("context", ""), user);
-        HttpSecurity.applyResponseHeaders(t, configuredHttps());
-        t.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
-        t.getResponseHeaders().set("Cache-Control", "no-cache, no-transform");
-        t.getResponseHeaders().set("X-Accel-Buffering", "no");
-        t.sendResponseHeaders(200, 0);
-        OutputStream output = t.getResponseBody();
-        try {
-            writeSse(output, "status", jsonMessage("Dash AI is working."));
-            var future = aiAgentManager.submitChat(user,
-                    params.getOrDefault("conversation", params.get("conversation_id")), prompt,
-                    context, agentic, permissions, this::executeAiReadTool);
-            AiAgentManager.ChatResult result;
-            int elapsed = 0;
-            while (true) {
-                try {
-                    result = future.get(10, TimeUnit.SECONDS);
-                    break;
-                } catch (java.util.concurrent.TimeoutException waiting) {
-                    elapsed += 10;
-                    if (elapsed >= 120) throw waiting;
-                    writeSse(output, "status", jsonMessage("Dash AI is still working (" + elapsed + "s)."));
-                }
-            }
-            JsonObject body = new JsonObject();
-            body.addProperty("conversation_id", result.conversationId());
-            body.addProperty("response", result.response());
-            body.add("proposalIds", new com.google.gson.Gson().toJsonTree(result.proposalIds()));
-            writeSse(output, "result", body.toString());
-        } catch (java.util.concurrent.TimeoutException ex) {
-            aiAgentManager.cancel(user);
-            try { writeSse(output, "error", jsonMessage("The AI request timed out.")); } catch (Exception ignored) { }
-        } catch (Exception ex) {
-            try { writeSse(output, "error", jsonMessage(dash.ai.AiRedactor.redact(
-                    ex.getCause() == null ? ex.getMessage() : ex.getCause().getMessage(), 300))); } catch (Exception ignored) { }
-        } finally {
-            output.close();
-        }
-    }
-
-    private void handleAiProposal(HttpExchange t, String user, Map<String, String> params) throws IOException {
-        if (!userHasWebPermission(user, "dash.web.ai.agentic")) {
-            sendResponseWithStatus(t, 403, jsonError("forbidden")); return;
-        }
-        String operation = params.getOrDefault("operation", params.getOrDefault("decision", "reject"));
-        String id = params.getOrDefault("proposal", params.getOrDefault("proposal_id", ""));
-        if ("reject".equals(operation)) {
-            boolean rejected = aiAgentManager.rejectProposal(id, user);
-            WebActionLogger.log("AI_PROPOSAL_REJECTED", "user=" + user + " proposal=" + id);
-            redirect(t, "/ai?msg=" + encodeForQuery(rejected ? "Proposal rejected." : "Proposal is unavailable."));
-            return;
-        }
-        String reason = params.getOrDefault("reason", "").trim();
-        if (reason.length() < 3) {
-            sendResponseWithStatus(t, 400, jsonError("An approval reason is required.")); return;
-        }
-        AiAgentManager.Proposal candidate = aiAgentManager.proposals(user, false, 100).stream()
-                .filter(value -> value.id().equals(id)).findFirst().orElse(null);
-        if (candidate == null || !"pending".equals(candidate.status())) {
-            sendResponseWithStatus(t, 409, jsonError("Proposal is unavailable or expired.")); return;
-        }
-        String required = aiAgentManager.requiredPermission(candidate.tool());
-        if (!userHasWebPermission(user, required)) {
-            sendResponseWithStatus(t, 403, jsonError("The underlying Dash permission is required.")); return;
-        }
-        if ("high".equals(candidate.risk())
-                && !("APPROVE " + candidate.tool()).equals(params.getOrDefault("confirmation", "").trim())) {
-            sendResponseWithStatus(t, 400, jsonError("Typed confirmation does not match.")); return;
-        }
-        AiAgentManager.Proposal approved = aiAgentManager.approveProposal(id, user);
-        if (approved == null) {
-            sendResponseWithStatus(t, 409, jsonError("Proposal expired or was already handled.")); return;
-        }
-        AiExecutionResult result = executeAiMutation(approved, user, reason);
-        aiAgentManager.markExecuted(id, result.success(), result.message());
-        WebActionLogger.log("AI_PROPOSAL_EXECUTED", "user=" + user + " proposal=" + id + " tool="
-                + approved.tool() + " args_hash=" + approved.argsHash() + " success=" + result.success());
-        redirect(t, "/ai?msg=" + encodeForQuery(result.message()));
-    }
-
-    private String buildAiContext(String requested, String user) {
-        Set<String> selected = new LinkedHashSet<>(splitCsv(requested));
-        StringBuilder context = new StringBuilder();
-        if (selected.contains("health") && userHasWebPermission(user, "dash.web.stats.read"))
-            context.append("\nHEALTH\n").append(executeAiReadTool("get_server_overview", new JsonObject(), user));
-        if (selected.contains("players") && userHasWebPermission(user, "dash.web.players.read"))
-            context.append("\nPLAYERS\n").append(executeAiReadTool("get_players", new JsonObject(), user));
-        if (selected.contains("logs") && userHasWebPermission(user, "dash.web.console.read")) {
-            JsonObject args = new JsonObject(); args.addProperty("lines", 120);
-            context.append("\nLOGS\n").append(executeAiReadTool("get_recent_logs", args, user));
-        }
-        if (selected.contains("plugins") && userHasWebPermission(user, "dash.web.plugins.read"))
-            context.append("\nPLUGINS\n").append(executeAiReadTool("get_plugins", new JsonObject(), user));
-        return dash.ai.AiRedactor.redact(context.toString(), 24_000);
-    }
-
-    private String executeAiReadTool(String tool, JsonObject args, String user) {
-        String required = aiAgentManager.requiredPermission(tool);
-        if (!userHasWebPermission(user, required)) return "Permission denied.";
-        try {
-            return switch (tool) {
-                case "get_server_overview" -> {
-                    StatsCollector.StatsSample latest = Dash.getStatsCollector() == null ? null : Dash.getStatsCollector().getLatest();
-                    yield "online=true, players=" + Bukkit.getOnlinePlayers().size() + ", max_players=" + Bukkit.getMaxPlayers()
-                            + ", tps=" + (latest == null ? "unknown" : latest.tps) + ", mspt="
-                            + (latest == null ? "unknown" : latest.mspt) + ", ram_used="
-                            + (latest == null ? "unknown" : latest.ramUsed);
-                }
-                case "get_recent_logs" -> boundedRecentLog(args.has("lines") ? args.get("lines").getAsInt() : 120);
-                case "get_players" -> callServerThread(() -> Bukkit.getOnlinePlayers().stream()
-                        .map(player -> player.getName() + " world=" + player.getWorld().getName() + " mode=" + player.getGameMode()
-                                + " health=" + String.format(Locale.ROOT, "%.1f", player.getHealth()))
-                        .limit(100).reduce((a, b) -> a + "\n" + b).orElse("No players are online."));
-                case "get_plugins" -> callServerThread(() -> Arrays.stream(Bukkit.getPluginManager().getPlugins())
-                        .map(value -> value.getName() + " " + value.getDescription().getVersion() + " enabled=" + value.isEnabled())
-                        .limit(250).reduce((a, b) -> a + "\n" + b).orElse("No plugins found."));
-                case "get_backups" -> Dash.getBackupManager().listBackups().stream().limit(30)
-                        .map(value -> value.name() + " bytes=" + value.size() + " created=" + value.timestamp())
-                        .reduce((a, b) -> a + "\n" + b).orElse("No managed backups found.");
-                case "read_config" -> {
-                    var document = intelligenceManager.inspectConfig(args.has("path") ? args.get("path").getAsString() : "");
-                    yield "path=" + document.path() + " type=" + document.format() + " editable=" + document.editable() + "\n"
-                            + document.fields().stream().limit(150).map(field -> field.key() + "=" + field.value())
-                                    .reduce((a, b) -> a + "\n" + b).orElse("No supported scalar fields.");
-                }
-                case "get_guardian_summary" -> {
-                    int[] counts = Dash.getGuardianDataManager().countLogsSince(System.currentTimeMillis() / 1000L - 86400L);
-                    yield "last_24h_blocks=" + counts[0] + ", last_24h_containers=" + counts[1] + ", open_cases="
-                            + Dash.getGuardianDataManager().listCases("OPEN", null, 50).size();
-                }
-                case "get_intelligence_summary" -> {
-                    var root = intelligenceManager.rootCauseReport(); var service = intelligenceManager.serviceLevel();
-                    yield "root_cause_severity=" + root.severity() + ", summary=" + root.summary() + ", service_status="
-                            + service.status() + ", availability=" + service.availabilityPercent();
-                }
-                default -> "Unsupported read tool.";
-            };
-        } catch (Exception ex) {
-            return "Tool failed safely: " + dash.ai.AiRedactor.redact(ex.getMessage(), 240);
-        }
-    }
-
-    private AiExecutionResult executeAiMutation(AiAgentManager.Proposal proposal, String user, String reason) {
-        JsonObject args = proposal.arguments();
-        try {
-            if (Set.of("restart_server", "quarantine_plugin", "restore_plugin", "apply_config_change",
-                    "guardian_rollback", "guardian_restore").contains(proposal.tool())) {
-                dash.data.BackupManager.BackupResult backup = Dash.getBackupManager().createBackupAsync().get(15, TimeUnit.MINUTES);
-                if (!backup.success()) return new AiExecutionResult(false, "Restore point creation failed; action was not run.");
-            }
-            return switch (proposal.tool()) {
-                case "create_backup" -> {
-                    var backup = Dash.getBackupManager().createBackupAsync().get(15, TimeUnit.MINUTES);
-                    yield new AiExecutionResult(backup.success(), backup.success() ? "Backup created: " + backup.fileName() : "Backup failed safely.");
-                }
-                case "restart_server" -> {
-                    Bukkit.getScheduler().runTaskLater(plugin, () -> Bukkit.spigot().restart(), 20L);
-                    yield new AiExecutionResult(true, "Restart approved and scheduled with a restore point.");
-                }
-                case "kick_player" -> serverPlayerAction(args, user, reason, "kick");
-                case "ban_player" -> serverPlayerAction(args, user, reason, "ban");
-                case "unban_player" -> serverPlayerAction(args, user, reason, "unban");
-                case "whitelist_player" -> serverPlayerAction(args, user, reason, "whitelist");
-                case "quarantine_plugin" -> resultFromMessage(intelligenceManager.quarantineArtifact(textArg(args, "artifact"), user));
-                case "restore_plugin" -> resultFromMessage(intelligenceManager.restoreQuarantinedArtifact(textArg(args, "quarantine_id")));
-                case "apply_config_change" -> resultFromMessage(intelligenceManager.updateConfigScalar(textArg(args, "path"),
-                        textArg(args, "key"), textArg(args, "value"), user));
-                case "guardian_rollback", "guardian_restore" -> executeAiGuardian(proposal.tool(), args);
-                default -> new AiExecutionResult(false, "Unsupported action.");
-            };
-        } catch (Exception ex) {
-            return new AiExecutionResult(false, "Action failed safely: " + dash.ai.AiRedactor.redact(ex.getMessage(), 240));
-        }
-    }
-
-    private AiExecutionResult serverPlayerAction(JsonObject args, String user, String reason, String kind) throws Exception {
-        String playerName = textArg(args, "player");
-        if (playerName.isBlank() || playerName.length() > 32) return new AiExecutionResult(false, "A valid player is required.");
-        return callServerThread(() -> {
-            Player online = Bukkit.getPlayerExact(playerName);
-            switch (kind) {
-                case "kick" -> { if (online == null) return new AiExecutionResult(false, "Player is not online."); online.kick(Component.text(reason)); }
-                case "ban" -> { Bukkit.getBanList(BanList.Type.NAME).addBan(playerName, reason, null, user); if (online != null) online.kick(Component.text(reason)); }
-                case "unban" -> Bukkit.getBanList(BanList.Type.NAME).pardon(playerName);
-                case "whitelist" -> Bukkit.getOfflinePlayer(playerName).setWhitelisted(!"remove".equalsIgnoreCase(textArg(args, "operation")));
-                default -> { return new AiExecutionResult(false, "Unsupported player action."); }
-            }
-            return new AiExecutionResult(true, "Approved player action completed.");
-        });
-    }
-
-    private AiExecutionResult executeAiGuardian(String tool, JsonObject args) {
-        long hours = args.has("hours") ? Math.max(1, Math.min(720, args.get("hours").getAsLong())) : 24L;
-        GuardianActionService service = new GuardianActionService(plugin);
-        GuardianActionService.ActionRequest preview = new GuardianActionService.ActionRequest(textArg(args, "player"), "",
-                System.currentTimeMillis() / 1000L - hours * 3600L, null, null, null, 0, "", List.of(), List.of(), 1000,
-                true, true, true);
-        GuardianActionService.ActionResult checked = "guardian_restore".equals(tool)
-                ? service.restore(Dash.getGuardianDataManager(), preview) : service.rollback(Dash.getGuardianDataManager(), preview);
-        if (!checked.success()) return new AiExecutionResult(false, checked.message());
-        GuardianActionService.ActionRequest apply = new GuardianActionService.ActionRequest(preview.player(), preview.world(),
-                preview.fromTime(), preview.x(), preview.y(), preview.z(), preview.radius(), preview.action(), preview.include(),
-                preview.exclude(), preview.limit(), false, true, true);
-        GuardianActionService.ActionResult result = "guardian_restore".equals(tool)
-                ? service.restore(Dash.getGuardianDataManager(), apply) : service.rollback(Dash.getGuardianDataManager(), apply);
-        return new AiExecutionResult(result.success(), result.message());
-    }
-
-    private String boundedRecentLog(int requestedLines) throws IOException {
-        Path file = Bukkit.getWorldContainer().toPath().resolve("logs").resolve("latest.log").normalize();
-        if (!Files.isRegularFile(file)) return "No current server log is available.";
-        long size = Files.size(file); long start = Math.max(0, size - 1024 * 1024L);
-        byte[] bytes;
-        try (RandomAccessFile input = new RandomAccessFile(file.toFile(), "r")) {
-            input.seek(start); bytes = new byte[(int) (size - start)]; input.readFully(bytes);
-        }
-        String[] lines = new String(bytes, StandardCharsets.UTF_8).split("\\R");
-        int count = Math.max(1, Math.min(300, requestedLines));
-        return dash.ai.AiRedactor.redact(String.join("\n", Arrays.copyOfRange(lines, Math.max(0, lines.length - count), lines.length)), 24_000);
-    }
-
-    private <T> T callServerThread(java.util.concurrent.Callable<T> callable) throws Exception {
-        if (Bukkit.isPrimaryThread()) return callable.call();
-        return Bukkit.getScheduler().callSyncMethod(plugin, callable).get(5, TimeUnit.SECONDS);
-    }
-
-    private AiExecutionResult resultFromMessage(String message) {
-        String lower = message == null ? "" : message.toLowerCase(Locale.ROOT);
-        boolean success = !(lower.contains("failed") || lower.contains("could not") || lower.contains("unavailable")
-                || lower.contains("invalid") || lower.contains("not found") || lower.contains("read-only"));
-        return new AiExecutionResult(success, message == null ? "Action completed without a result." : message);
-    }
-
-    private String textArg(JsonObject args, String key) {
-        try { return args.has(key) && !args.get(key).isJsonNull() ? args.get(key).getAsString().trim() : ""; }
-        catch (Exception ignored) { return ""; }
-    }
-
-    private String jsonError(String message) {
-        JsonObject body = new JsonObject(); body.addProperty("success", false); body.addProperty("error", message); return body.toString();
-    }
-
-    private String jsonMessage(String message) {
-        JsonObject body = new JsonObject(); body.addProperty("message", message); return body.toString();
-    }
-
-    private void writeSse(OutputStream output, String event, String json) throws IOException {
-        JsonObject payload;
-        try { payload = com.google.gson.JsonParser.parseString(json).getAsJsonObject(); }
-        catch (Exception ignored) { payload = new JsonObject(); payload.addProperty("message", json); }
-        payload.addProperty("type", event);
-        output.write(("event: " + event + "\ndata: " + payload.toString().replace("\n", "\\n") + "\n\n").getBytes(StandardCharsets.UTF_8));
-        output.flush();
-    }
-
-    private record AiExecutionResult(boolean success, String message) { }
-
     private class PluginBrowserSearchHandler implements HttpHandler {
         @Override
         public void handle(HttpExchange t) throws IOException {
@@ -4596,17 +5697,42 @@ public class AdminWebServer {
                 sendResponseWithStatus(t, 405, "{\"success\":false,\"error\":\"method_not_allowed\"}");
                 return;
             }
-            if (!isAuthenticated(t)) {
-                sendResponseWithStatus(t, 401, "{\"success\":false,\"error\":\"unauthorized\"}");
+            if (!ensurePermission(t, "dash.web.plugins.read", true)) {
                 return;
             }
             String query = getQueryParam(t.getRequestURI().getQuery(), "query");
             String sort = getQueryParam(t.getRequestURI().getQuery(), "sort");
-            sendResponse(t, PluginBrowserPage.searchJson(query, sort,
+            query = query == null ? "" : query.trim();
+            if (query.length() > 100) {
+                sendResponseWithStatus(t, 400, "{\"success\":false,\"error\":\"The search text is too long.\",\"hits\":[]}");
+                return;
+            }
+            // Every search fans out to many Modrinth requests: limit it per user and reuse recent answers.
+            String searcher = getSessionUser(t) == null ? getClientIp(t) : getSessionUser(t);
+            String cacheKey = query.toLowerCase(Locale.ROOT) + "\n" + (sort == null ? "" : sort);
+            long now = System.currentTimeMillis();
+            Object[] cached = pluginSearchCache.get(cacheKey);
+            if (cached != null && now - (Long) cached[0] < 60_000L) {
+                sendResponse(t, (String) cached[1]);
+                return;
+            }
+            if (!pluginSearchLimiter.allow("search|" + searcher)) {
+                t.getResponseHeaders().set("Retry-After", "30");
+                sendResponseWithStatus(t, 429, "{\"success\":false,\"error\":\"Too many searches. Wait a moment.\",\"hits\":[]}");
+                return;
+            }
+            String result = PluginBrowserPage.searchJson(query, sort,
                     "[[\"all_project_types:plugin\"],[\"categories:bukkit\",\"categories:spigot\",\"categories:paper\",\"categories:purpur\"]]",
-                    "[\"bukkit\",\"spigot\",\"paper\",\"purpur\"]"));
+                    "[\"bukkit\",\"spigot\",\"paper\",\"purpur\"]");
+            if (result.startsWith("{\"success\":true") && pluginSearchCache.size() < 200) {
+                pluginSearchCache.put(cacheKey, new Object[]{now, result});
+            }
+            sendResponse(t, result);
         }
     }
+
+    private final dash.security.HitRateLimiter pluginSearchLimiter = new dash.security.HitRateLimiter(10, Duration.ofMinutes(1));
+    private final Map<String, Object[]> pluginSearchCache = new ConcurrentHashMap<>();
 
     private class UiLanguageHandler implements HttpHandler {
         @Override
@@ -4629,7 +5755,7 @@ public class AdminWebServer {
             }
             String body = new String(readRequestBodyStrict(t, 1024L * 1024L), StandardCharsets.UTF_8);
             Map<String, String> params = parseFormData(body);
-            String code = dash.web.I18n.normalize(params.get("language"));
+            String code = dash.web.I18n.normalizePreference(params.get("language"));
             boolean ok = auth.setUserLanguage(user, code);
             t.getResponseHeaders().add("Content-Type", "application/json");
             if (ok) {
@@ -5391,11 +6517,27 @@ public class AdminWebServer {
         if (value == null) {
             return "";
         }
-        return value
-                .replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r");
+        StringBuilder escaped = new StringBuilder(value.length() + 16);
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '\\' -> escaped.append("\\\\");
+                case '"' -> escaped.append("\\\"");
+                case '\n' -> escaped.append("\\n");
+                case '\r' -> escaped.append("\\r");
+                case '\t' -> escaped.append("\\t");
+                // Other control characters (ESC from colored logs, NUL, ...) and the JS line separators would
+                // otherwise make the JSON invalid or break script embedding.
+                default -> {
+                    if (c < 0x20 || c == 0x7f || c == ' ' || c == ' ') {
+                        escaped.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        escaped.append(c);
+                    }
+                }
+            }
+        }
+        return escaped.toString();
     }
 
     private String extractJsonStringField(String json, String fieldName) {
@@ -5440,10 +6582,12 @@ public class AdminWebServer {
                 return;
             }
 
-            WebActionLogger.logBackup("DOWNLOAD", name + " from " + getClientIp(t));
+            WebActionLogger.logBackup("DOWNLOAD", file.getName() + " from " + getClientIp(t));
 
+            HttpSecurity.applyResponseHeaders(t, configuredHttps());
+            t.getResponseHeaders().set("Cache-Control", "no-store");
             t.getResponseHeaders().set("Content-Type", "application/zip");
-            t.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"" + name + "\"");
+            t.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"" + file.getName() + "\"");
             t.sendResponseHeaders(200, file.length());
 
             try (OutputStream os = t.getResponseBody(); FileInputStream fis = new FileInputStream(file)) {
@@ -5475,10 +6619,16 @@ public class AdminWebServer {
                 String contentType = t.getRequestHeaders().getFirst("Content-Type");
 
                 if (contentType != null && contentType.contains("multipart/form-data")) {
-                    String boundary = contentType.split("boundary=")[1];
+                    String boundary = multipartBoundary(contentType);
                     byte[] fileData = extractFileFromMultipart(body, boundary);
 
                     if (fileData != null) {
+                        String iconError = dash.security.ServerIcon.validate(fileData);
+                        if (iconError != null) {
+                            t.getResponseHeaders().add("Content-Type", "application/json");
+                            sendResponse(t, "{\"success\": false, \"error\": \"" + iconError + "\"}");
+                            return;
+                        }
                         File iconFile = new File(Bukkit.getWorldContainer(), "server-icon.png");
                         Files.write(iconFile.toPath(), fileData);
                         WebActionLogger.logUpload("ICON", "server-icon.png", getClientIp(t));
@@ -5493,7 +6643,8 @@ public class AdminWebServer {
                 sendResponse(t, "{\"success\": false, \"error\": \"Invalid upload\"}");
             } catch (Exception e) {
                 t.getResponseHeaders().add("Content-Type", "application/json");
-                sendResponse(t, "{\"success\": false, \"error\": \"" + e.getMessage().replace("\"", "'") + "\"}");
+                plugin.getLogger().warning("Upload failed: " + e);
+                sendResponseWithStatus(t, 400, "{\"success\": false, \"error\": \"Upload failed.\"}");
             }
         }
     }
@@ -5517,7 +6668,7 @@ public class AdminWebServer {
                 String contentType = t.getRequestHeaders().getFirst("Content-Type");
 
                 if (contentType != null && contentType.contains("multipart/form-data")) {
-                    String boundary = contentType.split("boundary=")[1];
+                    String boundary = multipartBoundary(contentType);
                     byte[] fileData = extractFileFromMultipart(body, boundary);
                     String fileName = extractFileNameFromMultipart(body, boundary);
 
@@ -5536,7 +6687,8 @@ public class AdminWebServer {
                 sendResponse(t, "{\"success\": false, \"error\": \"Invalid upload\"}");
             } catch (Exception e) {
                 t.getResponseHeaders().add("Content-Type", "application/json");
-                sendResponse(t, "{\"success\": false, \"error\": \"" + e.getMessage().replace("\"", "'") + "\"}");
+                plugin.getLogger().warning("Upload failed: " + e);
+                sendResponseWithStatus(t, 400, "{\"success\": false, \"error\": \"Upload failed.\"}");
             }
         }
     }
@@ -5589,13 +6741,10 @@ public class AdminWebServer {
                 return;
             }
 
-            String query = t.getRequestURI().getQuery();
-            String name = null;
-            if (query != null && query.startsWith("name=")) {
-                name = URLDecoder.decode(query.substring(5), "UTF-8");
-            }
+            // Parse the parameter itself: "name=x&foo=1" used to be read as the player "x&foo=1".
+            String name = getQueryParam(t.getRequestURI().getRawQuery(), "name");
 
-            if (name == null) {
+            if (name == null || name.isBlank()) {
                 t.sendResponseHeaders(400, 0);
                 t.close();
                 return;
@@ -5617,7 +6766,7 @@ public class AdminWebServer {
 
             StringBuilder json = new StringBuilder();
             json.append("{\"uuid\":\"").append(info.uuid()).append("\",");
-            json.append("\"name\":\"").append(info.name()).append("\",");
+            json.append("\"name\":\"").append(jsonEscape(info.name())).append("\",");
             json.append("\"firstJoin\":").append(info.firstJoin()).append(",");
             json.append("\"lastJoin\":").append(info.lastJoin()).append(",");
             json.append("\"playtime\":\"").append(info.getFormattedPlaytime()).append("\",");
@@ -5638,8 +6787,8 @@ public class AdminWebServer {
                 var n = notes.get(i);
                 if (i > 0)
                     json.append(",");
-                json.append("{\"id\":").append(n.id()).append(",\"admin\":\"").append(n.adminName())
-                        .append("\",\"note\":\"").append(n.note().replace("\"", "\\\"")).append("\",\"time\":")
+                json.append("{\"id\":").append(n.id()).append(",\"admin\":\"").append(jsonEscape(n.adminName()))
+                        .append("\",\"note\":\"").append(jsonEscape(n.note())).append("\",\"time\":")
                         .append(n.createdAt()).append("}");
             }
             json.append("]}");
@@ -5708,7 +6857,7 @@ public class AdminWebServer {
                 String contentType = t.getRequestHeaders().getFirst("Content-Type");
 
                 if (contentType != null && contentType.contains("multipart/form-data")) {
-                    String boundary = contentType.split("boundary=")[1];
+                    String boundary = multipartBoundary(contentType);
                     byte[] fileData = extractFileFromMultipart(body, boundary);
                     String fileName = extractFileNameFromMultipart(body, boundary);
                     String path = extractFormField(body, boundary, "path");
@@ -5728,17 +6877,31 @@ public class AdminWebServer {
                         }
 
                         if (targetFile.getCanonicalFile().toPath().startsWith(serverDir.getCanonicalFile().toPath())) {
-                            if (isProtectedLockFile(targetFile)) {
+                            if (isProtectedLockFile(targetFile) || isProtectedLockFile(targetFile.getCanonicalFile())) {
                                 t.getResponseHeaders().add("Content-Type", "application/json");
                                 sendResponse(t, "{\"success\": false, \"error\": \"Protected lock file upload blocked\"}");
+                                return;
+                            }
+                            String uploadBlocked = dash.security.FileUploadPolicy.blockedReason(
+                                    serverDir.getCanonicalFile().toPath(), targetFile.getCanonicalFile().toPath(),
+                                    targetFile.getName(), PLUGIN_JAR_FOLDERS);
+                            if (uploadBlocked != null) {
+                                WebActionLogger.log("UPLOAD_BLOCKED", "path=" + serverDir.getCanonicalFile().toPath()
+                                        .relativize(targetFile.getCanonicalFile().toPath()) + " reason=" + uploadBlocked,
+                                        getSessionUser(t), getClientIp(t));
+                                t.getResponseHeaders().add("Content-Type", "application/json");
+                                sendResponse(t, "{\"success\": false, \"error\": \"" + jsonEscape(uploadBlocked) + "\"}");
                                 return;
                             }
                             File parentDir = targetFile.getParentFile();
                             if (parentDir != null && !parentDir.exists()) {
                                 parentDir.mkdirs();
                             }
+                            boolean overwritten = targetFile.exists();
                             Files.write(targetFile.toPath(), fileData);
-                            WebActionLogger.logUpload("FILE", targetFile.getName(), getClientIp(t));
+                            WebActionLogger.logUpload("FILE", serverDir.getCanonicalFile().toPath()
+                                    .relativize(targetFile.getCanonicalFile().toPath()).toString().replace('\\', '/')
+                                    + (overwritten ? " (replaced existing file)" : ""), getClientIp(t));
                             t.getResponseHeaders().add("Content-Type", "application/json");
                             sendResponse(t, "{\"success\": true}");
                             return;
@@ -5748,16 +6911,40 @@ public class AdminWebServer {
                 t.getResponseHeaders().add("Content-Type", "application/json");
                 sendResponse(t, "{\"success\": false, \"error\": \"Invalid upload\"}");
             } catch (Exception e) {
+                plugin.getLogger().warning("File upload failed: " + e);
                 t.getResponseHeaders().add("Content-Type", "application/json");
-                sendResponse(t, "{\"success\": false, \"error\": \"" + e.getMessage().replace("\"", "'") + "\"}");
+                sendResponseWithStatus(t, 400, "{\"success\": false, \"error\": \"Upload failed.\"}");
             }
         }
+    }
+
+    /** Boundary of a multipart body; throws IllegalArgumentException (answered with 400) when it is missing. */
+    private static String multipartBoundary(String contentType) {
+        if (contentType == null) {
+            throw new IllegalArgumentException("Missing content type.");
+        }
+        int index = contentType.indexOf("boundary=");
+        if (index < 0 || index + 9 >= contentType.length()) {
+            throw new IllegalArgumentException("Missing multipart boundary.");
+        }
+        String boundary = contentType.substring(index + 9).trim();
+        int semicolon = boundary.indexOf(';');
+        if (semicolon >= 0) {
+            boundary = boundary.substring(0, semicolon).trim();
+        }
+        if (boundary.length() > 2 && boundary.startsWith("\"") && boundary.endsWith("\"")) {
+            boundary = boundary.substring(1, boundary.length() - 1);
+        }
+        if (boundary.isBlank() || boundary.length() > 200) {
+            throw new IllegalArgumentException("Invalid multipart boundary.");
+        }
+        return boundary;
     }
 
     private class PluginUploadHandler implements HttpHandler {
         @Override
         public void handle(HttpExchange t) throws IOException {
-            if (!ensureAnyPermission(t, true, "dash.web.plugins.manage", "dash.web.plugins.write")) {
+            if (!ensurePermission(t, "dash.web.plugins.manage", true)) {
                 return;
             }
             if (!"POST".equals(t.getRequestMethod())) {
@@ -5772,7 +6959,7 @@ public class AdminWebServer {
                 String contentType = t.getRequestHeaders().getFirst("Content-Type");
 
                 if (contentType != null && contentType.contains("multipart/form-data")) {
-                    String boundary = contentType.split("boundary=")[1];
+                    String boundary = multipartBoundary(contentType);
                     byte[] fileData = extractFileFromMultipart(body, boundary);
                     String fileName = extractFileNameFromMultipart(body, boundary);
 
@@ -5780,11 +6967,20 @@ public class AdminWebServer {
                             && fileName.toLowerCase(Locale.ROOT).endsWith(".jar")) {
                         File pluginsDir = new File(Bukkit.getWorldContainer(), "plugins");
                         fileName = fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
+                        File ownJar = ownJarFile();
+                        if (ownJar != null && (ownJar.getName().equalsIgnoreCase(fileName)
+                                || "dash-update.jar".equalsIgnoreCase(fileName))) {
+                            t.getResponseHeaders().add("Content-Type", "application/json");
+                            sendResponseWithStatus(t, 409, "{\"success\": false, \"error\": \"The running Dash jar cannot be replaced by an upload. Use Updates instead.\"}");
+                            return;
+                        }
                         dash.security.JarUploadSecurity.validateArchive(
                                 fileData, Set.of("plugin.yml", "paper-plugin.yml"));
+                        boolean replacing = Files.exists(pluginsDir.toPath().resolve(fileName));
                         Path targetFile = dash.security.JarUploadSecurity.writeAtomically(
                                 pluginsDir.toPath(), fileName, fileData);
-                        WebActionLogger.logUpload("PLUGIN", fileName, getClientIp(t));
+                        WebActionLogger.logUpload("PLUGIN", fileName + " sha256=" + sha256Hex(fileData)
+                                + (replacing ? " (replaced existing jar)" : ""), getClientIp(t));
                         t.getResponseHeaders().add("Content-Type", "application/json");
                         sendResponse(t, "{\"success\": true, \"message\": \"Plugin uploaded to "
                                 + jsonEscape(targetFile.getFileName().toString()) + ". Restart to load.\"}");
@@ -5792,11 +6988,29 @@ public class AdminWebServer {
                     }
                 }
                 t.getResponseHeaders().add("Content-Type", "application/json");
-                sendResponse(t, "{\"success\": false, \"error\": \"Only .jar files allowed\"}");
-            } catch (Exception e) {
+                sendResponseWithStatus(t, 400, "{\"success\": false, \"error\": \"Only .jar files allowed\"}");
+            } catch (IOException e) {
+                // Validation messages of JarUploadSecurity start with "JAR"; anything else is an I/O detail to keep private.
+                boolean validation = e.getMessage() != null && e.getMessage().startsWith("JAR");
+                if (!validation) {
+                    plugin.getLogger().warning("Plugin upload failed: " + e);
+                }
                 t.getResponseHeaders().add("Content-Type", "application/json");
-                sendResponse(t, "{\"success\": false, \"error\": \"" + e.getMessage().replace("\"", "'") + "\"}");
+                sendResponseWithStatus(t, validation ? 422 : 400, "{\"success\": false, \"error\": \""
+                        + (validation ? jsonEscape(e.getMessage()) : "Upload failed.") + "\"}");
+            } catch (Exception e) {
+                plugin.getLogger().warning("Plugin upload failed: " + e);
+                t.getResponseHeaders().add("Content-Type", "application/json");
+                sendResponseWithStatus(t, 400, "{\"success\": false, \"error\": \"Upload failed.\"}");
             }
+        }
+    }
+
+    private static String sha256Hex(byte[] data) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(data));
+        } catch (java.security.NoSuchAlgorithmException ex) {
+            return "unavailable";
         }
     }
 
@@ -5819,15 +7033,122 @@ public class AdminWebServer {
         }
     }
 
+    /** True for an empty value or a whole number within [min, max]; used for server.properties distances. */
+    private static boolean distanceInRange(String raw, int min, int max) {
+        if (raw == null || raw.isBlank()) {
+            return true;
+        }
+        String value = raw.trim();
+        if (!value.matches("\\d{1,3}")) {
+            return false;
+        }
+        int number = Integer.parseInt(value);
+        return number >= min && number <= max;
+    }
+
     private boolean isProtectedLockFile(File file) {
         if (file == null) {
             return false;
         }
-        String name = file.getName().toLowerCase(Locale.ROOT);
+        // The panel's own data folder (password hashes, secrets, sessions, databases) is never file-manager territory.
+        if (dash.security.PanelFileGuard.isPanelData(plugin.getDataFolder(), file)) {
+            return true;
+        }
+        // Windows drops trailing dots and spaces, so "x.lock." is the lock file "x.lock".
+        String name = dash.security.FileUploadPolicy.bareName(file.getName());
         return "session.lock".equals(name)
                 || name.endsWith(".lock")
                 || name.endsWith(".lck")
                 || name.endsWith(".pid");
+    }
+
+    private static final List<String> PLUGIN_JAR_FOLDERS = List.of("plugins", "plugins/update");
+    private static final List<String> DEFAULT_PLUGIN_DOWNLOAD_HOSTS = List.of("cdn.modrinth.com");
+
+    private static String downloadHost(String rawUrl) {
+        try {
+            String host = java.net.URI.create(rawUrl == null ? "" : rawUrl.trim()).getHost();
+            return host == null ? "?" : host.toLowerCase(Locale.ROOT);
+        } catch (IllegalArgumentException ex) {
+            return "?";
+        }
+    }
+
+    /** Null when the host may be used; the direct installer accepts other hosts only when the operator confirms it. */
+    private String pluginDownloadHostProblem(String rawUrl, boolean allowOtherHost) {
+        String host = downloadHost(rawUrl);
+        if ("?".equals(host)) {
+            return null; // installFromUrl reports the malformed URL itself
+        }
+        List<String> allowed = new ArrayList<>(DEFAULT_PLUGIN_DOWNLOAD_HOSTS);
+        for (String configured : plugin.getConfig().getStringList("plugin-browser.allowed-hosts")) {
+            if (configured != null && !configured.isBlank()) {
+                allowed.add(configured.trim().toLowerCase(Locale.ROOT));
+            }
+        }
+        for (String candidate : allowed) {
+            if (host.equals(candidate) || host.endsWith("." + candidate)) {
+                return null;
+            }
+        }
+        if (allowOtherHost) {
+            return null;
+        }
+        return "The download host " + host + " is not on the trusted list. Tick \"Allow other download hosts\" to install from it anyway.";
+    }
+
+    /** Keeps a copy of a jar that is about to be replaced (last five per file name). */
+    private void keepReplacedJar(Path existingJar) {
+        try {
+            if (existingJar == null || !Files.isRegularFile(existingJar)) {
+                return;
+            }
+            Path archive = plugin.getDataFolder().toPath().resolve("backups").resolve("replaced-jars");
+            Files.createDirectories(archive);
+            String base = existingJar.getFileName().toString();
+            Files.copy(existingJar, archive.resolve(base + "." + System.currentTimeMillis() + ".bak"));
+            try (java.util.stream.Stream<Path> files = Files.list(archive)) {
+                List<Path> copies = files.filter(p -> p.getFileName().toString().startsWith(base + "."))
+                        .sorted(Comparator.comparing((Path p) -> p.getFileName().toString()).reversed()).toList();
+                for (int i = 5; i < copies.size(); i++) {
+                    Files.deleteIfExists(copies.get(i));
+                }
+            }
+        } catch (IOException ex) {
+            plugin.getLogger().warning("Could not keep a copy of the replaced jar: " + ex.getMessage());
+        }
+    }
+
+    /** Exception text that is safe to show: no file system paths. */
+    private static String safeFailureMessage(Exception ex) {
+        String message = ex.getMessage();
+        if (message == null || message.isBlank() || message.contains("/") || message.contains("\\")) {
+            return "see the server log";
+        }
+        return message.length() > 160 ? message.substring(0, 160) : message;
+    }
+
+    /** The server folder itself, the plugins folder and every loaded world folder must never be deleted or renamed. */
+    private boolean isProtectedFolder(File canonicalRoot, File canonicalTarget) throws IOException {
+        if (canonicalTarget.equals(canonicalRoot) || canonicalTarget.equals(new File(canonicalRoot, "plugins").getCanonicalFile())) {
+            return true;
+        }
+        for (World world : Bukkit.getWorlds()) {
+            if (world.getWorldFolder().getCanonicalFile().equals(canonicalTarget)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The jar this plugin is loaded from, or null when it cannot be determined. */
+    private File ownJarFile() {
+        try {
+            return new File(plugin.getClass().getProtectionDomain().getCodeSource().getLocation().toURI())
+                    .getCanonicalFile();
+        } catch (Exception ex) {
+            return null;
+        }
     }
 
     private boolean deleteRecursively(File target) {
