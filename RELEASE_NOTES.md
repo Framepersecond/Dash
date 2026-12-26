@@ -1,5 +1,10 @@
 # Dash Release Notes
 
+## Dash 5.1.1
+
+- Health, hunger and the Attributes tab stay visible when the ender chest of a player is open.
+- Switching from Attributes straight to the ender chest opens the ender chest.
+
 ## 5.1.0 - 2026-12-26
 
 Dash 5.1 brings Minecraft 26.4, full Spigot and CraftBukkit support, a guided setup and most of what the community asked for since 5.0.

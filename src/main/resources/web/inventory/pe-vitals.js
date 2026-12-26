@@ -129,7 +129,7 @@
     if (history.replaceState) history.replaceState(null, '', attrs ? '#attributes' : location.pathname + location.search);
   }
   PE.$$('.pe-tab[data-tab]').forEach(function (b) { b.addEventListener('click', function () { showTab('attrs'); }); });
-  PE.$$('.pe-tabgroup > a.pe-tab').forEach(function (a) { a.addEventListener('click', function (e) { if (a.classList.contains('is-on')) return; if (!attrPane || attrPane.hidden) return; e.preventDefault(); showTab('items'); }); });
+  PE.$$('.pe-tabgroup > a.pe-tab').forEach(function (a) { a.addEventListener('click', function (e) { if (!a.classList.contains('is-on') || !attrPane || attrPane.hidden) return; e.preventDefault(); showTab('items'); }); });
   if (attrPane && location.hash === '#attributes') showTab('attrs');
 
   function changedAttrs() { return S.attrs.filter(function (a) { return fin(a.default) && !eq(a.base, a.default); }); }

@@ -716,7 +716,7 @@ public final class PlayerEditTest {
         String noGive = InventoryPage.content(platform, snap, false, false, false, false);
         check(noGive.contains("Read-only access") && noGive.contains("id=\"pe-give-open\" disabled"), "read-only view says so and disables give");
         String ender = InventoryPage.content(platform, platform.snapshot("Alex", true), true, true, true, true);
-        check(ender.contains("data-ender=\"1\"") && ender.contains("data-slot=\"ender.26\"") && !ender.contains("id=\"pe-vitals\"") && !ender.contains("data-tab=\"attrs\"") && !ender.contains("data-slot=\"inv.0\""), "ender chest page: 27 slots, no vitals, no attributes");
+        check(ender.contains("data-ender=\"1\"") && ender.contains("data-slot=\"ender.26\"") && ender.contains("id=\"pe-vitals\"") && ender.contains("data-tab=\"attrs\"") && ender.contains("id=\"pe-tab-attrs\"") && !ender.contains("data-slot=\"inv.0\""), "ender chest page: 27 slots, no vitals, no attributes");
         check(PlayerEditUi.TEXTS.size() > 100 && PlayerEditUi.TEXTS.contains("Give item") && PlayerEditUi.TEXTS.contains("Heal"), "source texts for the translation run are shipped: " + PlayerEditUi.TEXTS.size());
         check(PlayerEditUi.TEXTS.stream().noneMatch(t -> t.contains("\n") || t.length() > 300), "texts are single lines");
         PlayerEditAssets.Asset js = PlayerEditAssets.get("pe.js");

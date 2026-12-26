@@ -6,7 +6,7 @@
 
     <groupId>dev.frxme</groupId>
     <artifactId>dash</artifactId>
-    <version>5.1.0</version>
+    <version>5.1.1</version>
     <packaging>jar</packaging>
 
     <name>Dash</name>

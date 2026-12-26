@@ -57,18 +57,14 @@ public class InventoryPage {
                 .append("<span class=\"pe-chip pe-chip-ok\"><span class=\"material-symbols-rounded\">sensors</span>Online</span></div>")
                 .append("<div class=\"pe-seg\"><button type=\"button\" id=\"inv-rotate\" aria-pressed=\"true\"><span class=\"material-symbols-rounded\">360</span>Rotate</button>")
                 .append("<button type=\"button\" id=\"inv-anim\"><span class=\"material-symbols-rounded\">directions_walk</span>Walk</button></div></section>");
-        if (!ender) {
-            h.append("<section class=\"pe-card pe-vitals\" id=\"pe-vitals\" aria-live=\"polite\"><div class=\"pe-skel\" style=\"height:176px\"></div></section>");
-        }
+        h.append("<section class=\"pe-card pe-vitals\" id=\"pe-vitals\" aria-live=\"polite\"><div class=\"pe-skel\" style=\"height:176px\"></div></section>");
         h.append("</aside>");
 
         // right: tabs, give bar, slots, attributes
         h.append("<main class=\"pe-main\"><nav class=\"pe-tabs\" aria-label=\"Player\"><div class=\"pe-tabgroup\">")
                 .append(tab(base + "/inventory", "backpack", "Inventory", !ender))
                 .append(tab(base + "/enderchest", "inventory_2", "Ender chest", ender));
-        if (!ender) {
-            h.append("<button type=\"button\" class=\"pe-tab\" data-tab=\"attrs\"><span class=\"material-symbols-rounded\">tune</span>Attributes</button>");
-        }
+        h.append("<button type=\"button\" class=\"pe-tab\" data-tab=\"attrs\"><span class=\"material-symbols-rounded\">tune</span>Attributes</button>");
         h.append("</div><span class=\"pe-grow\"></span>").append(M3.linkButton("outline", "person", "Profile", base + "/profile", null)).append("</nav>");
 
         h.append("<section id=\"pe-tab-items\" class=\"pe-panel\">");
@@ -82,9 +78,7 @@ public class InventoryPage {
                 .append("<section class=\"pe-card pe-slots\" id=\"pe-slots\">").append(slots(platform, snap, ender, canEdit)).append("</section>")
                 .append("<p class=\"pe-hint\"><span class=\"material-symbols-rounded\">").append(canEdit ? "drag_pan" : "visibility").append("</span>")
                 .append(canEdit ? "Click a slot to edit it. Drag one slot onto another to swap them." : "Click a slot to see its details.").append("</p></section>");
-        if (!ender) {
-            h.append("<section id=\"pe-tab-attrs\" class=\"pe-panel\" hidden><div class=\"pe-skel\" style=\"height:320px\"></div></section>");
-        }
+        h.append("<section id=\"pe-tab-attrs\" class=\"pe-panel\" hidden><div class=\"pe-skel\" style=\"height:320px\"></div></section>");
         h.append("</main></div>");
         return h.toString();
     }
