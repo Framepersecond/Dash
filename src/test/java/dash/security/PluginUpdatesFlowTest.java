@@ -1004,8 +1004,8 @@ final class PluginUpdatesFlowTest {
                 check(html.contains(dash.web.Words.pick("Checked 6 plugins.", "Checked 6 mods.")), "one-time message after the redirect");
                 html = call(module, "root", "GET", "/plugin-updates", Map.of("m", "1"), Map.of(), e.host).body();
                 check(!html.contains(dash.web.Words.pick("Checked 6 plugins.", "Checked 6 mods.")), "the message is shown once");
-                check(html.contains("Alpha") && html.contains("1.0.1") && html.contains("Test selected updates") && html.contains("name=\"pick.Alpha\"") && html.contains("Changelog") && html.contains("Fixed things")
-                        && html.contains("Updates itself") && html.contains("Not tracked") && html.contains("Up to date") && html.contains("Patch"), "page lists the updates with changelog");
+                check(html.contains("Alpha") && html.contains("1.0.1") && html.contains("Test selected updates") && html.contains("name=\"pick.Alpha\"") && html.contains("What is new") && html.contains("Fixed things")
+                        && html.contains("Updates itself") && html.contains("Not tracked") && html.contains("Up to date") && html.contains("Small fix"), "page lists the updates with changelog");
                 // read-only user: no forms, no settings
                 String viewer = call(module, "viewer", "GET", "/plugin-updates", Map.of(), Map.of(), e.host).body();
                 check(viewer.contains("Alpha") && !viewer.contains("pick.Alpha") && !viewer.contains("/plugin-updates/check") && !viewer.contains("Save settings"), "a read-only user sees no buttons");

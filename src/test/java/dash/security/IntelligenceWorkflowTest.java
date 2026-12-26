@@ -421,10 +421,14 @@ public final class IntelligenceWorkflowTest {
         check(html.contains(dash.web.BundledM3.STYLE_PATH) && !html.contains("cdn.tailwindcss.com")
                         && !html.contains("cdn.jsdelivr.net/npm/chart.js"),
                 "dashboard pages must use the local M3 stylesheet only (no Tailwind bundle, runtime compiler or Chart.js)");
-        check(html.contains("remember();layer.classList.remove('hidden')")
-                        && html.contains("Max-Age=31536000")
-                        && html.contains("SameSite=Lax"),
-                "the release introduction must be remembered when first shown and persist across reloads");
+        String hook;
+        try (java.io.InputStream in = IntelligenceWorkflowTest.class.getResourceAsStream("/web/dash-guide-hook.js")) {
+            hook = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException(ex);
+        }
+        check(hook.contains("read(); sheet('news', '/whats-new')") && hook.contains("localStorage.setItem(SEEN, version)"),
+                "the news must be remembered per version when they are first shown and persist across reloads");
         manager.revokeTemporaryAccess(uiGrant.id(), "admin");
         manager.restoreQuarantinedArtifact(uiQuarantine.id());
         for (String feature : List.of(

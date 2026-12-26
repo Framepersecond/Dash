@@ -2,10 +2,12 @@
 
 A restart at fixed times, with a countdown that warns your players. It is good for a clean daily restart. Players are warned at the marks you choose (for example 5 minutes, 1 minute, 10 seconds), and you can wait for a quiet moment, skip the next restart or cancel one.
 
+**The quick way:** press **Setup** at the top of any page in the panel (or *Let Dash set this up* on this goal in the Setup guide). Answer the questions, check the plan and press *Set it all up*. The steps below do the same by hand and explain the details.
+
 ## Steps
 
 1. **Make sure a restart really restarts.** On Paper a restart runs the restart script of `spigot.yml` (`settings.restart-script`). Without that script the server only stops. A linked NeoDash counts as a restart path too.
-2. **Add a schedule.** On the page **Restarts** add a schedule (daily at a time, on weekdays, or once). Only the main admin can change the schedule.
+2. **Add a schedule.** On the page **Restarts** add a schedule (daily at a time, on weekdays, or once). Admins can change the schedule.
 3. **Switch scheduled restarts on.** Schedules do nothing until the main switch is on (`features.restart-schedule.enabled`).
 4. **Choose when players are warned.** The countdown tool shows exactly what players will read. The default marks are in the settings of the same page.
 

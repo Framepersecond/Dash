@@ -144,7 +144,10 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
     }
 
     Settings settings() {
-        FeatureHost h = host;
+        return settings(host);
+    }
+
+    private static Settings settings(FeatureHost h) {
         if (h == null) {
             return new Settings(false, "Apply for the whitelist", "", "", true, "optional", false, List.of(), true, true, 30, 200, DEFAULT_WELCOME, List.of());
         }
@@ -206,6 +209,12 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
 
     private static FeatureResponse html(String page) {
         return FeatureResponse.html(page).withHeader("Cache-Control", "no-store");
+    }
+
+    /** The public page with other settings, for the preview of the setup assistant; null while the module does not run. */
+    static String sample(FeatureHost with, boolean rules) {
+        WhitelistApplyModule m = active;
+        return m == null ? null : ApplyPage.form(settings(with), m.base(), "", null, rules ? ApplyPage.At.RULES : ApplyPage.At.YOU, Map.of());
     }
 
     private String form(Settings set, String error, ApplyPage.At at, Map<String, String> values) {
@@ -322,7 +331,7 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
                 Route.post(PAGE + "/decide", WRITE, this::decide),
                 Route.post(PAGE + "/decision", WRITE, this::decision),
                 Route.post(PAGE + "/delete", WRITE, this::delete),
-                Route.post(PAGE + "/settings", WRITE, this::saveSettings).adminOnly());
+                Route.post(PAGE + "/settings", WRITE, dash.feature.Manage.guard(this::saveSettings)));
     }
 
     @Override
@@ -490,7 +499,7 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
         if (host == null || store == null) {
             return FeatureResponse.page("Whitelist applications", M3.banner("info", "This page is not available right now.", "info"));
         }
-        return FeatureResponse.page("Whitelist applications", ApplyAdminPage.render(settings(), store, platform.get(), host, base(), r.can(WRITE), r.isMainAdmin(), AdminUi.notice(r)));
+        return FeatureResponse.page("Whitelist applications", ApplyAdminPage.render(settings(), store, platform.get(), host, base(), r.can(WRITE), dash.feature.Manage.may(r), AdminUi.notice(r)));
     }
 
     // ------------------------------------------------------------------ MCP
@@ -553,7 +562,7 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
             "Questions (one per line, at most 5)", "Check the name at Mojang (contacts api.mojang.com)", "Rejection templates (one per line)",
             "Tell staff about new and decided applications", "Greet an approved player in game at the next join", "Greeting (& colour codes)",
             "Delete decided applications after (days, 0 = never)", "At most this many waiting applications", "Save settings",
-            "Only the main admin can change these settings.", "Applications are kept on this server only. Names and answers are personal data: keep the retention short.",
+            "Your account may not change these settings.", "Applications are kept on this server only. Names and answers are personal data: keep the retention short.",
             "The form is switched off. The main admin turns it on in the settings below.", "Open whitelist applications", "This page is not available right now.",
             "Apply for the whitelist", "Whitelist", "Minecraft name", "Your exact in-game name", "Discord name", "Discord name (optional)", "I have read and accept the rules",
             "Send application", "Application received", "Thank you.", "Waiting for review", "Approved", "Not approved", "Link not found",

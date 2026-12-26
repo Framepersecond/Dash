@@ -255,6 +255,14 @@ public final class TwoFactorService {
         if (!directory.hasPassword(user)) {
             return true;
         }
+        return confirmOwnPassword(user, password, ip);
+    }
+
+    /** Like {@link #confirmPassword}, but without a way around it: an account without a password can never confirm. */
+    public boolean confirmOwnPassword(String user, String password, String ip) {
+        if (user == null || user.isBlank()) {
+            return false;
+        }
         String key = "pw|" + user;
         if (!passwordLimiter.isAllowed(key)) {
             audit.log("2FA_PASSWORD_CONFIRM_LOCKED", "user=" + user, user, ip);

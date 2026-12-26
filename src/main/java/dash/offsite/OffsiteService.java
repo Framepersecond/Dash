@@ -81,6 +81,7 @@ public final class OffsiteService {
     private final OffsiteCrypto.Params params;
     private final LongSupplier clock;
     private final TargetFactory factory;
+    private final DriveAccount driveAccount;
     private final Path backupsDir;
     private final Path tmpDir;
     private final ReentrantLock work = new ReentrantLock();
@@ -100,12 +101,18 @@ public final class OffsiteService {
     private boolean initialized;
 
     public OffsiteService(FeatureHost host, OffsiteCrypto.Params params, LongSupplier clock, TargetFactory factory) {
+        this(host, params, clock, factory, new GoogleSignIn(GoogleSignIn.Hosts.GOOGLE, HttpSupport.client(), HttpSupport.REAL_SLEEP), true);
+    }
+
+    /** With another "Google" for the tests; there is deliberately no setting for it. {@code background}: ask Google in an own thread. */
+    public OffsiteService(FeatureHost host, OffsiteCrypto.Params params, LongSupplier clock, TargetFactory factory, GoogleSignIn google, boolean background) {
         this.host = host;
         this.params = params;
         this.clock = clock;
         this.factory = factory;
         Path data = host.moduleDataDir(ID);
         this.store = new OffsiteStore(data);
+        this.driveAccount = new DriveAccount(store, google, clock, background, (event, actor) -> audit(event, "", actor));
         this.backupsDir = host.dataDir().resolve("backups");
         this.tmpDir = data.resolve("offsite-tmp");
     }
@@ -116,6 +123,43 @@ public final class OffsiteService {
 
     public OffsiteStore store() {
         return store;
+    }
+
+    // ------------------------------------------------------------------ Google sign-in
+
+    DriveAccount driveAccount() {
+        return driveAccount;
+    }
+
+    /** Asks Google for a code; empty fields use the stored client. */
+    public Result googleConnect(String clientId, String clientSecret, boolean published, String actor) {
+        if (!published) {
+            return Result.fail("Confirm that the app is \"In production\". Otherwise Google ends the connection after 7 days.");
+        }
+        return driveAccount.begin(clientId, clientSecret, actor);
+    }
+
+    /** Asks Google now when the waiting time is over (the own thread does this; the tests call it). */
+    public void googlePoll() {
+        driveAccount.poll();
+    }
+
+    public Result googleCancel(String actor) {
+        return driveAccount.cancel(actor);
+    }
+
+    /** Forgets the Google account. Offsite backups that use it are switched off, so that no upload fails afterwards. */
+    public Result googleDisconnect(String actor) {
+        OffsiteSettings s = settings();
+        Result r = driveAccount.disconnect(actor);
+        if (r.ok() && s.googleAccount()) {
+            lastCheck = null;
+            if (s.enabled()) {
+                host.configSet(OffsiteSettings.PREFIX + "enabled", false);
+                audit("OFFSITE_SETTINGS_SAVED", "target=drive enabled=false (disconnected)", actor);
+            }
+        }
+        return r;
     }
 
     // ------------------------------------------------------------------ lifecycle
@@ -129,6 +173,7 @@ public final class OffsiteService {
     }
 
     public synchronized void stop() {
+        driveAccount.stop();
         if (executor != null) {
             executor.shutdownNow();
             executor = null;
@@ -202,6 +247,21 @@ public final class OffsiteService {
 
     /** Why the feature cannot run with the current settings, or null. */
     public String configProblem(OffsiteSettings s) {
+        String place = targetProblem(s);
+        if (place != null) {
+            return place;
+        }
+        if (!store.hasSecret(OffsiteStore.PASSPHRASE) || store.secret(OffsiteStore.PASSPHRASE) == null) {
+            return "Set the offsite passphrase first.";
+        }
+        if (!s.confirmedStored()) {
+            return "Confirm that you stored the passphrase elsewhere.";
+        }
+        return null;
+    }
+
+    /** Why the chosen place is not usable yet (only the settings are looked at, nothing is contacted), or null. */
+    String targetProblem(OffsiteSettings s) {
         switch (s.target()) {
             case OffsiteSettings.TARGET_FOLDER -> {
                 String p = folderProblem(s.folderPath());
@@ -217,6 +277,9 @@ public final class OffsiteService {
                 }
             }
             case OffsiteSettings.TARGET_DRIVE -> {
+                if (s.googleAccount()) {
+                    return !driveAccount.connected() ? "Connect Google Drive first." : driveAccount.lost() ? "Google has ended the connection. Connect Google Drive again." : null;
+                }
                 String p = DriveTarget.folderProblem(s.driveFolderId());
                 if (p != null) {
                     return p;
@@ -230,13 +293,40 @@ public final class OffsiteService {
                 return "Choose where the backups go.";
             }
         }
-        if (!store.hasSecret(OffsiteStore.PASSPHRASE) || store.secret(OffsiteStore.PASSPHRASE) == null) {
-            return "Set the offsite passphrase first.";
-        }
-        if (!s.confirmedStored()) {
-            return "Confirm that you stored the passphrase elsewhere.";
-        }
         return null;
+    }
+
+    /** Result of the last target check since the start of the server; forgotten when the target changes. Page only, not part of {@link #status()}. */
+    record Check(boolean ok, String message, long time) {
+    }
+
+    private volatile Check lastCheck;
+
+    Check lastCheck() {
+        return lastCheck;
+    }
+
+    /** Address of the stored service account, "" without a usable key. An identifier for the main admin, not a secret. */
+    String driveEmail() {
+        String json = store.secret(OffsiteStore.DRIVE_KEY);
+        if (json == null) {
+            return "";
+        }
+        try {
+            return DriveJwt.parse(json).clientEmail();
+        } catch (IllegalArgumentException ex) {
+            return "";
+        }
+    }
+
+    /** Size of the newest local backup, 0 without one (the guide estimates the space from it). */
+    long newestBackupBytes() {
+        List<Path> local = localBackups();
+        try {
+            return local.isEmpty() ? 0L : Files.size(local.get(0));
+        } catch (IOException ex) {
+            return 0L;
+        }
     }
 
     String folderProblem(String path) {
@@ -297,6 +387,9 @@ public final class OffsiteService {
                     return new S3Target(c);
                 }
                 case OffsiteSettings.TARGET_DRIVE -> {
+                    if (s.googleAccount()) {
+                        return new DriveTarget(driveAccount, s.driveChunkKb() * 1024L, HttpSupport.client(), HttpSupport.REAL_SLEEP);
+                    }
                     String json = st.secret(OffsiteStore.DRIVE_KEY);
                     if (json == null) {
                         throw new OffsiteTarget.TargetException("The Drive key is not set.", false);
@@ -904,10 +997,14 @@ public final class OffsiteService {
             OffsiteTarget t = target(s);
             t.selfTest();
             audit("OFFSITE_TARGET_CHECKED", "ok=true target=" + t.describe(), actor);
-            return Result.ok("The target works: a test object was written, read back and deleted (" + t.describe() + ").");
+            Result r = Result.ok("The target works: a test object was written, read back and deleted (" + t.describe() + ").");
+            lastCheck = new Check(true, r.message(), clock.getAsLong());
+            return r;
         } catch (IOException | RuntimeException ex) {
             audit("OFFSITE_TARGET_CHECKED", "ok=false error=\"" + RestoreCheck.clip(ex.getMessage()) + "\"", actor);
-            return Result.fail("The target check failed: " + RestoreCheck.clip(ex.getMessage()));
+            Result r = Result.fail("The target check failed: " + RestoreCheck.clip(ex.getMessage()));
+            lastCheck = new Check(false, r.message(), clock.getAsLong());
+            return r;
         }
     }
 
@@ -943,6 +1040,12 @@ public final class OffsiteService {
 
     private static final Pattern HOST_LABEL = Pattern.compile("[A-Za-z0-9._:/-]{0,200}");
 
+    private static boolean samePlace(OffsiteSettings a, OffsiteSettings b) {
+        return a.target().equals(b.target()) && a.folderPath().equals(b.folderPath()) && a.s3Endpoint().equals(b.s3Endpoint()) && a.s3Region().equals(b.s3Region())
+                && a.s3Bucket().equals(b.s3Bucket()) && a.s3Prefix().equals(b.s3Prefix()) && a.s3AccessKey().equals(b.s3AccessKey())
+                && a.s3PathStyle() == b.s3PathStyle() && a.driveWay().equals(b.driveWay()) && a.driveFolderId().equals(b.driveFolderId());
+    }
+
     /** Saves the settings form. Empty secret fields keep the stored values. */
     public Result saveSettings(Map<String, String> f, String actor) {
         String target = field(f, "target").toLowerCase(Locale.ROOT);
@@ -958,6 +1061,12 @@ public final class OffsiteService {
         if (interval == null || keepLast == null || keepDays == null || bandwidth == null || testDays == null || testLimit == null) {
             return Result.fail("A number is outside its allowed range (hours 1-168, keep last 0-365, keep days 0-3650, bandwidth 0-1000000 KB/s, test every 1-90 days, disk limit 64-1048576 MB).");
         }
+        OffsiteSettings before = settings();
+        String driveFolder = DriveTarget.folderId(field(f, "drive_folder_id"));
+        // a form without the way (older pages, scripts) means the service account when it brings its folder or key
+        String givenWay = field(f, "drive_way");
+        String way = givenWay.equals(OffsiteSettings.WAY_GOOGLE) || givenWay.equals(OffsiteSettings.WAY_SERVICE) ? givenWay
+                : !field(f, "drive_folder_id").isEmpty() || !field(f, "drive_key").isEmpty() ? OffsiteSettings.WAY_SERVICE : before.driveWay();
         String accessKey = field(f, "s3_access_key").isEmpty() ? settings().s3AccessKey() : field(f, "s3_access_key");
         String mode = field(f, "mode").equals(OffsiteSettings.MODE_INTERVAL) ? OffsiteSettings.MODE_INTERVAL : OffsiteSettings.MODE_AFTER;
         try {
@@ -983,7 +1092,13 @@ public final class OffsiteService {
                     }
                 }
                 case OffsiteSettings.TARGET_DRIVE -> {
-                    String p = DriveTarget.folderProblem(field(f, "drive_folder_id"));
+                    if (way.equals(OffsiteSettings.WAY_GOOGLE)) {
+                        if (!driveAccount.connected()) {
+                            return Result.fail("Connect Google Drive first.");
+                        }
+                        break;
+                    }
+                    String p = DriveTarget.folderProblem(driveFolder);
                     if (p != null) {
                         return Result.fail(p);
                     }
@@ -1015,7 +1130,8 @@ public final class OffsiteService {
         host.configSet(p + "s3.prefix", field(f, "s3_prefix"));
         host.configSet(p + "s3.access-key", target.equals(OffsiteSettings.TARGET_S3) ? accessKey : settings().s3AccessKey());
         host.configSet(p + "s3.path-style", "1".equals(f.get("s3_path_style")));
-        host.configSet(p + "drive.folder-id", field(f, "drive_folder_id"));
+        host.configSet(p + "drive.folder-id", driveFolder);
+        host.configSet(p + "drive.way", way);
         host.configSet(p + "mode", mode);
         host.configSet(p + "interval-hours", interval);
         host.configSet(p + "keep-last", keepLast);
@@ -1025,6 +1141,9 @@ public final class OffsiteService {
         host.configSet(p + "test.enabled", "1".equals(f.get("test_enabled")));
         host.configSet(p + "test.interval-days", testDays);
         host.configSet(p + "test.disk-limit-mb", testLimit);
+        if (!samePlace(before, settings()) || !field(f, "s3_secret").isEmpty() || !field(f, "drive_key").isEmpty()) {
+            lastCheck = null;
+        }
         boolean wantOn = "1".equals(f.get("enabled"));
         boolean wasOn = host.configBoolean(p + "enabled", false);
         String message = "The settings are saved.";
@@ -1132,7 +1251,7 @@ public final class OffsiteService {
             case OffsiteSettings.TARGET_FOLDER -> s.folderPath();
             case OffsiteSettings.TARGET_S3 -> s.s3Endpoint().replaceFirst("^https?://", "") + " / " + s.s3Bucket() + (s.s3Prefix().isBlank() ? "" : " / " + s.s3Prefix())
                     + " (key " + OffsiteSettings.mask(s.s3AccessKey()) + ")";
-            case OffsiteSettings.TARGET_DRIVE -> "Folder " + OffsiteSettings.mask(s.driveFolderId());
+            case OffsiteSettings.TARGET_DRIVE -> s.googleAccount() ? "Folder \"" + DriveTarget.FOLDER_NAME + "\"" : "Folder " + OffsiteSettings.mask(s.driveFolderId());
             default -> "";
         };
     }

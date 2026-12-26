@@ -91,6 +91,7 @@ public final class EntitiesModule implements FeatureModule {
                 ApiEndpoint.get("entity", READ, tools::entity),
                 ApiEndpoint.get("map", READ, tools::map),
                 ApiEndpoint.get("tiles", READ, tools::tiles),
+                ApiEndpoint.get("ground", TELEPORT, tools::ground),
                 ApiEndpoint.get("suggest", READ, tools::suggest),
                 ApiEndpoint.get("job", READ, tools::job),
                 ApiEndpoint.get("asset", READ, EntitiesPage::asset),
@@ -468,6 +469,7 @@ public final class EntitiesModule implements FeatureModule {
                 "Removed 1 entity.", "{0} were already gone.", "1 was already gone.", "{0} players were skipped.", "1 player was skipped.",
                 "Removing the selection is not available on this server.", "The server refused the teleport."));
         all.addAll(EntityTools.TEXTS);
+        all.addAll(EntityTools.teleportTexts());
         for (String s : EntitiesPage.texts()) {
             if (!all.contains(s)) {
                 all.add(s);

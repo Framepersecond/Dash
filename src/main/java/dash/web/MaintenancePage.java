@@ -264,7 +264,7 @@ public final class MaintenancePage {
     }
 
     private static String performancePanel(List<StatsCollector.StatsSample> stats, StatsCollector.StatsSample latest) {
-        double avgTps = average(stats.stream().map(sample -> sample.tps).toList());
+        double avgTps = average(stats.stream().map(sample -> sample.tpsAvg).toList());
         double minTps = stats.stream().mapToDouble(sample -> sample.tps).filter(value -> value > 0.0d).min().orElse(0.0d);
         double maxMspt = stats.stream().mapToDouble(sample -> sample.mspt).max().orElse(0.0d);
         double ramPct = latest != null && latest.ramMax > 0 ? latest.ramUsed * 100.0d / latest.ramMax : 0.0d;

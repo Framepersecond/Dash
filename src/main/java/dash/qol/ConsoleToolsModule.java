@@ -18,6 +18,7 @@ public final class ConsoleToolsModule implements FeatureModule {
     public static final String PERMISSION = "dash.web.console.command";
 
     private volatile ConsoleHistoryStore store;
+    private static volatile ConsoleHistoryStore running;
 
     @Override
     public String id() {
@@ -32,6 +33,15 @@ public final class ConsoleToolsModule implements FeatureModule {
     @Override
     public void onEnable(FeatureHost host) {
         store = new ConsoleHistoryStore(host.moduleDataDir(ID));
+        running = store;
+    }
+
+    /** The account {@code from} was merged into {@code to} (the scope of a single server is empty). */
+    public static void adoptUser(String from, String to) throws java.io.IOException {
+        ConsoleHistoryStore current = running;
+        if (current != null) {
+            current.adopt(from, to, "");
+        }
     }
 
     /** For tests: the module with a store in {@code dir} without a host. */

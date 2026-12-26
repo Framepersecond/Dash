@@ -134,6 +134,10 @@ public final class ChatModerationModule implements FeatureModule {
     @Override
     public void onEnable(FeatureHost host) throws Exception {
         this.host = host;
+        dash.guide.SetupAssistant.onChange(ID, () -> {
+            reload();
+            reloadPacks();
+        });
         Path dir = host.moduleDataDir(ID);
         this.dbFile = dir.resolve("chatmod.db");
         ChatStore opened;
@@ -330,7 +334,7 @@ public final class ChatModerationModule implements FeatureModule {
     public List<Route> routes() {
         return List.of(
                 Route.get(PAGE, READ, r -> ChatUi.page(this, r)),
-                Route.post(PAGE + "/enable", READ, this::enable).adminOnly(),
+                Route.post(PAGE + "/enable", READ, dash.feature.Manage.guard(this::enable)),
                 Route.post(PAGE + "/rule-add", WRITE, this::ruleAdd),
                 Route.post(PAGE + "/rule-toggle", WRITE, this::ruleToggle),
                 Route.post(PAGE + "/rule-delete", WRITE, this::ruleDelete),

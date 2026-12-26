@@ -130,7 +130,10 @@ public final class AppealsModule implements FeatureModule, PublicModule {
     }
 
     Settings settings() {
-        FeatureHost h = host;
+        return settings(host);
+    }
+
+    private static Settings settings(FeatureHost h) {
         if (h == null) {
             return new Settings(false, "Ban appeal", "", 14, true, 30, List.of(), true);
         }
@@ -180,6 +183,12 @@ public final class AppealsModule implements FeatureModule, PublicModule {
 
     private static FeatureResponse html(String page) {
         return FeatureResponse.html(page).withHeader("Cache-Control", "no-store");
+    }
+
+    /** The public page with other settings, for the preview of the setup assistant; null while the module does not run. */
+    static String sample(FeatureHost with) {
+        AppealsModule m = active;
+        return m == null ? null : AppealPage.form(settings(with), m.base(), "", null, Map.of());
     }
 
     private String form(Settings set, String error, Map<String, String> v) {
@@ -351,7 +360,7 @@ public final class AppealsModule implements FeatureModule, PublicModule {
                 Route.post(PAGE + "/decide", WRITE, this::decide),
                 Route.post(PAGE + "/decision", WRITE, this::decision),
                 Route.post(PAGE + "/delete", WRITE, this::delete),
-                Route.post(PAGE + "/settings", WRITE, this::saveSettings).adminOnly());
+                Route.post(PAGE + "/settings", WRITE, dash.feature.Manage.guard(this::saveSettings)));
     }
 
     @Override
@@ -518,7 +527,7 @@ public final class AppealsModule implements FeatureModule, PublicModule {
         if (host == null || store == null) {
             return FeatureResponse.page("Ban appeals", M3.banner("info", "This page is not available right now.", "info"));
         }
-        return FeatureResponse.page("Ban appeals", AppealsAdminPage.render(settings(), store, platform.get(), host, base(), r.can(WRITE), r.isMainAdmin(), AdminUi.notice(r)));
+        return FeatureResponse.page("Ban appeals", AppealsAdminPage.render(settings(), store, platform.get(), host, base(), r.can(WRITE), dash.feature.Manage.may(r), AdminUi.notice(r)));
     }
 
     // ------------------------------------------------------------------ MCP
@@ -581,7 +590,7 @@ public final class AppealsModule implements FeatureModule, PublicModule {
             "Accept appeals on the public page", "Page title", "Introduction text", "Days to wait after a rejected appeal",
             "Rejection templates (one per line)", "Tell staff about new appeals and unbans", "Also add a ticket of type appeal to the staff inbox",
             "Add the appeal address to the message a banned player sees (uses the public address)", "Text added when a banned player joins ({url} = address of the form)",
-            "Delete decided appeals after (days, 0 = never)", "Save settings", "Only the main admin can change these settings.",
+            "Delete decided appeals after (days, 0 = never)", "Save settings", "Your account may not change these settings.",
             "Appeals are kept on this server only. They contain personal data: keep the retention short. Only bans of the name ban list are checked; IP bans cannot be matched to a name.",
             "The page is switched off. The main admin turns it on in the settings below.", "No open appeals", "Nothing here yet", "Open ban appeals", "This page is not available right now.",
             "Ban appeal", "Appeals", "Minecraft name", "The exact name that was banned", "Why do you think you were banned?", "Why should the ban be lifted?",

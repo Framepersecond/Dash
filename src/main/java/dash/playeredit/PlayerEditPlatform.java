@@ -92,7 +92,7 @@ public interface PlayerEditPlatform {
         return List.of();
     }
 
-    /** The chunks of {@code world} that are loaded right now, packed with {@link EntityMapTiles#pack}. */
+    /** The chunks of {@code world} that are loaded right now, packed with {@link EntityMapTiles#pack}; null when the server did not answer. */
     default long[] loadedChunks(String world) {
         return new long[0];
     }
@@ -104,6 +104,14 @@ public interface PlayerEditPlatform {
      */
     default List<EntityMapTiles.Ground> ground(String world, int chunkX, int chunkZ, int size) {
         return List.of();
+    }
+
+    /**
+     * The height for the feet of a player at this block column ({@link EntityMapTiles#standing}); null when the chunk is not loaded
+     * or the server did not answer. Never loads a chunk.
+     */
+    default Integer standing(String world, int x, int z) {
+        return null;
     }
 
     // ------------------------------------------------------------------ item builder, registry, bulk edits (default: not available)

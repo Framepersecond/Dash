@@ -1,0 +1,22 @@
+# English texts of the teleport page and its script. One per line; {0} marks a dynamic part.
+Only players who are online can be teleported.
+This player is not online
+The map shows the ground around a player, so the player has to be on the server. Look again when they have joined.
+Look again
+1 more player in this world is too far away for this map.
+{0} more players in this world are too far away for this map.
+Loading the map
+The map could not be loaded
+Part of the map is missing
+This area is not loaded
+The server keeps only the ground around living players ready. If this player has died, try again after they respawn. You can still pick a spot on the grid.
+The server did not answer in time. It may be busy or still starting.
+The panel cannot be reached. Check your connection.
+You are signed out. Sign in again to see the map.
+Your role may not see this map.
+Where you see the grid, the server has not loaded the ground. You can still pick a spot there.
+Try again
+Teleport to {0}
+The height stays as it is.
+There is no safe place to stand here. The height stays as it is.
+The ground here is not loaded, so the height stays as it is. Check it before you teleport.

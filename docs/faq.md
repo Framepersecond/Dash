@@ -2,15 +2,19 @@
 
 ## The Setup guide
 
-**Where is it?** In the menu under **Setup guide**, on a small *Set up Dash* card on the dashboard, and behind the **?** button in the head of every page that has a guide. You need the right `dash.web.guide.read`; admins have it, moderators do not by default.
+**Where is it?** Press **Setup** at the top of every page (on a phone: at the top of the menu). It opens over the page you are on. All goals one by one are in the menu under **Setup guide**. You need the right `dash.web.guide.read`; admins have it, moderators do not by default.
 
-**Does it change settings?** No. It only reads the real state and opens pages and fields. Every change is made by you on the page itself.
+**Does it change settings?** The assistant does, but only after you saw the plan and pressed *Set it all up*. Each account can only change what it may change anyway, and every change is in the audit log. The guide with the single steps only opens pages and fields.
+
+**Can I undo it?** Yes. *Undo everything* puts back what the last run changed. It works for admins until the next run or the next restart of the server.
 
 **A step is ticked but I did not do it.** Some steps are already true on a fresh install (for example the NeoDash bridge is on by default, or old backups exist). The guide says *Dash found this set up* for those.
 
 **A step has no check mark although I did it.** A few things cannot be read reliably (for example whether a Discord channel really receives messages). Those steps show no check mark on purpose; follow the "It does not work" section of the goal to verify.
 
-**The card annoys me.** Press *Hide this card* on the card or on the Setup guide page. It only hides it for your own account.
+**The invitation on the dashboard annoys me.** Press *Not now*. It only hides it for your own account, and it disappears for everyone once the assistant ran.
+
+**Where can I read what is new?** Press **What's new** at the top of every page.
 
 ## Public pages
 

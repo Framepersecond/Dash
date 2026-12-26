@@ -163,7 +163,7 @@
     if (!t) { if (card) { card.remove(); card = null; drawn = ''; } return; }
     (move && goals[t.g] ? Promise.resolve(goals[t.g]) : fetchGoal(t.g)).then(function (j) {
       var i = Math.max(0, Math.min(t.i | 0, j.steps.length - 1)), s = j.steps[i], p = s.href && s.allowed ? place(s.href) : null;
-      if (p && !here(p) && move) { location.href = link(s.href); return; }
+      if (p && !here(p) && move) { if (window.m3 && m3.go) m3.go(s.href); else location.href = link(s.href); return; }
       var sign = t.g + '/' + i + '/' + s.state;
       if (sign !== drawn || !card || !card.isConnected) { drawn = sign; draw(j, i); }
       if (move && p) { shown = ''; if (p.hl) point(p.hl); }
@@ -173,10 +173,86 @@
     var b = e.target && e.target.closest ? e.target.closest('[data-setup-tour]') : null;
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
+    var goal = b.getAttribute('data-setup-tour');
+    if ((' ' + (cfg.run || '') + ' ').indexOf(' ' + goal + ' ') >= 0) { close(); sheet('setup', '/setup-guide?run=' + goal, b); return; }
     store({ g: b.getAttribute('data-setup-tour'), i: 0 }); drawn = ''; tour(true);
   }, true);
 
-  function run(url) { help(url); highlight(); tour(false); }
-  run();
+  /* ---------- a sheet over the page: the assistant and the news are fetched and drawn on top, the page below stays ---------- */
+  var open = null;
+  function sheet(kind, href, from) {
+    if (open) open.shut();
+    var back = el('div', 'dash-sheet'), box = el('div', 'dash-sheet-card'), hold = el('div', 'dash-sheet-load'), x = btn('dash-sheet-x', '', shut), dirty = false;
+    back.setAttribute('data-kind', kind); box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', kind === 'news' ? "What's new" : 'Setup'); box.tabIndex = -1;
+    x.setAttribute('aria-label', 'Close'); x.title = 'Close'; x.appendChild(mi('close'));
+    hold.appendChild(document.createElement('m3-loader')); box.appendChild(x); box.appendChild(hold); back.appendChild(box); document.body.appendChild(back); box.focus();
+    function shut(refresh) {
+      if (!open || open.back !== back) return;
+      open = null; back.remove(); document.removeEventListener('keydown', key, true);
+      if (from && from.isConnected) from.focus({ preventScroll: true });
+      if ((dirty || refresh === true) && window.m3 && m3.reload) m3.reload();
+    }
+    function key(e) {
+      if (e.key === 'Escape') { e.stopPropagation(); shut(); return; }
+      if (e.key !== 'Tab') return;
+      var f = Array.prototype.filter.call(box.querySelectorAll('button:not([disabled]),a[href],input,summary'), function (n) { return n.offsetParent; });
+      if (!f.length) return;
+      var a = f[0], z = f[f.length - 1], on = document.activeElement;
+      if (e.shiftKey && (on === a || on === box)) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && on === z) { e.preventDefault(); a.focus(); }
+    }
+    document.addEventListener('keydown', key, true);
+    back.addEventListener('pointerdown', function (e) { if (e.target === back && kind === 'news') shut(); });
+    open = { back: back, shut: shut, changed: function () { dirty = true; } };
+    fetch(link(href), { credentials: 'same-origin', headers: { Accept: 'text/html' } }).then(function (r) { if (!r.ok) throw new Error(); return r.text(); }).then(function (html) {
+      if (!open || open.back !== back) return;
+      var part = new DOMParser().parseFromString(html, 'text/html').querySelector('#dash-content .cm');
+      if (!part) throw new Error();
+      var host = part.parentNode, code = Array.prototype.filter.call(host.querySelectorAll('script'), function (s) { return /__cmKit/.test(s.textContent); });
+      host.querySelectorAll('style').forEach(function (s) { hold.appendChild(document.importNode(s, true)); });
+      hold.className = 'dash-sheet-body'; Array.prototype.forEach.call(hold.querySelectorAll('m3-loader'), function (n) { n.remove(); });
+      hold.appendChild(document.importNode(part, true));
+      code.forEach(function (s) { var n = document.createElement('script'); n.textContent = s.textContent; hold.appendChild(n); });
+    }).catch(function () { shut(); if (window.m3 && m3.toast) m3.toast('This could not be loaded. Try again.', { error: true }); });
+  }
+  window.dashSheet = { open: sheet, active: function () { return !!open; }, changed: function () { if (open) open.changed(); }, close: function () { if (open) open.shut(); } };
+  document.addEventListener('click', function (e) {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    var a = e.target && e.target.closest ? e.target.closest('[data-dash-sheet],a[href*="/setup-guide?run="],a[href$="/whats-new"]') : null;
+    if (a) {
+      var href = a.getAttribute('data-dash-sheet') || a.getAttribute('href'); href = href.slice(href.search(/\/(setup-guide\?run=|whats-new)/));
+      e.preventDefault(); e.stopPropagation(); if (href === '/whats-new') read(); sheet(href === '/whats-new' ? 'news' : 'setup', href, open ? null : a); return;
+    }
+    if (open && e.target.closest && e.target.closest('.dash-sheet a[href]:not([target])')) { var go = e.target.closest('a'); e.preventDefault(); e.stopPropagation(); var to = go.getAttribute('href'); window.dashSheet.close(); if (window.m3 && m3.go) m3.go(to); else location.href = to; }
+  }, true);
+
+  /* ---------- "Setup" and "What's new" in the menu; a dot (and once the sheet itself) after an update ---------- */
+  var SEEN = 'dash.news', version = cfg.version || '';
+  function seen() { try { return localStorage.getItem(SEEN) === version; } catch (e) { return true; } }
+  function read() { try { localStorage.setItem(SEEN, version); } catch (e) { /* the dot stays */ } document.querySelectorAll('.dash-entry[data-new]').forEach(function (n) { n.removeAttribute('data-new'); }); }
+  function entry(cls, icon, text, href) { var b = btn('dash-entry' + cls, '', function () { /* the click handler above opens the sheet */ }); b.setAttribute('data-dash-sheet', href); b.title = text; b.appendChild(mi(icon)); b.appendChild(el('b', '', text)); return b; }
+  function entries() {
+    ['m3-header', 'm3-drawer'].forEach(function (id) {
+      var nav = document.getElementById(id); if (!nav || nav.querySelector('.dash-entries')) return;
+      var g = el('div', 'dash-entries'), n = entry(' is-news', 'campaign', "What's new", '/whats-new');
+      if (cfg.setup) g.appendChild(entry('', 'auto_awesome', 'Setup', '/setup-guide?run=all'));
+      if (!seen()) n.setAttribute('data-new', ''); g.appendChild(n);
+      var before = id === 'm3-header' ? document.getElementById('m3-search-wrap') : nav.querySelector('[data-m3-group]');
+      nav.insertBefore(g, before || null);
+    });
+  }
+  function news() {
+    if (seen() || open || pathOf(location.pathname) === '/setup-guide' || pathOf(location.pathname) === '/whats-new') return;
+    read(); sheet('news', '/whats-new');
+  }
+
+  document.addEventListener('submit', function (e) {
+    var f = e.target, at = f && f.closest ? f.closest('.dash-start') : null; if (!at) return;
+    e.preventDefault(); e.stopPropagation(); at.remove();
+    fetch(link('/setup-guide/dismiss'), { method: 'POST', credentials: 'same-origin', body: 'hide=1', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'dash-mutation' } });
+    if (window.m3 && m3.toast) m3.toast('You find the setup at the top of every page.');
+  }, true);
+
+  function run(url) { entries(); help(url); highlight(); tour(false); }
+  run(); setTimeout(news, 900);
   document.addEventListener('m3:page', function (e) { run(e && e.detail && e.detail.url); });
 })();

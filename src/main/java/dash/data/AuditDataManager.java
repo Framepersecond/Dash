@@ -178,6 +178,34 @@ public class AuditDataManager {
         return entries;
     }
 
+    /** The newest entries since {@code from} whose action is one of {@code actions}. */
+    public List<AuditEntry> entriesSince(long from, java.util.Collection<String> actions, int limit) {
+        List<AuditEntry> entries = new ArrayList<>();
+        if (connection == null || actions.isEmpty()) {
+            return entries;
+        }
+        String marks = String.join(",", java.util.Collections.nCopies(actions.size(), "?"));
+        try (PreparedStatement stmt = connection.prepareStatement("SELECT id, timestamp, username, action, details, ip_address FROM audit_log "
+                + "WHERE timestamp >= ? AND action IN (" + marks + ") ORDER BY timestamp DESC, id DESC LIMIT ?")) {
+            int i = 1;
+            stmt.setLong(i++, from);
+            for (String action : actions) {
+                stmt.setString(i++, action);
+            }
+            stmt.setInt(i, limit);
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    entries.add(new AuditEntry(rs.getInt("id"), rs.getLong("timestamp"),
+                            dash.gdpr.AuditRedaction.Holder.show(rs.getString("username")), rs.getString("action"),
+                            dash.gdpr.AuditRedaction.Holder.show(rs.getString("details")), rs.getString("ip_address")));
+                }
+            }
+        } catch (SQLException e) {
+            plugin.getLogger().warning("Failed to query audit log: " + e.getMessage());
+        }
+        return entries;
+    }
+
     /**
      * Search audit entries by action or username.
      */

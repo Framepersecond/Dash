@@ -10,6 +10,7 @@ import dash.feature.FeatureResponse;
 import dash.mcp.McpResult;
 import dash.mcp.McpTool;
 import dash.mcp.McpToolContext;
+import dash.offsite.DriveTarget;
 import dash.offsite.FolderTarget;
 import dash.offsite.OffsiteCrypto;
 import dash.offsite.OffsiteMcpTools;
@@ -53,6 +54,7 @@ final class OffsiteServiceTest {
     static void run() throws Exception {
         service();
         module();
+        OffsiteGoogleTest.run();
         System.out.println("OffsiteServiceTest: all checks passed");
     }
 
@@ -577,7 +579,7 @@ final class OffsiteServiceTest {
         try {
             check(module.id().equals("offsite") && module.navItems().size() == 1 && module.navItems().get(0).path().equals("/offsite"), "id and navigation");
             check(module.routes().stream().filter(r -> r.methods().contains("POST")).allMatch(FeatureModule.Route::mainAdminOnly), "every POST route is main-admin-only");
-            check(module.routes().stream().filter(r -> r.methods().contains("GET")).noneMatch(FeatureModule.Route::mainAdminOnly) && module.routes().size() == 7, "pages readable with the backup right");
+            check(module.routes().stream().filter(r -> r.methods().contains("GET")).noneMatch(FeatureModule.Route::mainAdminOnly) && module.routes().size() == 10, "pages readable with the backup right");
             check(module.backgroundJobs().size() == 1 && module.backgroundJobs().get(0).periodMillis() >= 1000 && module.dashboardCards().size() == 1 && !module.translations().isEmpty(), "job, card and texts");
             // registry validation accepts the module and the production list contains it
             FeatureRegistry reg = new FeatureRegistry(List.of(() -> new OffsiteModule(h -> new OffsiteService(h, OffsiteTest.CHEAP, env.clock::get, null), env.clock::get)), n -> false);
@@ -621,6 +623,25 @@ final class OffsiteServiceTest {
             check(!html.contains(PASS) && html.contains(String.valueOf(module.service().status().get("fingerprint"))), "the page shows the fingerprint, never the passphrase");
             check(!env.everythingSaid().contains(PASS) && !env.everythingSaid().contains(S3_SECRET), "no credential in audit or alerts");
             check(env.audit.stream().anyMatch(a -> a.startsWith("OFFSITE_SETTINGS_SAVED|")) && env.audit.stream().anyMatch(a -> a.startsWith("OFFSITE_PASSPHRASE_SET|")), "changes are audited");
+            // the setup guide: leads until the first use, for the main admin only, without credentials on any step
+            check(call(module, true, "GET", "/offsite", Map.of(), Map.of()).body().contains("Setup steps") && !call(module, false, "GET", "/offsite", Map.of("step", "details"), Map.of()).body().contains("Setup steps"), "the guide is for the main admin");
+            for (String step : List.of("why", "where", "details", "passphrase", "plan", "test", "on")) {
+                for (String target : List.of("folder", "s3", "drive", "<x>")) {
+                    String guide = call(module, true, "GET", "/offsite", Map.of("step", step, "target", target, "provider", "<x>"), Map.of()).body();
+                    check(guide.contains("Setup steps") && !guide.contains(PASS) && !guide.contains(S3_SECRET) && !guide.contains("AKIAEXAMPLE12345678") && !guide.contains("<x>"), "guide step " + step + " without credentials or raw input");
+                }
+            }
+            check(call(module, true, "GET", "/offsite", Map.of("step", "details", "target", "drive", "way", "service"), Map.of()).body().contains("only works with Google Workspace"), "the service account guide warns before the first step");
+            r = call(module, true, "POST", "/offsite/check", Map.of(), Map.of("guide", "test"));
+            check(r.body().contains("/offsite?step=test") && call(module, true, "GET", "/offsite", Map.of("step", "test"), Map.of()).body().contains("What to do now"), "a failed check returns to the guide with advice");
+            check(!call(module, true, "GET", "/api/offsite/status", Map.of(), Map.of()).body().contains("target check failed"), "the last check is not part of the status");
+            Map<String, String> bad = env.form("target", "folder", "folder_path", "relative");
+            bad.put("guide", "details");
+            check(call(module, true, "POST", "/offsite/save", Map.of(), bad).body().contains("step=details&e=1"), "a refused guide form stays on its step");
+            bad.put("guide", "//evil");
+            check(!call(module, true, "POST", "/offsite/save", Map.of(), bad).body().contains("evil"), "an unknown step is ignored");
+            check(DriveTarget.folderId("https://drive.google.com/drive/u/0/folders/1AbCdEfGhIjKlMn?usp=sharing").equals("1AbCdEfGhIjKlMn")
+                    && DriveTarget.folderId(" 1AbCdEfGhIjKlMn ").equals("1AbCdEfGhIjKlMn") && DriveTarget.folderProblem(DriveTarget.folderId("https://evil.test/folders/1AbCdEfGhIjKlMn")) != null, "a Drive address becomes the folder id");
             // recovery tool
             FeatureResponse tool = call(module, false, "GET", "/offsite/decrypt-tool", Map.of(), Map.of());
             check(tool.body().contains("public class Decrypt") && tool.body().contains("DASHENC1"), "the decryptor is served");

@@ -134,7 +134,10 @@ public final class SupportModule implements FeatureModule, PublicModule {
     }
 
     Settings settings() {
-        FeatureHost h = host;
+        return settings(host);
+    }
+
+    private static Settings settings(FeatureHost h) {
         if (h == null) {
             return new Settings(false, false, "Contact the team", "", 100, true, "");
         }
@@ -188,6 +191,16 @@ public final class SupportModule implements FeatureModule, PublicModule {
             return statusPage(r, token, null, "1".equals(r.query("sent")));
         }
         return html(form(set, null, "", "", "", "", "other"));
+    }
+
+    /** The public page with other settings, for the preview of the setup assistant; null while the module does not run. */
+    static String sample(FeatureHost with) {
+        SupportModule m = active;
+        if (m == null) {
+            return null;
+        }
+        Settings set = settings(with);
+        return SupportPage.form(set.title(), set.intro().isEmpty() ? "Tell the team what you need. Never write passwords or private data." : set.intro(), set.answerTime(), m.base(), "", null, "", "", "", "", "other");
     }
 
     private String form(Settings set, String error, String name, String contact, String title, String body, String category) {
@@ -472,7 +485,7 @@ public final class SupportModule implements FeatureModule, PublicModule {
 
     @Override
     public List<Route> routes() {
-        return List.of(Route.get(PAGE, READ, this::adminPage), Route.post(PAGE + "/settings", READ, this::saveSettings).adminOnly());
+        return List.of(Route.get(PAGE, READ, this::adminPage), Route.post(PAGE + "/settings", READ, dash.feature.Manage.guard(this::saveSettings)));
     }
 
     @Override
@@ -506,7 +519,7 @@ public final class SupportModule implements FeatureModule, PublicModule {
         if (host == null) {
             return FeatureResponse.page("Public tickets", M3.banner("info", "This page is not available right now.", "info"));
         }
-        return FeatureResponse.page("Public tickets", SupportAdminPage.render(settings(), host, r.isMainAdmin(), AdminUi.notice(r)));
+        return FeatureResponse.page("Public tickets", SupportAdminPage.render(settings(), host, dash.feature.Manage.may(r), AdminUi.notice(r)));
     }
 
     @Override

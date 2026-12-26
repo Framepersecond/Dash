@@ -131,6 +131,15 @@ final class OpsTestKit {
     }
 
     /** Calls a route of the module as the main admin ({@code root}) the way the host's gate would after its checks. */
+    /** Routes for admins that the main admin can reserve: with the reservation on, another admin gets a 403 and nothing runs. */
+    static void reservable(FeatureModule m, String... paths) throws Exception {
+        lastHost.configSet(dash.feature.Manage.KEY, false);
+        for (String path : paths) {
+            check("reserved routes", call(m, "POST", path, Map.of(), Map.of(), "mod", false).status() == 403, path + " is refused when reserved for the main admin");
+        }
+        lastHost.configSet(dash.feature.Manage.KEY, true);
+    }
+
     static FeatureResponse call(FeatureModule m, String method, String path, Map<String, String> query, Map<String, String> form) throws Exception {
         return call(m, method, path, query, form, "root", true);
     }

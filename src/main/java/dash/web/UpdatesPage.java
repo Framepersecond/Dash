@@ -1,6 +1,6 @@
 package dash.web;
 
-/** Updates page in the "Dash M3 Expressive v2" design language (dashboard-style hero). */
+/** The panel's own update: one answer, the two version numbers and one button. Shares the look of the plugin updates page. */
 public class UpdatesPage {
 
     public static String render(String currentVersion, String latestVersion, boolean updateAvailable,
@@ -13,53 +13,62 @@ public class UpdatesPage {
             boolean updatePrepared, boolean updaterEnabled, String checkError) {
         String current = currentVersion == null || currentVersion.isBlank() ? "unknown" : currentVersion;
         String latest = latestVersion == null || latestVersion.isBlank() ? current : latestVersion;
-        String label, bg, fg, icon;
+        boolean failed = checkError != null && !checkError.isBlank();
+        String title, sub, tone, icon;
         if (!updaterEnabled) {
-            label = "Updater off"; bg = "var(--ec)"; fg = "var(--oec)"; icon = "sync_disabled";
+            title = "The updater is off"; tone = "neutral"; icon = "sync_disabled";
+            sub = "The updater is disabled. The server console shows the exact reason.";
         } else if (updatePrepared) {
-            label = "Ready to apply"; bg = "var(--okc)"; fg = "var(--onokc)"; icon = "task_alt";
+            title = "Ready to apply"; tone = "ok"; icon = "task_alt";
+            sub = "The new version is downloaded. It is put in place the next time the server stops.";
         } else if (updateAvailable) {
-            label = "Update available"; bg = "var(--warnc)"; fg = "var(--onwarnc)"; icon = "system_update";
-        } else if (checkError != null && !checkError.isBlank()) {
-            label = "Check failed"; bg = "var(--ec)"; fg = "var(--oec)"; icon = "cloud_off";
+            title = "Update available"; tone = "primary"; icon = "system_update";
+            sub = "A newer version of this panel is out. Download it now; your server keeps running.";
+        } else if (failed) {
+            title = "The check did not work"; tone = "warn"; icon = "cloud_off";
+            sub = "The latest version shown may be out of date. Try again in a few minutes.";
         } else {
-            label = "Up to date"; bg = "var(--pc)"; fg = "var(--opc)"; icon = "verified";
+            title = "Up to date"; tone = "ok"; icon = "verified";
+            sub = "You are running the newest version of this panel.";
         }
 
-        StringBuilder html = new StringBuilder(6_000);
-        html.append("<div data-screen-label=\"Updates\" style=\"display:flex;flex-direction:column;gap:16px;max-width:1100px\">")
-                .append("<section style=\"background:").append(bg).append(";color:").append(fg).append(";border-radius:48px 48px 48px 16px;padding:28px 32px;display:flex;flex-direction:column;gap:24px;position:relative;overflow:hidden;min-height:240px;box-sizing:border-box\">")
-                .append(M3.shapeSvg(0, 320, "var(--p)", "position:absolute;right:-90px;bottom:-120px;pointer-events:none;opacity:.35;animation:m3spin 60s linear infinite"))
-                .append("<div style=\"display:flex;gap:8px;flex-wrap:wrap;position:relative\"><span style=\"height:32px;padding:0 14px;border-radius:16px;background:var(--bg);color:var(--on);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600\"><span class=\"material-symbols-rounded\" style=\"font-size:18px\">deployed_code</span>Dash ")
-                .append(M3.esc(current)).append("</span><span style=\"height:32px;padding:0 14px;border-radius:16px;border:1px solid currentColor;display:flex;align-items:center;font-size:13px;font-weight:600;box-sizing:border-box\">GitHub releases</span></div>")
-                .append("<div style=\"position:relative\"><div style=\"font-size:14px;font-weight:600;letter-spacing:.4px\">Status</div><div style=\"display:flex;align-items:center;gap:14px\"><span class=\"material-symbols-rounded\" style=\"font-size:44px\">")
-                .append(icon).append("</span><span style=\"font-size:clamp(34px,8vw,56px);line-height:1.15;font-weight:800;font-variation-settings:'wdth' 130;letter-spacing:-1.5px\">").append(label).append("</span></div></div>")
-                .append("<div style=\"display:flex;gap:36px;flex-wrap:wrap;position:relative\">")
-                .append("<div><div style=\"font-size:12px;font-weight:600;letter-spacing:.5px;opacity:.85\">INSTALLED</div><div style=\"font-size:24px;line-height:32px;font-weight:650;font-variation-settings:'wdth' 110\">").append(M3.esc(current)).append("</div></div>")
-                .append("<div><div style=\"font-size:12px;font-weight:600;letter-spacing:.5px;opacity:.85\">LATEST</div><div style=\"font-size:24px;line-height:32px;font-weight:650;font-variation-settings:'wdth' 110\">").append(M3.esc(latest)).append("</div></div></div>")
-                .append("<div style=\"display:flex;gap:8px;flex-wrap:wrap;position:relative\">");
-        if (updaterEnabled && updateAvailable && !updatePrepared) {
-            html.append("<button type=\"button\" id=\"update-download-btn\" style=\"height:48px;padding:0 20px;border:0;border-radius:24px;background:var(--p);color:var(--op);display:flex;align-items:center;gap:8px;cursor:pointer;font-size:15px;font-weight:600\" style-active=\"border-radius:16px\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">download</span>Download now</button>");
-        }
+        StringBuilder html = new StringBuilder(8_000);
+        html.append("<div class=\"upd\" data-screen-label=\"Updates\"><section class=\"upd-hero\" data-tone=\"").append(tone).append("\"><div class=\"upd-hero-top\"><div class=\"upd-hero-text\"><div role=\"status\"><h1>")
+                .append(title).append("</h1><p>").append(sub).append("</p></div>");
+        html.append("<div class=\"upd-acts\">");
         if (updatePrepared) {
-            html.append("<button type=\"button\" id=\"update-restart-btn\" style=\"height:48px;padding:0 20px;border:0;border-radius:24px;background:var(--e);color:var(--oe);display:flex;align-items:center;gap:8px;cursor:pointer;font-size:15px;font-weight:600\" style-active=\"border-radius:16px\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">power_settings_new</span>Stop &amp; apply update</button>");
+            html.append(act("update-restart-btn", "power_settings_new", "Stop & apply update", true));
+        } else if (updaterEnabled && updateAvailable) {
+            html.append(act("update-download-btn", "download", "Download now", true));
         }
         if (updaterEnabled) {
-            html.append("<button type=\"button\" id=\"scan-now-btn\" style=\"height:48px;padding:0 20px;border:0;border-radius:24px;background:var(--bg);color:var(--on);display:flex;align-items:center;gap:8px;cursor:pointer;font-size:15px;font-weight:600\" style-active=\"border-radius:16px\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">refresh</span>Scan for updates now</button>");
+            html.append(act("scan-now-btn", "refresh", "Scan for updates now", !updatePrepared && !updateAvailable && failed));
         }
-        html.append("</div></section>");
-        if (updatePrepared) {
-            html.append(M3.banner("schedule", "The update is staged and is applied automatically the next time the server stops. Use “Stop &amp; apply update” to do it now.", "ok"));
+        html.append("</div><div class=\"upd-meta\"><span><span class=\"material-symbols-rounded\" aria-hidden=\"true\">public</span>GitHub releases</span></div></div>")
+                .append("<div class=\"upd-self\"><span class=\"upd-self-ico\" aria-hidden=\"true\">").append(M3.shapeSvg(1, 112, "var(--h-acc)", "")).append("<span class=\"material-symbols-rounded\">").append(icon).append("</span></span><dl><div><dt>Installed</dt><dd data-i18n-skip translate=\"no\">")
+                .append(M3.esc(current)).append("</dd></div><div><dt>Latest</dt><dd data-i18n-skip translate=\"no\">").append(M3.esc(latest != null && latest.matches("[vV]\\d.*") ? latest.substring(1) : latest)).append("</dd></div></dl></div></div>");
+        if (updaterEnabled && (updateAvailable || updatePrepared)) {
+            html.append("<ol class=\"upd-how three\">")
+                    .append(step("download", "Download", "The new file is fetched and checked. Nothing changes yet."))
+                    .append(step("power_settings_new", "Stop", "Players are disconnected and the worlds are saved."))
+                    .append(step("rocket_launch", "Start", "Start the server from your host. The panel comes back with the new version.")).append("</ol>");
         }
-        if (!updaterEnabled) {
-            html.append(M3.banner("info", "The updater is disabled. The server console shows the exact reason.", "err"));
-        } else if (checkError != null && !checkError.isBlank() && !updatePrepared) {
+        html.append("</section>");
+        if (updaterEnabled && failed && !updatePrepared) {
             html.append(M3.banner("cloud_off", "The last update check failed: " + M3.esc(checkError) + " The latest version shown may be out of date.", "err"));
         }
         html.append("</div>");
         html.append("<script>(function(){var d=document.getElementById('update-download-btn');if(d)d.addEventListener('click',function(){m3.busy(d,true);fetch(m3.url('/api/update/download'),{method:'POST',credentials:'same-origin',headers:{'X-Requested-With':'dash-mutation'}}).then(function(r){return r.json();}).then(function(x){if(x&&x.success){m3.toast('Update downloaded — it is applied when the server stops');m3.reload();}else{m3.toast((x&&x.error)||'Update download failed.',{error:true});m3.busy(d,false);}}).catch(function(){m3.toast('Update download failed.',{error:true});m3.busy(d,false);});});\n")
                 .append("var r=document.getElementById('update-restart-btn');if(r)r.addEventListener('click',function(){m3.ask({icon:'power_settings_new',title:'Stop the server to apply the update?',body:'Players are disconnected. Start the server again from your host afterwards.',cta:'Stop & apply',danger:true}).then(function(ok){if(!ok)return;m3.busy(r,true);fetch(m3.url('/api/update/restart'),{method:'POST',credentials:'same-origin',headers:{'X-Requested-With':'dash-mutation'}}).then(function(x){return x.json();}).then(function(x){if(x&&x.success){m3.toast('Server is shutting down; the update is applied automatically');}else{m3.toast((x&&x.error)||'Restart trigger failed.',{error:true});m3.busy(r,false);}}).catch(function(){m3.toast('Restart trigger failed.',{error:true});m3.busy(r,false);});});});\n")
                 .append("var s=document.getElementById('scan-now-btn');if(s)s.addEventListener('click',function(){m3.busy(s,true);fetch(m3.url('/updates/check'),{method:'POST',credentials:'same-origin',headers:{'X-Requested-With':'dash-mutation'}}).then(function(x){return x.json();}).then(function(x){if(x&&x.success){m3.toast(x.updateAvailable?'Update '+x.latestVersion+' is available':'You are on the latest version');m3.reload();}else{m3.toast((x&&x.error)||'Check failed.',{error:true});m3.busy(s,false);}}).catch(function(){m3.toast('Check failed.',{error:true});m3.busy(s,false);});});})();</script>");
-        return HtmlTemplate.page("Updates", "/updates", html.toString());
+        return HtmlTemplate.page("Updates", "/updates", dash.ops.OpsUi.page("updates", System.currentTimeMillis(), html.toString()));
+    }
+
+    private static String act(String id, String icon, String label, boolean main) {
+        return "<button type=\"button\" id=\"" + id + "\" class=\"" + (main ? "upd-main" : "upd-second") + "\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">" + icon + "</span>" + M3.esc(label) + "</button>";
+    }
+
+    private static String step(String icon, String title, String text) {
+        return "<li><span class=\"material-symbols-rounded\" aria-hidden=\"true\">" + icon + "</span><div><b>" + title + "</b><span>" + text + "</span></div></li>";
     }
 }

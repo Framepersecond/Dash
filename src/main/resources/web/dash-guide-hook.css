@@ -48,3 +48,46 @@
   #m3-header:has(#dash-guide-setup) #m3-avatar { display: none !important; }
   #m3-header:has(#dash-guide-setup) #m3-title { font-size: 17px !important; line-height: 20px !important; }
 }
+
+/* ---------- a sheet over the page: the setup assistant and the news open here, the page below stays as it is ---------- */
+.dash-sheet { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 24px; box-sizing: border-box; background: rgba(0, 0, 0, .55); animation: dashSheetFade .2s ease-out; }
+@keyframes dashSheetFade { from { opacity: 0; } }
+@keyframes dashSheetIn { from { opacity: 0; transform: translateY(28px) scale(.97); } }
+.dash-sheet-card { position: relative; width: min(1120px, 100%); max-height: 100%; overflow: hidden; display: flex; flex-direction: column; border-radius: 40px; background: var(--sch); color: var(--on); box-shadow: 0 24px 80px rgba(0, 0, 0, .45); animation: dashSheetIn .45s cubic-bezier(.38, 1.21, .22, 1); outline: none; }
+.dash-sheet[data-kind="news"] .dash-sheet-card { width: min(780px, 100%); background: var(--bg); } .dash-sheet[data-kind="news"] .dash-sheet-body { padding: 10px; }
+.dash-sheet-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; border-radius: inherit; scrollbar-width: thin; scrollbar-color: var(--olv) transparent; }
+.dash-sheet-x { position: absolute; right: 24px; top: 24px; z-index: 3; width: 48px; height: 48px; border: 0; border-radius: 24px; background: color-mix(in srgb, var(--schh) 85%, transparent); color: var(--on); display: grid; place-items: center; cursor: pointer; }
+.dash-sheet-x:hover { background: var(--sc2); color: var(--osc2); }
+.dash-sheet .cm { max-width: none; }
+.dash-sheet .as-stage { min-height: min(700px, calc(100vh - 48px)); }
+.dash-sheet-load { min-height: 320px; display: grid; place-items: center; }
+
+/* ---------- the two entries in the menu ---------- */
+.dash-entry { position: relative; flex: none; border: 0; cursor: pointer; font: inherit; color: var(--opc); background: var(--pc); display: flex; align-items: center; transition: border-radius .25s, background .2s; }
+.dash-entry.is-news { color: var(--on); background: var(--sch); }
+.dash-entry:hover { background: var(--p); color: var(--op); }
+#m3-header .dash-entries { display: flex; gap: 6px; flex: none; }
+#m3-header .dash-entry { height: 48px; padding: 0 20px 0 14px; border-radius: 24px; gap: 8px; } #m3-header .dash-entry:hover { border-radius: 16px; }
+#m3-header .dash-entry b { font-size: 14px; font-weight: 650; white-space: nowrap; }
+/* pages with the status strip have less room: the news shrink to an icon, and with the menu open its own two buttons are enough */
+html:not([data-m3-route="dash"]) #m3-header:has(#m3-strip) .dash-entry.is-news { width: 48px; padding: 0; justify-content: center; } html:not([data-m3-route="dash"]) #m3-header:has(#m3-strip) .dash-entry.is-news b { display: none; }
+@media (min-width: 761px) { html.m3-nav-open:not([data-m3-route="dash"]) #m3-header:has(#m3-strip) .dash-entries { display: none; } html #m3-drawer .dash-entries { grid-template-columns: 1fr; } }
+@media (max-width: 1240px) { #m3-header .dash-entry { width: 48px; padding: 0; justify-content: center; } #m3-header .dash-entry b { display: none; } }
+@media (max-width: 760px) { #m3-header .dash-entries { display: none; } }
+#m3-drawer .dash-entries { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 4px 14px; flex: none; }
+#m3-drawer .dash-entry { min-height: 52px; padding: 6px 14px 6px 12px; border-radius: 20px; gap: 9px; text-align: left; } #m3-drawer .dash-entry b { font-size: 14px; line-height: 18px; font-weight: 650; min-width: 0; overflow-wrap: anywhere; }
+.dash-entry[data-new]::after { content: ""; position: absolute; right: 7px; top: 7px; width: 10px; height: 10px; border-radius: 5px; background: var(--e); box-shadow: 0 0 0 2px var(--bg); }
+.dash-entry:focus-visible, .dash-sheet-x:focus-visible { outline: 3px solid var(--p); outline-offset: 2px; }
+
+/* ---------- the invitation on the dashboard ---------- */
+.dash-start { display: flex; align-items: center; gap: 20px; padding: 20px 20px 20px 24px; margin-bottom: 16px; border-radius: 32px; background: var(--tc); color: var(--otc); }
+.dash-start > .material-symbols-rounded { flex: none; width: 64px; height: 64px; border-radius: 38% 62% 55% 45% / 48% 40% 60% 52%; display: grid; place-items: center; background: var(--t); color: var(--tc); font-size: 34px; }
+.dash-start > div { flex: 1; min-width: 0; } .dash-start b { display: block; font-size: 22px; line-height: 28px; font-variation-settings: 'wdth' 110; } .dash-start p { margin: 4px 0 0; font-size: 15px; line-height: 21px; }
+.dash-start button { flex: none; min-height: 52px; padding: 0 24px; border: 0; border-radius: 26px; font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; background: var(--t); color: var(--tc); } .dash-start button:active { border-radius: 16px; }
+.dash-start form { margin: 0; } .dash-start form button { background: transparent; color: inherit; padding: 0 14px; }
+@media (max-width: 900px) {
+  .dash-sheet { padding: 0; place-items: stretch; } .dash-sheet-card { border-radius: 0; max-height: none; height: 100%; } .dash-sheet .as-stage { border-radius: 0; min-height: 100vh; min-height: 100dvh; }
+  .dash-sheet .as-rail { padding-right: 76px; min-height: 60px; box-sizing: border-box; align-items: center; } .dash-sheet .as-rail li { display: grid; } .dash-sheet-x { right: 10px; top: 6px; } .dash-sheet[data-kind="news"] .dash-sheet-x { right: 22px; top: 22px; }
+  .dash-start { flex-wrap: wrap; padding: 18px; gap: 14px; } .dash-start > div { flex-basis: 60%; } .dash-start > button { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .dash-sheet, .dash-sheet-card { animation: none; } }

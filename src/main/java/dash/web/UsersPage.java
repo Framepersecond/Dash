@@ -13,7 +13,7 @@ public class UsersPage {
     public static String render(Map<String, WebAuth.UserInfo> users, Iterable<String> roles, Map<String, Integer> roleValues,
             String actorUsername, boolean actorIsMainAdmin, String generatedCode, String message,
             java.util.List<dash.RegistrationApprovalManager.PendingRegistration> pendingRegistrations,
-            java.util.List<WebAuth.UserInfo> pendingBridgeUsers) {
+            java.util.List<WebAuth.UserInfo> pendingBridgeUsers, boolean viaNeoDash) {
 
         StringBuilder roleOptions = new StringBuilder();
         for (String role : roles) {
@@ -108,7 +108,7 @@ public class UsersPage {
             }
             cards.append("<article class=\"sx-person-card\"").append(user.mainAdmin() ? " data-tone=\"warn\"" : "").append("><div class=\"head\">").append(M3.avatar(display, M3.indexFor(display), 56, 22, 800, null))
                     .append("<div class=\"tx\"><div class=\"nm\"><b>").append(M3.esc(display)).append("</b>")
-                    .append(user.mainAdmin() ? SecUi.chip("MAIN ADMIN", "warn") : "").append(user.bridgeUser() ? SecUi.chip("NEODASH", "ok") : "").append(username.equals(actorUsername) ? SecUi.chip("You", "primary") : "")
+                    .append(user.mainAdmin() ? SecUi.chip("MAIN ADMIN", "warn") : "").append(user.bridgeUser() ? SecUi.chip("NEODASH", "ok") : "").append(user.mainAdmin() && actorIsMainAdmin ? linkChip() : "").append(username.equals(actorUsername) ? SecUi.chip("You", "primary") : "")
                     .append("</div><small>")
                     .append(user.bridgeUser() ? "Origin: NeoDash SSO" : "Linked player: " + M3.esc(user.linkedPlayer() == null || user.linkedPlayer().isBlank() ? "none" : user.linkedPlayer()))
                     .append("</small></div></div><div class=\"facts\"><div><small>ROLE</small><b class=\"role\">").append(M3.esc(user.role())).append("</b></div><div><small>RANK VALUE</small><b>")
@@ -121,7 +121,14 @@ public class UsersPage {
                 cards.append("<p class=\"sx-small\">You can only manage users below your own rank value.</p>");
             }
             cards.append("<div class=\"sx-actions end\">");
-            if (actorIsMainAdmin && !user.mainAdmin()) {
+            if (actorIsMainAdmin && !user.mainAdmin() && viaNeoDash) {
+                cards.append("<details class=\"sx-key-rm\"><summary class=\"sx-btn outline sm\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">shield_person</span>Make main admin</summary>")
+                        .append("<form action=\"/action\" method=\"post\" class=\"sx-form\">").append(M3.hidden("action", "user_make_main_admin")).append(M3.hidden("username", username))
+                        .append("<p class=\"sx-small\">You signed in through NeoDash, so your Dash password is needed for this.</p>")
+                        .append(SecUi.passwordField("Your Dash password", "password", null))
+                        .append(SecUi.smallButton("warn", "shield_person", "Transfer", M3.confirm("shield_person", "Make " + display + " the main admin?", "The MAIN_ADMIN role moves to this account.", "Transfer", true)))
+                        .append("</form></details>");
+            } else if (actorIsMainAdmin && !user.mainAdmin()) {
                 cards.append(M3.actionForm("user_make_main_admin", M3.confirm("shield_person", "Make " + display + " the main admin?", "The MAIN_ADMIN role moves to this account.", "Transfer", true),
                         SecUi.smallButton("outline", "shield_person", "Make main admin", null), "username", username));
             }
@@ -155,6 +162,13 @@ public class UsersPage {
         }
         html.append("</aside></div>").append(SecUi.close());
         return HtmlTemplate.page("Users", "/users", html.toString());
+    }
+
+    /** Shows which NeoDash user signs in as the main admin; only the main admin sees it. */
+    private static String linkChip() {
+        dash.neolink.OwnerLinkStore store = dash.neolink.OwnerLinkStore.Holder.current();
+        dash.neolink.OwnerLink link = store == null ? null : store.ownerLink();
+        return link == null ? "" : SecUi.chip("link", "NeoDash: " + dash.neolink.OwnerLink.displayName(link.neoUser()), "ok");
     }
 
     private static String toDisplayName(String username) {

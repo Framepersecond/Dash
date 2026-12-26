@@ -664,7 +664,11 @@ public final class CommunityTest {
             // the staff page and the settings route
             FeatureResponse admin = OpsTestKit.call(module, "GET", "/community-status", Map.of(), Map.of());
             ok(admin.body().contains("Show the public status page") && admin.body().contains("Everything is opt-in."), "staff page");
-            ok(module.routes().stream().filter(r -> r.path().endsWith("/settings")).allMatch(FeatureModule.Route::mainAdminOnly), "settings are main-admin only");
+            for (FeatureModule.Route route : module.routes()) {
+                if (route.path().endsWith("/settings") || route.path().endsWith("/site")) {
+                    OpsTestKit.reservable(module, route.path());
+                }
+            }
             ok(module.routes().stream().filter(r -> r.methods().contains("POST")).allMatch(r -> r.permission().equals(r.path().endsWith("/address") ? "dash.web.status.address" : "dash.web.status.write")), "writes need dash.web.status.write, the address its own right");
             ok(module.routes().stream().filter(r -> r.path().endsWith("/address-test")).allMatch(FeatureModule.Route::mainAdminOnly), "only the main admin lets the server call an address");
             FeatureResponse saved = OpsTestKit.call(module, "POST", "/community-status/settings", Map.of(), Map.of("enabled", "1", "name", "Hi", "w_uptime", "1", "keep_days", "999"));
@@ -887,7 +891,11 @@ public final class CommunityTest {
             Map<String, Object> mcp = dash.mcp.McpJson.parseObject(WhitelistApplyModule.mcpList(Map.of("status", "pending")).text());
             ok(Boolean.TRUE.equals(mcp.get("available")) && !WhitelistApplyModule.mcpList(Map.of()).text().contains("I like building"), "MCP list without answers");
             // settings
-            ok(module.routes().stream().filter(r -> r.path().endsWith("/settings")).allMatch(FeatureModule.Route::mainAdminOnly), "settings are main-admin only");
+            for (FeatureModule.Route route : module.routes()) {
+                if (route.path().endsWith("/settings") || route.path().endsWith("/site")) {
+                    OpsTestKit.reservable(module, route.path());
+                }
+            }
             FeatureResponse saved = OpsTestKit.call(module, "POST", "/whitelist-applications/settings", Map.of(), Map.of("enabled", "1", "discord", "weird", "retention", "99999"));
             ok(saved.body().contains("saved") && env.host.config.get(p + "discord").equals("optional") && env.host.config.get(p + "retention-days").equals(3650L), "settings saved, values clamped");
             ok(!WhitelistApplyModule.mcpList(Map.of()).error(), "mcp ok");
@@ -1016,7 +1024,11 @@ public final class CommunityTest {
             now.addAndGet(40L * 86_400_000L);
             ok(module.purgeNow() >= 3, "retention");
             ok(!AppealsModule.mcpList(Map.of("status", "open")).error() && !AppealsModule.mcpList(Map.of()).text().contains("griefing but I only"), "MCP list without the players' texts");
-            ok(module.routes().stream().filter(r -> r.path().endsWith("/settings")).allMatch(FeatureModule.Route::mainAdminOnly), "settings are main-admin only");
+            for (FeatureModule.Route route : module.routes()) {
+                if (route.path().endsWith("/settings") || route.path().endsWith("/site")) {
+                    OpsTestKit.reservable(module, route.path());
+                }
+            }
             ok(OpsTestKit.call(module, "POST", "/ban-appeals/settings", Map.of(), Map.of("enabled", "1", "cooldown_days", "9999")).body().contains("saved") && env.host.config.get(p + "cooldown-days").equals(365L), "settings clamped");
             ok(AdminUi.stamp(0).equals("-"), "stamp");
         }

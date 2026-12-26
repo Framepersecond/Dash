@@ -290,6 +290,38 @@ public final class EntityToolsTest {
         check(EntityCleanup.pick(items, "items", 0, 1).size() == 20 && EntityCleanup.pick(items, "items", 25, 1).size() == 15 && EntityCleanup.pick(items, "items", 0, 0).size() == 40, "items by age, the young ones count for the rest");
     }
 
+    /** One column, from y 0 up: # ground, ~ water, ! hurts, . free. */
+    private static int stand(String column, boolean roof) {
+        return EntityMapTiles.standing(0, column.length() - 1, roof, y -> switch (column.charAt(y)) {
+            case '#' -> EntityMapTiles.Footing.GROUND;
+            case '~' -> EntityMapTiles.Footing.WATER;
+            case '!' -> EntityMapTiles.Footing.BAD;
+            default -> EntityMapTiles.Footing.OPEN;
+        });
+    }
+
+    private static void standing() {
+        check(stand("####", false) == 4 && stand("##..#", false) == 5 && stand("##.", false) == 2, "on the highest block, under flowers and grass, on a roof");
+        check(stand("##~~", false) == 4 && stand("##!", false) == EntityMapTiles.NO_PLACE && stand("...", false) == EntityMapTiles.NO_PLACE && stand("", false) == EntityMapTiles.NO_PLACE,
+                "on water, not in lava, not in the void");
+        check(stand("##....###", true) == 2 && stand("##...#.##", true) == 2 && stand("##.##", true) == EntityMapTiles.NO_PLACE && stand("#!...##", true) == EntityMapTiles.NO_PLACE,
+                "below the ceiling, not in a gap that is too low, not in the lava sea");
+        check(stand("##..." + "#".repeat(120) + "....", true) == 2, "never on the ceiling");
+        check(EntityMapTiles.hurts("lava") && EntityMapTiles.hurts("oak_fence") && !EntityMapTiles.hurts("oak_wall_sign") && !EntityMapTiles.hurts("grass_block"), "blocks nobody is put on");
+    }
+
+    /** Every text the script of the teleport page shows is in its list, and the module hands the list to the translation run. */
+    private static void teleportTexts() {
+        List<String> listed = dash.web.adp.AdpUi.file("teleport-texts.txt").lines().map(String::strip).toList();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("Adp\\.tf?\\('((?:[^'\\\\]|\\\\.)*)'").matcher(dash.web.adp.AdpUi.file("adp-teleport.js"));
+        int found = 0;
+        while (m.find()) {
+            found++;
+            check(listed.contains(m.group(1)), "text of the script is not in teleport-texts.txt: " + m.group(1));
+        }
+        check(found > 8 && new EntitiesModule().translations().containsAll(listed.stream().filter(l -> !l.isEmpty() && !l.startsWith("#")).toList()), "the texts of the teleport page are listed: " + found);
+    }
+
     // ------------------------------------------------------------------ map tiles
 
     private static void tiles() throws Exception {
@@ -329,6 +361,7 @@ public final class EntityToolsTest {
         final Map<String, EntityView> alive = new java.util.LinkedHashMap<>();
         int perBatch = 60;
         int batches;
+        boolean silent;
         boolean dead;
         boolean answersCount = true;
         Runnable onBatch = () -> { };
@@ -382,7 +415,12 @@ public final class EntityToolsTest {
 
         @Override
         public long[] loadedChunks(String world) {
-            return new long[] {EntityMapTiles.pack(0, 0)};
+            return silent ? null : new long[] {EntityMapTiles.pack(0, 0)};
+        }
+
+        @Override
+        public Integer standing(String world, int x, int z) {
+            return x > 100 ? null : x == 4 ? EntityMapTiles.NO_PLACE : (Integer) 71;
         }
 
         @Override
@@ -525,6 +563,34 @@ public final class EntityToolsTest {
             check(r.body().contains("\"0,0\":\"iVBOR") && sampled == 2 && w.batches == 2, "tiles are sampled once and then cached");
             check(QolFeaturesTest.api(m, h, "GET", "tiles", "viewer", form("world", "world", "t", "x")).status() == 400
                     && QolFeaturesTest.api(m, h, "GET", "tiles", "viewer", form("world", "world", "t", "0,0;".repeat(13))).status() == 400, "tile requests are bounded");
+            // the ground of the teleport page: its own right, only loaded tiles inside the square, pictures at most ten seconds old
+            h.grant("mover", EntitiesModule.TELEPORT);
+            check(QolFeaturesTest.api(m, h, "GET", "ground", "viewer", form("world", "world", "x", "0", "z", "0", "span", "160")).status() == 403
+                    && QolFeaturesTest.api(m, h, "GET", "tiles", "mover", form("world", "world", "t", "0,0")).status() == 403, "the teleport map needs the teleport right and gives nothing else");
+            r = QolFeaturesTest.api(m, h, "GET", "ground", "mover", form("world", "My World", "x", "-60", "z", "-60", "span", "160"));
+            check(r.status() == 200 && r.body().contains("\"tiles\":[[0,0]]") && r.body().contains("\"chunks\":1"), "the loaded tiles of the square, for any world name: " + r.body());
+            check(QolFeaturesTest.api(m, h, "GET", "ground", "mover", form("world", "world", "x", "4000", "z", "0", "span", "160")).body().contains("\"tiles\":[]"), "nothing loaded there");
+            check(QolFeaturesTest.api(m, h, "GET", "ground", "mover", form("world", "world", "x", "0", "z", "0", "span", "5000")).status() == 400
+                    && QolFeaturesTest.api(m, h, "GET", "ground", "mover", form("world", "world", "x", "a", "z", "0", "span", "160")).status() == 400
+                    && QolFeaturesTest.api(m, h, "GET", "ground", "mover", form("world", " ", "x", "0", "z", "0", "span", "160")).status() == 400
+                    && QolFeaturesTest.api(m, h, "GET", "ground", "mover", form("world", "world", "t", "0,0;".repeat(13))).status() == 400, "the request is bounded");
+            int before = w.batches;
+            QolFeaturesTest.api(m, h, "GET", "ground", "mover", form("world", "world", "t", "0,0"));
+            now[0] += 11_000;
+            r = QolFeaturesTest.api(m, h, "GET", "ground", "mover", form("world", "world", "t", "0,0"));
+            check(r.body().contains("\"0,0\":\"iVBOR") && w.batches == before + 1, "an older picture is drawn again");
+            w.silent = true;
+            check(QolFeaturesTest.api(m, h, "GET", "ground", "mover", form("world", "world", "x", "0", "z", "0", "span", "160")).status() == 503
+                    && QolFeaturesTest.api(m, h, "GET", "map", "viewer", form("world", "world")).status() == 200, "a server that does not answer is not the same as nothing loaded");
+            w.silent = false;
+            check(QolFeaturesTest.api(m, h, "GET", "ground", "viewer", form("world", "world", "x", "3", "z", "3", "stand", "1")).status() == 403, "the height needs the teleport right too");
+            check(QolFeaturesTest.api(m, h, "GET", "ground", "mover", form("world", "world", "x", "3", "z", "3", "stand", "1")).body().contains("\"y\":71"), "the height at a spot");
+            r = QolFeaturesTest.api(m, h, "GET", "ground", "mover", form("world", "world", "x", "4", "z", "3", "stand", "1"));
+            check(r.body().contains("\"found\":false") && r.body().contains("\"loaded\":true") && !r.body().contains("\"y\""), "no place to stand: " + r.body());
+            check(QolFeaturesTest.api(m, h, "GET", "ground", "mover", form("world", "world", "x", "900", "z", "3", "stand", "1")).body().contains("\"loaded\":false"), "not loaded");
+            check(QolFeaturesTest.api(m, h, "GET", "ground", "mover", form("world", "world", "x", "30000000", "z", "3", "stand", "1")).status() == 400, "outside the world");
+            standing();
+            teleportTexts();
             check(QolFeaturesTest.api(m, h, "GET", "asset", "viewer", form("f", "../config.yml")).status() == 404
                     && QolFeaturesTest.api(m, h, "GET", "asset", "viewer", form("f", "entities.js")).status() == 200, "only the page's own files");
 

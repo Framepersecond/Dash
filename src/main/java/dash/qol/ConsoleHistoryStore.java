@@ -90,6 +90,16 @@ public final class ConsoleHistoryStore {
         save(user, scope, e);
     }
 
+    /** {@code from} was merged into {@code to}: favourites fill up the list of {@code to}, the history of {@code from} is dropped. */
+    public synchronized void adopt(String from, String to, String scope) throws IOException {
+        Path old = fileOf(from, scope);
+        for (String command : get(from, scope).favourites()) {
+            favourite(to, scope, command, true);
+        }
+        cache.remove(key(from, scope));
+        Files.deleteIfExists(old);
+    }
+
     private static String key(String user, String scope) {
         return (user == null ? "" : user.toLowerCase(Locale.ROOT)) + "\n" + (scope == null ? "" : scope);
     }

@@ -230,7 +230,11 @@ public final class SessionsModule implements FeatureModule {
             boolean err = r.query("e") != null;
             html.append(SecUi.note(err ? "err" : "ok", err ? "error" : "check_circle", M3.esc(MESSAGES.get(code))));
         }
-        if (unseen > 0) {
+        boolean linkNews = alerts.stream().anyMatch(a -> !a.seen() && a.kind().startsWith("neodash-"));
+        if (linkNews) {
+            html.append(SecUi.note("warn", "link", "The NeoDash link of your account was changed. If that was not you, open the Security page, remove the link and change your password in NeoDash."));
+        }
+        if (alerts.stream().anyMatch(a -> !a.seen() && !a.kind().startsWith("neodash-"))) {
             html.append(SecUi.note("warn", "warning", "A new device signed in to an account you look after. If that was not expected, sign out the session below and change the password."));
         }
         // header band
@@ -334,6 +338,14 @@ public final class SessionsModule implements FeatureModule {
                     case "admin-country" -> {
                         text = "Admin " + M3.esc(a.subject()) + " signed in from a new country: " + M3.esc(a.label());
                         icon = "public";
+                    }
+                    case "neodash-link" -> {
+                        text = "Your account was linked with the NeoDash user " + M3.esc(a.subject());
+                        icon = "link";
+                    }
+                    case "neodash-unlink" -> {
+                        text = "The link with the NeoDash user " + M3.esc(a.subject()) + " was removed";
+                        icon = "link_off";
                     }
                     case "revoked" -> {
                         text = "A session of yours was signed out by " + M3.esc(a.subject()) + (a.label().isEmpty() ? "" : " (" + M3.esc(a.label()) + ")");

@@ -379,9 +379,9 @@ final class OffsiteTest {
         String claims = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
         check(header.equals("{\"alg\":\"RS256\",\"typ\":\"JWT\"}"), "header: " + header);
         Map<String, Object> c = dash.mcp.McpJson.parseObject(claims);
-        check("backup@proj.iam.gserviceaccount.com".equals(c.get("iss")) && "https://www.googleapis.com/auth/drive.file".equals(c.get("scope"))
+        check("backup@proj.iam.gserviceaccount.com".equals(c.get("iss")) && "https://www.googleapis.com/auth/drive".equals(c.get("scope"))
                 && "https://oauth2.googleapis.com/token".equals(c.get("aud")) && Long.valueOf(1_700_000_000L).equals(c.get("iat")) && Long.valueOf(1_700_003_000L).equals(c.get("exp")),
-                "claims: iss, drive.file scope, aud, iat, exp: " + claims);
+                "claims: iss, drive scope (a service account only reaches what is shared with it), aud, iat, exp: " + claims);
         Signature sig = Signature.getInstance("SHA256withRSA");
         sig.initVerify(pair.getPublic());
         sig.update((parts[0] + "." + parts[1]).getBytes(StandardCharsets.US_ASCII));
@@ -803,7 +803,7 @@ final class OffsiteTest {
                     sig.update((p[0] + "." + p[1]).getBytes(StandardCharsets.US_ASCII));
                     Map<String, Object> c = dash.mcp.McpJson.parseObject(new String(Base64.getUrlDecoder().decode(p[1]), StandardCharsets.UTF_8));
                     boolean good = "urn:ietf:params:oauth:grant-type:jwt-bearer".equals(f.get("grant_type")) && sig.verify(Base64.getUrlDecoder().decode(p[2]))
-                            && email.equals(c.get("iss")) && "https://www.googleapis.com/auth/drive.file".equals(c.get("scope")) && (base() + "/token").equals(c.get("aud"));
+                            && email.equals(c.get("iss")) && "https://www.googleapis.com/auth/drive".equals(c.get("scope")) && (base() + "/token").equals(c.get("aud"));
                     if (!good) {
                         send(x, 400, "{\"error\":\"invalid_grant\"}", Map.of());
                     } else {
@@ -907,7 +907,7 @@ final class OffsiteTest {
             check(mock.sessionMeta.values().stream().anyMatch(m -> m[0].equals("backup_d1.zip.dbe") && m[1].equals(mock.folder) && m[2].equals("700000")), "file name, parent folder and length announced");
             String[] jwtParts = mock.lastJwt.split("\\.");
             Map<String, Object> claims = dash.mcp.McpJson.parseObject(new String(Base64.getUrlDecoder().decode(jwtParts[1]), StandardCharsets.UTF_8));
-            check(claims.get("scope").equals("https://www.googleapis.com/auth/drive.file") && ((Number) claims.get("iat")).longValue() == now.get() / 1000, "JWT claims on the wire");
+            check(claims.get("scope").equals("https://www.googleapis.com/auth/drive") && ((Number) claims.get("iat")).longValue() == now.get() / 1000, "JWT claims on the wire");
             List<OffsiteTarget.Obj> list = t.list();
             check(list.size() == 1 && list.get(0).name().equals("backup_d1.zip.dbe") && list.get(0).size() == 700_000, "list");
             Path out = dir.resolve("out");

@@ -34,6 +34,9 @@ final class EntityTools {
     private static final int SUGGEST_CAP = 100_000;
     private static final int TILES_PER_REQUEST = 12;
     private static final int MAX_TILE_LIST = 2_000;
+    /** The widest map the teleport page may ask for, in blocks. */
+    public static final int TELEPORT_SPAN = 1_024;
+    private static final long TELEPORT_TILE_MILLIS = 10_000L;
     private static final int SNAPSHOTS = 6;
     private static final int NOTIFY_FROM = 10;
 
@@ -42,6 +45,7 @@ final class EntityTools {
     private final Function<FeatureRequest, FeatureHost> hosts;
     private final Map<String, Limiter> readLimits = new ConcurrentHashMap<>();
     private final Map<String, Limiter> tileLimits = new ConcurrentHashMap<>();
+    private final Map<String, Limiter> standLimits = new ConcurrentHashMap<>();
     private final Map<String, Limiter> suggestLimits = new ConcurrentHashMap<>();
     private final Map<String, Limiter> planLimits = new ConcurrentHashMap<>();
     private final Map<String, Limiter> runLimits = new ConcurrentHashMap<>();
@@ -194,6 +198,88 @@ final class EntityTools {
             return unavailable();
         }
         String world = r.query("world") == null ? "" : r.query("world").trim();
+        if (!PlayerEditRules.validWorld(world)) {
+            return PlayerEditModule.fail(400, "Choose a world.");
+        }
+        return pictures(r, p, world, EntityMapTiles.TTL_MILLIS);
+    }
+
+    /**
+     * The ground for the map of the teleport page, for people who may teleport players (they need no right on the entity list).
+     * With {@code x}, {@code z} and {@code span} (blocks) it answers which tiles of that square hold loaded chunks, nearest to the
+     * middle first; with {@code t} it sends the pictures like {@link #tiles}, but never older than {@link #TELEPORT_TILE_MILLIS},
+     * because the ground around a player who was just teleported has only now been loaded. With {@code stand=1} it answers at
+     * which height somebody can stand at the block {@code x}, {@code z}, or why that is not known.
+     */
+    FeatureResponse ground(FeatureRequest r) {
+        PlayerEditPlatform p = platform.get();
+        if (p == null) {
+            return PlayerEditModule.fail(503, "The map is not available on this server.");
+        }
+        String world = r.query("world") == null ? "" : r.query("world");
+        if (world.isBlank() || world.length() > 128) { // only looked up among the worlds that exist, so any name may be asked for
+            return PlayerEditModule.fail(400, "Choose a world.");
+        }
+        if (r.query("t") != null) {
+            return pictures(r, p, world, TELEPORT_TILE_MILLIS);
+        }
+        int x = number(r.query("x"));
+        int z = number(r.query("z"));
+        if ("1".equals(r.query("stand"))) {
+            return standing(r, p, world, x, z);
+        }
+        int span = number(r.query("span"));
+        if (x == Integer.MIN_VALUE || z == Integer.MIN_VALUE || span < 1 || span > TELEPORT_SPAN) {
+            return PlayerEditModule.fail(400, "The centre must be two numbers inside the world.");
+        }
+        if (!limit(readLimits, r, 90)) {
+            return tooMany();
+        }
+        long[] chunks = quiet(() -> p.loadedChunks(world), null);
+        if (chunks == null) {
+            return PlayerEditModule.fail(503, "The server did not answer in time. It may be busy or still starting.");
+        }
+        int x1 = Math.floorDiv(x + span - 1, EntityMapTiles.SIZE);
+        int z1 = Math.floorDiv(z + span - 1, EntityMapTiles.SIZE);
+        int x0 = Math.floorDiv(x, EntityMapTiles.SIZE);
+        int z0 = Math.floorDiv(z, EntityMapTiles.SIZE);
+        List<Object> tileList = new ArrayList<>();
+        EntityMapTiles.tilesOf(chunks, Integer.MAX_VALUE).stream()
+                .filter(t -> t[0] >= x0 && t[0] <= x1 && t[1] >= z0 && t[1] <= z1)
+                .sorted(java.util.Comparator.comparingInt(t -> Math.abs(2 * t[0] - x0 - x1) + Math.abs(2 * t[1] - z0 - z1)))
+                .forEach(t -> tileList.add(List.of(t[0], t[1])));
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("ok", Boolean.TRUE);
+        m.put("size", EntityMapTiles.SIZE);
+        m.put("tiles", tileList);
+        m.put("chunks", chunks.length);
+        return json(m);
+    }
+
+    private FeatureResponse standing(FeatureRequest r, PlayerEditPlatform p, String world, int x, int z) {
+        if (Math.abs((long) x) > 29_999_984L || Math.abs((long) z) > 29_999_984L) {
+            return PlayerEditModule.fail(400, "The centre must be two numbers inside the world.");
+        }
+        if (!limit(standLimits, r, 180)) {
+            return tooMany();
+        }
+        Integer y = quiet(() -> p.standing(world, x, z), null);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("ok", Boolean.TRUE);
+        m.put("found", y != null && y != EntityMapTiles.NO_PLACE);
+        m.put("loaded", y != null);
+        if (y != null && y != EntityMapTiles.NO_PLACE) {
+            m.put("y", y);
+        }
+        return json(m);
+    }
+
+    /** A whole number inside the world, or {@link Integer#MIN_VALUE}. */
+    private static int number(String s) {
+        return s != null && s.matches("-?[0-9]{1,8}") ? Integer.parseInt(s) : Integer.MIN_VALUE;
+    }
+
+    private FeatureResponse pictures(FeatureRequest r, PlayerEditPlatform p, String world, long maxAge) {
         List<int[]> wanted = new ArrayList<>();
         for (String part : (r.query("t") == null ? "" : r.query("t")).split(";")) {
             if (part.matches("-?[0-9]{1,6},-?[0-9]{1,6}")) {
@@ -201,7 +287,7 @@ final class EntityTools {
                 wanted.add(new int[] {Integer.parseInt(xz[0]), Integer.parseInt(xz[1])});
             }
         }
-        if (!PlayerEditRules.validWorld(world) || wanted.isEmpty() || wanted.size() > TILES_PER_REQUEST) {
+        if (wanted.isEmpty() || wanted.size() > TILES_PER_REQUEST) {
             return PlayerEditModule.fail(400, "Choose a world.");
         }
         if (!limit(tileLimits, r, 180)) {
@@ -210,9 +296,9 @@ final class EntityTools {
         Map<String, Object> out = new LinkedHashMap<>();
         boolean busy = false;
         for (int[] t : wanted) {
-            byte[] png = tiles.cached(world, t[0], t[1], clock.getAsLong());
+            byte[] png = tiles.cached(world, t[0], t[1], clock.getAsLong(), maxAge);
             if (png == null) {
-                png = sample(p, world, t[0], t[1]);
+                png = sample(p, world, t[0], t[1], maxAge);
             }
             if (png == null) {
                 busy = true; // somebody else is sampling: the page asks again for what is missing
@@ -228,14 +314,14 @@ final class EntityTools {
     }
 
     /** One tile at a time for the whole server, so several open maps cannot add up on the server thread. */
-    private byte[] sample(PlayerEditPlatform p, String world, int tx, int tz) {
+    private byte[] sample(PlayerEditPlatform p, String world, int tx, int tz, long maxAge) {
         boolean mine = false;
         try {
             mine = sampling.tryLock(2, TimeUnit.SECONDS);
             if (!mine) {
                 return null;
             }
-            byte[] ready = tiles.cached(world, tx, tz, clock.getAsLong());
+            byte[] ready = tiles.cached(world, tx, tz, clock.getAsLong(), maxAge);
             if (ready != null) {
                 return ready;
             }
@@ -545,8 +631,13 @@ final class EntityTools {
         }
     }
 
+    /** The texts of the teleport page, whose map is served here ({@code web/adm/teleport-texts.txt}). */
+    static List<String> teleportTexts() {
+        return dash.web.adp.AdpUi.file("teleport-texts.txt").lines().map(String::strip).filter(l -> !l.isEmpty() && !l.startsWith("#")).toList();
+    }
+
     /** Every message these endpoints send. */
-    static final List<String> TEXTS = List.of("The map is out of date. Refresh it.", "This entity is gone.", "This suggestion is out of date. Look again.", "Choose what stays.",
+    static final List<String> TEXTS = List.of("The map is not available on this server.", "The map is out of date. Refresh it.", "This entity is gone.", "This suggestion is out of date. Look again.", "Choose what stays.",
             "The count is out of date. Count again.", "Nothing to remove.", "The guardrails did not allow this.", "A removal is already running. Wait until it is done or cancel it.",
             "Too many removals in a short time. Wait a few minutes.", "No removal is running.", "Choose what to remove.", "Players cannot be removed.",
             "The radius must be between 1 and 1000 blocks.", "Choose exact entity types (for example minecraft:zombie).", "Choose at most 60 types.");

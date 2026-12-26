@@ -25,6 +25,10 @@ public final class OffsiteStore {
     public static final String PASSPHRASE = "passphrase";
     public static final String S3_SECRET = "s3-secret";
     public static final String DRIVE_KEY = "drive-key";
+    /** The OAuth client of the owner (id and secret as JSON). */
+    public static final String DRIVE_CLIENT = "drive-client";
+    /** The permission of the Google account: refresh token, the client it belongs to and the address of the account (JSON). */
+    public static final String DRIVE_GRANT = "drive-grant";
 
     private final Path dir;
     private final Object lock = new Object();

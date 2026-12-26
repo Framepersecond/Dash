@@ -111,6 +111,7 @@ public final class StatusModule implements FeatureModule, PublicModule {
     public void onEnable(FeatureHost host) {
         active = this;
         this.host = host;
+        dash.guide.SetupAssistant.onChange(ID, () -> cached = null);
         this.dir = host.moduleDataDir(ID);
         this.incidents = new Incidents(dir.resolve("incidents.txt"));
         synchronized (this) {
@@ -233,7 +234,10 @@ public final class StatusModule implements FeatureModule, PublicModule {
     // ------------------------------------------------------------------ settings
 
     public Settings settings() {
-        FeatureHost h = host;
+        return settings(host);
+    }
+
+    private static Settings settings(FeatureHost h) {
         if (h == null) {
             return Settings.defaults();
         }
@@ -389,8 +393,8 @@ public final class StatusModule implements FeatureModule, PublicModule {
         return List.of(
                 Route.get(PAGE, READ, this::adminPage),
                 Route.get(PAGE + "/preview", READ, this::preview),
-                Route.post(PAGE + "/settings", WRITE, this::saveSettings).adminOnly(),
-                Route.post(PAGE + "/site", WRITE, this::saveSite).adminOnly(),
+                Route.post(PAGE + "/settings", WRITE, dash.feature.Manage.guard(this::saveSettings)),
+                Route.post(PAGE + "/site", WRITE, dash.feature.Manage.guard(this::saveSite)),
                 Route.post(PAGE + "/address", ADDRESS, this::saveAddress),
                 Route.post(PAGE + "/address-test", WRITE, this::testAddress).adminOnly(),
                 Route.post(PAGE + "/incident", WRITE, this::createIncident),
@@ -480,6 +484,11 @@ public final class StatusModule implements FeatureModule, PublicModule {
                 host.configSet(ADMINS_MAY, allowed);
                 host.audit("PUBLIC_ADDRESS_RIGHTS", "admins=" + allowed, r.user(), r.clientIp());
             }
+            boolean setup = r.form("admins_setup") != null;
+            if (setup != host.configBoolean(dash.feature.Manage.KEY, true)) {
+                host.configSet(dash.feature.Manage.KEY, setup);
+                host.audit("SETUP_RIGHTS", "admins=" + setup, r.user(), r.clientIp());
+            }
         }
         host.configSet("public-site.base-url", clean);
         host.audit("PUBLIC_ADDRESS_CHANGED", clean.isEmpty() ? "reset to detected" : "address=" + clean, r.user(), r.clientIp());
@@ -563,13 +572,23 @@ public final class StatusModule implements FeatureModule, PublicModule {
         Snapshot snap = build(full, clock.getAsLong());
         StatusView.Mood mood = StatusView.mood(snap, full);
         return FeatureResponse.page("Status page", StatusAdminPage.render(set, snap, mood, runningMinutes(), autoIncidents(), incidents.all(), staffStrip(), PublicSite.of(host), host, basePath(),
-                r.can(WRITE), r.isMainAdmin(), AdminUi.notice(r)));
+                r.can(WRITE), dash.feature.Manage.may(r), AdminUi.notice(r)));
     }
 
     /**
      * The public page as it would look with the settings in the query (the form of the editor), for the live picture in the panel. {@code mood}
      * shows the page in another state with an example incident; nothing is stored or published.
      */
+    /** The public page with other settings, for the preview of the setup assistant; null while the module does not run. */
+    static String sample(FeatureHost with) {
+        StatusModule m = active;
+        if (m == null || m.incidents == null) {
+            return null;
+        }
+        Settings set = settings(with);
+        return StatusView.html(m.build(set, m.clock.getAsLong()), set, PublicSite.absolute(m.host, m.basePath() + ".json"), PublicSite.absolute(m.host, m.basePath() + "/badge.svg"));
+    }
+
     private FeatureResponse preview(FeatureRequest r) {
         if (host == null || incidents == null) {
             return notFound();
@@ -649,12 +668,12 @@ public final class StatusModule implements FeatureModule, PublicModule {
             "Status page", "Public status page", "New incident", "Incidents", "Settings", "On", "Off", "Publish incident", "Title (shown to the public)",
             "Text (shown to the public)", "Impact", "Minor", "Major", "Maintenance", "Information", "Status", "Investigating", "Identified", "Monitoring", "Resolved",
             "Automatic", "Save", "Resolve", "Delete", "Delete this incident?", "It disappears from the public page.", "Save settings",
-            "Only the main admin can change these settings.", "Show the public status page", "Name shown on the page",
+            "Your account may not change these settings.", "Show the public status page", "Name shown on the page",
             "Widgets (everything is opt-in)", "Number of players online", "... and the maximum",
             "Performance band (smooth / slightly slow / lagging)", "... with the TPS number", "Uptime over 24 hours, 7 and 30 days", "Embeddable badge (SVG)",
             "Maintenance mode and the next planned restart", "Create incidents automatically (restart, maintenance, outage, Autopilot)",
             "Show resolved incidents for (days)", "No incidents", "Automatic incidents appear here when the server restarts, goes into maintenance or was unavailable.",
-            "The page is switched off. Nobody can see it until the main admin turns it on below.", "The page shows no player names, no addresses and no version numbers.",
+            "The page is switched off. Nobody can see it until an admin turns it on below.", "The page shows no player names, no addresses and no version numbers.",
             "You need the permission dash.web.status.write to write incidents.", "Open the status page settings", "This page is not available right now.",
             "Online", "Maintenance", "Restarting soon", "Server status", "Players online", "Performance", "Uptime 24 hours", "Uptime 7 days", "Uptime 30 days", "Last 30 days",
             "Planned restart", "Maintenance is in progress.", "Running smoothly", "Slightly slow", "Lagging", "no data yet", "JSON", "Badge",

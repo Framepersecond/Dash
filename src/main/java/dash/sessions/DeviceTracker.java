@@ -220,6 +220,25 @@ public final class DeviceTracker {
         }
     }
 
+    /**
+     * A security note about an account itself (not a sign-in): kept in the alerts of {@code recipient} and, like a new
+     * device, reported to Discord and to operators in game when those are switched on. {@code message} is English.
+     */
+    public void securityNote(String recipient, String kind, String subject, String ip, String title, String message) {
+        note(recipient, kind, subject, "", ip);
+        LoginAlerts.Settings settings = settings();
+        try {
+            if (settings.discord()) {
+                notifier.securityEvent(title, message);
+            }
+            if (settings.ingame()) {
+                ops.accept(title + ": " + message);
+            }
+        } catch (RuntimeException ignored) {
+            // best effort
+        }
+    }
+
     public List<Alert> alerts(String recipient) {
         synchronized (lock) {
             List<Alert> out = new ArrayList<>();

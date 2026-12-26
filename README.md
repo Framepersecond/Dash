@@ -4,7 +4,7 @@
 
 Dash is a self-hosted web admin dashboard for one Minecraft server. It combines live operations, player care, files, backups, plugins, Guardian investigations, an evidence-driven Intelligence Center and a careful Autopilot without giving up direct Paper-side control. FabricDash and ForgeDash bring it to Fabric and NeoForge, NeoDash manages a whole fleet.
 
-[![Version](https://img.shields.io/badge/version-5.1.1-22d3ee)](#release-status)
+[![Version](https://img.shields.io/badge/version-5.1.2-22d3ee)](#release-status)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.x%20%7C%2026.2%20%7C%2026.3%20%7C%2026.4-22c55e)](#requirements)
 [![Java](https://img.shields.io/badge/Java-21%2B-f97316)](#requirements)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](#license)
@@ -13,7 +13,7 @@ Dash is a self-hosted web admin dashboard for one Minecraft server. It combines 
 
 - **Minecraft 26.4 and 26.4.1** for Paper, Spigot, CraftBukkit, Purpur, Fabric and NeoForge
 - **Spigot and CraftBukkit**: every Dash module works there, not only on Paper
-- **Guided setup**: a "Set up" button leads you through a page step by step, as often as you like, and the [documentation](https://github.com/Framepersecond/Dash/tree/main/docs) explains the rest
+- **Setup assistant**: answer a few simple questions and Dash changes the settings for you, with a plan before and an undo after, and the [documentation](https://github.com/Framepersecond/Dash/tree/main/docs) explains the rest
 - **Players and entities**: slot and item editor, attributes, health and hunger, entity list with map and cleanup
 - **Your panel**: a navigation you can rearrange, themes, all game rules and your own switches
 - **All 14 languages** are translated
@@ -122,7 +122,7 @@ Autopilot reads your logs, finds the cause of a problem and proposes the smalles
 - Your own public website. Switch on the public site and the status page, whitelist applications, ban appeals, support tickets and player reports are served on a separate port that exposes nothing else: login, panel, API and staff pages answer 404 there. Point your domain at it with nginx, Caddy or Cloudflare, for example https://paper.example.de/whitelist. The main admin edits every path, the site title and the public base URL in the panel and changes apply immediately. A dashboard card and copy/open buttons on the staff pages show where the site lives, and `/dash site` prints the addresses. On Paper, players who are not whitelisted are told in the kick message where to apply, and banned players where to appeal.
 - Restart button: with Dash linked to NeoDash the restart no longer hangs on "restarting" (the browser now opens NeoDash's confirm page), NeoDash's own restart and stop controls send the current server, and Dash without a restart script says honestly that the server will only stop. NeoDash fleet: opening a server interface is faster and no longer needs several clicks. Lag detective: the page no longer reloads every few seconds while a diagnosis runs.
 
-Everything here is off by default and only the Main Admin can switch it on.
+Everything here is off by default. Admins can switch it on; the Main Admin can reserve that for the main account on Status page > Public website.
 
 - **Public status page**: real server state, uptime over 24 hours, 7 and 30 days, incidents and planned maintenance, a JSON feed and an embeddable badge; every widget is opt-in
 - **Whitelist applications**: a public form with abuse protection, staff review, approve with one click and a status link for the applicant
@@ -150,7 +150,7 @@ If Dash saves you time, you can support its development on [Buy Me a Coffee](htt
 
 ## Installation
 
-1. Download `dash-5.1.1.jar` from the release page.
+1. Download `dash-5.1.2.jar` from the release page.
 2. Put it in the server's `plugins` folder.
 3. Restart once to create the configuration.
 4. Configure `plugins/Dash/config.yml` when a different port or public panel URL is needed.
@@ -204,7 +204,7 @@ Run Dash behind TLS or a trusted reverse proxy and limit it to staff networks.
 
 ## Release Status
 
-Current release: **Dash 5.1.1**
+Current release: **Dash 5.1.2**
 
 See [RELEASE_NOTES.md](./RELEASE_NOTES.md) and the [releases](https://github.com/Framepersecond/Dash/releases).
 

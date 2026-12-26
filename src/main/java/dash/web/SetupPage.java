@@ -17,9 +17,9 @@ public class SetupPage {
     }
 
     private static String render(String codePrefill, boolean setupRequired, String message, String extra) {
-        String headline = setupRequired ? "Dash Initial Setup" : "Dash Invite Registration";
+        String headline = setupRequired ? "Welcome to Dash" : "Dash Invite Registration";
         String note = setupRequired
-                ? "Create the owner account, choose a starting feature profile."
+                ? "Create your account. After that, Dash sets up the rest with you."
                 : "Enter your invite code to create a new dashboard account.";
         String safeCode = codePrefill == null ? "" : codePrefill.replace("\"", "");
         String msgBox = message != null && !message.isBlank() ? AuthUi.notice("info", message, false) : "";
@@ -36,8 +36,7 @@ public class SetupPage {
                 + AuthUi.field("Password", "<input type=\"password\" name=\"password\" required minlength=\"12\" maxlength=\"256\" autocomplete=\"new-password\" aria-describedby=\"password-help\">")
                 + "<span id=\"password-help\" style=\"font-size:12px;line-height:16px;color:var(--onv);padding:0 4px\">Use at least 12 characters. Invalid account details never consume the registration code.</span></div>"
                 + AuthUi.field("Confirm password", "<input type=\"password\" name=\"password_confirm\" required minlength=\"12\" maxlength=\"256\" autocomplete=\"new-password\">")
-                + (setupRequired ? setupProfiles() : "")
-                + (!setupRequired
+                                + (!setupRequired
                         ? "<div style=\"display:flex;flex-direction:column;gap:6px\">"
                                 + AuthUi.field("Owner 2FA code (30s)", "<input type=\"text\" name=\"owner_2fa_code\" required maxlength=\"6\" inputmode=\"numeric\" autocomplete=\"one-time-code\">")
                                 .replace("font-size:16px;outline:none", "font-size:16px;outline:none;text-align:center;letter-spacing:.2em;font-family:'JetBrains Mono',monospace")
@@ -52,11 +51,7 @@ public class SetupPage {
         return HtmlTemplate.authPage("Setup", content);
     }
 
-    private static String setupProfiles() {
-        return profileOptions("normal");
-    }
-
-    /** The three page selections; {@code current} is preselected (first setup and "Set up the pages again" in the settings). */
+    /** The three page selections; {@code current} is preselected ("Set up the pages again" in the settings). */
     public static String profileOptions(String current) {
         return "<fieldset style=\"border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px\"><legend style=\"padding:0 4px 8px;font-size:12px;font-weight:600;letter-spacing:.6px;color:var(--onv);text-transform:uppercase\">Feature profile</legend>"
                 + profile("minimal", "Light", "Dashboard, console, players, files, plugins, updates and essential settings.", "minimal".equals(current))

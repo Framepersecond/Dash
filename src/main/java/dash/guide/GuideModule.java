@@ -29,6 +29,7 @@ public final class GuideModule implements FeatureModule {
     public static final String READ = "dash.web.guide.read";
     static final String PAGE = GuideView.PAGE;
 
+    private static volatile GuideModule active;
     private volatile FeatureHost host;
 
     @Override
@@ -44,21 +45,22 @@ public final class GuideModule implements FeatureModule {
     @Override
     public void onEnable(FeatureHost featureHost) {
         this.host = featureHost;
+        active = this;
     }
 
     @Override
     public List<Route> routes() {
-        return List.of(Route.get(PAGE, READ, this::page), Route.get(PAGE + "/steps", READ, this::steps), Route.post(PAGE + "/dismiss", READ, this::dismiss));
+        return List.of(Route.get(PAGE, READ, this::page), Route.get(PAGE + "/steps", READ, this::steps), Route.get(News.PAGE, READ, r -> FeatureResponse.page("What's new", News.page(r::can))),
+                Route.post(PAGE + "/dismiss", READ, this::dismiss),
+                Route.post(PAGE + "/plan", READ, r -> assistant(r, SetupAssistant::planJson)), Route.post(PAGE + "/apply", READ, r -> assistant(r, SetupAssistant::apply)),
+                Route.post(PAGE + "/preview", READ, r -> host == null ? FeatureResponse.error(503, "The guide is not available.")
+                        : FeatureResponse.html(SetupAssistant.preview(r, context(r.user()))).withHeader("Cache-Control", "no-store")),
+                Route.post(PAGE + "/undo", READ, r -> assistant(r, SetupAssistant::undo)));
     }
 
     @Override
     public List<NavItem> navItems() {
         return List.of(NavItem.of("Setup guide", PAGE, "checklist", READ).inGroup("Admin"));
-    }
-
-    @Override
-    public List<DashboardCard> dashboardCards() {
-        return List.of(new DashboardCard("start", "Set up Dash", "checklist", READ, this::card));
     }
 
     @Override
@@ -79,6 +81,10 @@ public final class GuideModule implements FeatureModule {
         GuideContext c = context(r.user());
         List<Rated> rated = GuideService.rateAll(c);
         String id = r.query("g");
+        String run = r.query("run");
+        if (run != null) {
+            return FeatureResponse.page("Setup", GuideView.assistant(run, r.query("back"), c));
+        }
         if (id != null && !id.isBlank()) {
             for (Rated x : rated) {
                 if (x.goal().id().equals(id)) {
@@ -102,6 +108,11 @@ public final class GuideModule implements FeatureModule {
         return FeatureResponse.error(404, "This guide does not exist.");
     }
 
+    /** The setup assistant: every section checks the rights of the person by itself, a POST without rights changes nothing. */
+    private FeatureResponse assistant(FeatureRequest r, java.util.function.BiFunction<FeatureRequest, GuideContext, String> work) {
+        return host == null ? FeatureResponse.error(503, "The guide is not available.") : FeatureResponse.json(work.apply(r, context(r.user())));
+    }
+
     private FeatureResponse dismiss(FeatureRequest r) {
         boolean hide = "1".equals(r.form("hide"));
         try {
@@ -112,16 +123,24 @@ public final class GuideModule implements FeatureModule {
         return AdminUi.back(PAGE, hide ? "Hidden. You can show the card again on the setup guide page." : "The card is back on your dashboard.", false);
     }
 
-    private String card() {
-        FeatureHost h = host;
-        if (h == null) {
+    /** The context of the person whose page is being drawn, or null. */
+    static GuideContext contextOf() {
+        GuideModule m = active;
+        String user = m == null || m.host == null ? null : m.host.currentUser();
+        return user == null || user.isBlank() ? null : m.context(user);
+    }
+
+    /** The invitation at the top of the dashboard: until the assistant ran once or this person hid it. */
+    public static String invitation() {
+        try {
+            GuideContext c = contextOf();
+            if (c == null || c.host().configBoolean(SetupAssistant.DONE, false) || !SetupAssistant.any(c) || GuideService.isDismissed(c.host().moduleDataDir(ID), c.user())) {
+                return "";
+            }
+            return GuideView.invitation();
+        } catch (RuntimeException ex) {
             return "";
         }
-        String user = h.currentUser();
-        if (user == null || user.isBlank() || GuideService.isDismissed(h.moduleDataDir(ID), user)) {
-            return "";
-        }
-        return GuideView.card(GuideService.rateAll(context(user)));
     }
 
     // ------------------------------------------------------------------ texts for translation
@@ -148,7 +167,8 @@ public final class GuideModule implements FeatureModule {
                 out.add(c.check());
             }
         }
-        out.addAll(AdmKit.scriptTexts("guide"));
+        out.addAll(News.texts());
+        out.addAll(AdmKit.scriptTexts("guide", "assistant"));
         return new ArrayList<>(out);
     }
 }

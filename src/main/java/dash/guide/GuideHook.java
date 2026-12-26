@@ -35,7 +35,7 @@ public final class GuideHook {
         return "<template id=\"dash-guide-tpl\" data-href=\"" + GuideView.PAGE + "?g=\"><a id=\"dash-guide-help\" href=\"" + GuideView.PAGE + "\" title=\"How does this work?\" aria-label=\"How does this work?\">"
                 + "<span class=\"material-symbols-rounded\" aria-hidden=\"true\">help</span></a>"
                 + "<button type=\"button\" id=\"dash-guide-setup\" title=\"Go through the setup of this page step by step\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">checklist</span><b>Set up</b></button></template>"
-                + "<style>" + STYLE + "</style><script>window.__dashGuide={base:\"\",map:" + map() + "};" + SCRIPT + "</script>";
+                + "<style>" + STYLE + "</style><script>window.__dashGuide={base:\"\",map:" + map() + ",run:\"" + String.join(" ", new java.util.TreeSet<>(GuideView.ASSISTED)) + "\",setup:" + SetupAssistant.any(GuideModule.contextOf()) + ",version:\"" + HtmlTemplate.dashVersion().replaceAll("[^A-Za-z0-9.-]", "") + "\"};" + SCRIPT + "</script>";
     }
 
     /** {@code {"/path":"goal"}} for every page that has a guide. */

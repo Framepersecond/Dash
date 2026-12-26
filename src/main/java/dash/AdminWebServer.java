@@ -52,16 +52,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.lang.management.ManagementFactory;
-import java.time.Instant;
 import java.time.Duration;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 public class AdminWebServer {
 
     private static final String SESSION_COOKIE_NAME = "dash_auth";
     private static final long SESSION_TTL_MS = 3600000L;
-    private static final long SSO_SIGNATURE_MAX_AGE_SECONDS = 300L;
 
     private final JavaPlugin plugin;
     private final WebAuth auth;
@@ -126,15 +122,13 @@ public class AdminWebServer {
         final long createdAt;
         final String userAgent;
         final String ip;
+        /** The NeoDash user behind a session of the main admin (their accounts are linked), otherwise null. */
+        final String linkedNeoUser;
         volatile long lastSeen;
 
-        SessionInfo(String username, long expiresAt, boolean bridgeBound, String bridgeSecretSnapshot) {
-            this(newSessionId(), username, expiresAt, bridgeBound, bridgeSecretSnapshot, System.currentTimeMillis(),
-                    System.currentTimeMillis(), "", "");
-        }
-
         SessionInfo(String id, String username, long expiresAt, boolean bridgeBound, String bridgeSecretSnapshot, long createdAt,
-                long lastSeen, String userAgent, String ip) {
+                long lastSeen, String userAgent, String ip, String linkedNeoUser) {
+            this.linkedNeoUser = linkedNeoUser;
             this.id = id == null || id.isBlank() ? newSessionId() : id;
             this.username = username;
             this.expiresAt = expiresAt;
@@ -295,11 +289,21 @@ public class AdminWebServer {
         return ended[0];
     }
 
+    /** Rights that were lent to an account for a while end with it (an account of the same name must not inherit them). */
+    private void endTemporaryAccess(String user) {
+        for (IntelligenceManager.TemporaryGrant grant : intelligenceManager.temporaryGrants(true)) {
+            if (grant.username().equalsIgnoreCase(user)) {
+                intelligenceManager.revokeTemporaryAccess(grant.id(), "account_removed");
+            }
+        }
+    }
+
     public void start() {
         ConsoleLogAppender.register();
         dash.security.SessionStore.load(sessionFile()).forEach((hash, saved) -> restoredSessions.put(hash, saved.id().isEmpty()
                 ? new dash.security.SessionStore.Saved(saved.username(), saved.expiresAt(), newSessionId(), 0L, 0L, "", "") : saved));
         dash.sessions.SessionAccess.Holder.install(sessionAccess);
+        dash.neolink.OwnerLinkStore.Holder.install(auth, this::endTemporaryAccess);
         panelAccess = new dash.access.PanelAccess(new ConfigPanelAccessStore(),
                 (action, detail, ip) -> WebActionLogger.log(action, detail, "anonymous", ip), System::currentTimeMillis);
         dash.access.PanelAccess.Holder.install(panelAccess);
@@ -420,7 +424,7 @@ public class AdminWebServer {
     private void persistSessions() {
         Map<String, dash.security.SessionStore.Saved> keep = new java.util.HashMap<>(restoredSessions);
         sessions.forEach((token, session) -> {
-            if (!session.bridgeBound) {
+            if (!session.bridgeBound && session.linkedNeoUser == null) {
                 keep.put(dash.security.SessionStore.hash(token), new dash.security.SessionStore.Saved(session.username, session.expiresAt,
                         session.id, session.createdAt, session.lastSeen, session.userAgent, session.ip));
             }
@@ -511,6 +515,7 @@ public class AdminWebServer {
 
     public void stop() {
         dash.sessions.SessionAccess.Holder.uninstall(sessionAccess);
+        dash.neolink.OwnerLinkStore.Holder.uninstall(auth);
         dash.access.PanelAccess.Holder.uninstall(panelAccess);
         featureHttp.publicSite().stop();
         stopFeatures();
@@ -549,10 +554,10 @@ public class AdminWebServer {
         String bridgeSecret = (userInfo != null && userInfo.bridgeUser())
                 ? plugin.getConfig().getString("bridge.secret", "")
                 : null;
-        setSession(t, username, bridgeSecret);
+        setSession(t, username, bridgeSecret, null);
     }
 
-    private void setSession(HttpExchange t, String username, String bridgeSecretSnapshot) {
+    private void setSession(HttpExchange t, String username, String bridgeSecretSnapshot, String linkedNeoUser) {
         long now = System.currentTimeMillis();
         sessions.entrySet().removeIf(entry -> entry.getValue().expiresAt < now);
         String token = HttpSecurity.newSessionToken();
@@ -561,7 +566,7 @@ public class AdminWebServer {
         userAgent = userAgent == null ? "" : userAgent.length() > 300 ? userAgent.substring(0, 300) : userAgent;
         String clientIp = getClientIp(t);
         sessions.put(token, new SessionInfo(newSessionId(), username, now + SESSION_TTL_MS, bridgeBound,
-                bridgeSecretSnapshot, now, now, userAgent, clientIp));
+                bridgeSecretSnapshot, now, now, userAgent, clientIp, linkedNeoUser));
         try {
             deviceTracker.observe(username, userAgent, clientIp, loginCountry(t));
         } catch (RuntimeException ex) {
@@ -650,7 +655,7 @@ public class AdminWebServer {
 
         @Override
         public boolean hasPassword(String user) {
-            return auth.userExists(user);
+            return auth.hasPassword(user);
         }
     }
 
@@ -710,7 +715,7 @@ public class AdminWebServer {
             dash.security.SessionStore.Saved saved = restoredSessions.remove(dash.security.SessionStore.hash(token));
             if (saved != null && saved.expiresAt() > System.currentTimeMillis() && auth.getUsers().containsKey(saved.username())) {
                 session = new SessionInfo(saved.id(), saved.username(), saved.expiresAt(), false, null, saved.created(),
-                        saved.lastSeen(), saved.userAgent(), saved.ip());
+                        saved.lastSeen(), saved.userAgent(), saved.ip(), null);
                 sessions.put(token, session);
             }
         }
@@ -725,6 +730,11 @@ public class AdminWebServer {
 
         if (session.bridgeBound && !bridgeSecretStillValid(session.bridgeSecretSnapshot)) {
             sessions.remove(token);
+            return null;
+        }
+
+        if (session.linkedNeoUser != null && !auth.ownerLinkCovers(session.linkedNeoUser, session.username)) {
+            sessions.remove(token); // the link that opened this session is gone
             return null;
         }
 
@@ -822,34 +832,27 @@ public class AdminWebServer {
             return true;
         }
 
-        long incomingTimestamp;
-        try {
-            incomingTimestamp = Long.parseLong(timestampRaw);
-        } catch (NumberFormatException ex) {
-            redirect(t, "/login?error=sso_invalid");
-            return true;
-        }
-
-        long now = Instant.now().getEpochSecond();
-        long timeDelta = now - incomingTimestamp;
-        if (Math.abs(timeDelta) > SSO_SIGNATURE_MAX_AGE_SECONDS) {
-            redirect(t, "/login?error=sso_expired");
-            return true;
-        }
-
-        String localHmacInput = normalizedUser.toLowerCase(Locale.ROOT) + ":" + timestampRaw;
-        String expected = hmacSha256Hex(localHmacInput, bridgeSecret);
-        String provided = BridgeSecurity.normalizeHex(signature);
-        if (expected == null
-                || provided.length() != expected.length()
-                || !BridgeSecurity.equalsConstantTime(expected, provided)
-                || isReplaySignature(provided, System.currentTimeMillis())) {
-            redirect(t, "/login?error=sso_invalid");
+        dash.security.SsoSignature.Status status = dash.security.SsoSignature.verify(normalizedUser, timestampRaw, signature,
+                bridgeSecret, System.currentTimeMillis(), usedSsoSignatures);
+        if (status != dash.security.SsoSignature.Status.OK) {
+            logRejectedSso(t, normalizedUser, status);
+            redirect(t, status == dash.security.SsoSignature.Status.EXPIRED ? "/login?error=sso_expired" : "/login?error=sso_invalid");
             return true;
         }
 
         if (auth.isSetupRequired()) {
             sendUnclaimedPage(t, normalizedUser, getQueryParam(rawQuery, "master_url"));
+            return true;
+        }
+        LinkedSignIn linked = signInLinkedOwner(t, normalizedUser, timestampRaw, getQueryParam(rawQuery, "role"),
+                getQueryParam(rawQuery, "grant"), bridgeSecret);
+        if (linked != LinkedSignIn.NOT_LINKED && !linked.accepted()) {
+            redirect(t, "/login?error=sso_invalid");
+            return true;
+        }
+        if (linked.accepted()) {
+            persistNeoDashReturnUrlsFromQuery(rawQuery);
+            redirect(t, "/".equals(linked.landing()) ? withoutAuthParams(path, rawQuery) : linked.landing());
             return true;
         }
         WebAuth.BridgeSsoResult result = auth.getOrCreateBridgeUserForSso(normalizedUser);
@@ -867,42 +870,62 @@ public class AdminWebServer {
         }
 
         persistNeoDashReturnUrlsFromQuery(rawQuery);
-        setSession(t, sessionUser, bridgeSecret);
-        String cleanedQuery = stripAuthBootstrapParams(rawQuery);
-        String redirectPath = path;
-        if (cleanedQuery != null && !cleanedQuery.isBlank()) {
-            redirectPath = path + "?" + cleanedQuery;
-        }
-        if ("/login".equals(path) && (cleanedQuery == null || cleanedQuery.isBlank())) {
-            redirectPath = "/";
-        }
-        redirect(t, redirectPath);
+        setSession(t, sessionUser, bridgeSecret, null);
+        redirect(t, withoutAuthParams(path, rawQuery));
         return true;
     }
 
-    private String hmacSha256Hex(String payload, String secret) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            byte[] digest = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder(digest.length * 2);
-            for (byte b : digest) {
-                sb.append(String.format("%02x", b));
-            }
-            return sb.toString();
-        } catch (Exception ex) {
-            return null;
+    /** The requested page without the sign-on parameters. */
+    private String withoutAuthParams(String path, String rawQuery) {
+        String cleanedQuery = stripAuthBootstrapParams(rawQuery);
+        boolean empty = cleanedQuery == null || cleanedQuery.isBlank();
+        return "/login".equals(path) && empty ? "/" : empty ? path : path + "?" + cleanedQuery;
+    }
+
+    /** How a verified sign-on of the linked NeoDash user ended; {@code landing} is the page to open. */
+    public record LinkedSignIn(boolean accepted, String landing) {
+        public static final LinkedSignIn NOT_LINKED = new LinkedSignIn(false, "");
+        static final LinkedSignIn REFUSED = new LinkedSignIn(false, "/login");
+    }
+
+    /**
+     * Signs the main admin in when {@code ssoUser} (already verified by its signature) is the NeoDash user they linked
+     * with their account. The session ends with the bridge secret, with the link and is marked as coming from NeoDash.
+     * The role NeoDash sends changes nothing here, but a role with a wrong signature means the address was tampered with.
+     */
+    public LinkedSignIn signInLinkedOwner(HttpExchange t, String ssoUser, String timestamp, String role, String grant,
+            String bridgeSecret) {
+        String owner = auth.linkedOwnerForSso(ssoUser);
+        if (owner == null) {
+            return LinkedSignIn.NOT_LINKED;
         }
+        String ip = getClientIp(t);
+        if (bridgeSecret == null || bridgeSecret.isBlank()
+                || dash.security.SsoSignature.grant(ssoUser, timestamp, role, grant, bridgeSecret) == dash.security.SsoSignature.Grant.BROKEN) {
+            WebActionLogger.log("SSO_REJECTED", "user=" + ssoUser + " reason=role_signature_mismatch linked_main_admin=true from " + ip, null, ip);
+            return LinkedSignIn.REFUSED;
+        }
+        setSession(t, owner, bridgeSecret, ssoUser);
+        WebActionLogger.log("MAIN_ADMIN_LOGIN_NEODASH", "user=" + owner + " neodash_user=" + ssoUser + " from " + ip, owner, ip);
+        return new LinkedSignIn(true, landingAfterLogin(owner));
     }
 
-    private boolean isReplaySignature(String signature, long now) {
-        cleanupUsedSignatures(now);
-        Long existing = usedSsoSignatures.putIfAbsent(signature, now);
-        return existing != null && (now - existing) <= (SSO_SIGNATURE_MAX_AGE_SECONDS * 1000L);
+    /** A sign-on link that was not accepted. Says so when it was aimed at the user who is linked with the main admin. */
+    public void logRejectedSso(HttpExchange t, String user, dash.security.SsoSignature.Status status) {
+        String ip = getClientIp(t);
+        String reason = switch (status) {
+            case EXPIRED -> "expired";
+            case REPLAYED -> "replay_detected";
+            default -> "signature_mismatch";
+        };
+        WebActionLogger.log("SSO_REJECTED", "user=" + user + " reason=" + reason
+                + (auth.linkedOwnerForSso(user) != null ? " linked_main_admin=true" : "") + " from " + ip, null, ip);
     }
 
-    private void cleanupUsedSignatures(long now) {
-        usedSsoSignatures.entrySet().removeIf(e -> (now - e.getValue()) > (SSO_SIGNATURE_MAX_AGE_SECONDS * 1000L));
+    /** True when the session of this request was opened through NeoDash. */
+    private boolean sessionFromNeoDash(HttpExchange t) {
+        SessionInfo session = resolveSessionRaw(t);
+        return session != null && session.bridgeBound;
     }
 
     private boolean isApprovedBridgeUser(String username) {
@@ -1333,7 +1356,7 @@ public class AdminWebServer {
                 HtmlTemplate.setUiPermissions(effectiveUiPermissions(sessionUser));
                 HtmlTemplate.setUiUser(sessionUser);
                 WebAuth.UserInfo sessionUserInfo = auth.getUsers().get(sessionUser);
-                boolean sessionIsBridgeUser = sessionUserInfo != null && sessionUserInfo.bridgeUser();
+                boolean sessionIsBridgeUser = sessionUserInfo != null && sessionUserInfo.bridgeUser() || sessionFromNeoDash(t);
                 String bridgeMasterUrl = plugin.getConfig().getString("bridge.master_url", "");
                 HtmlTemplate.setBridgeContext(sessionIsBridgeUser, bridgeMasterUrl);
                 HtmlTemplate.setUiLanguagePreference(auth.getUserLanguage(sessionUser));
@@ -1444,7 +1467,7 @@ public class AdminWebServer {
                             auth.isMainAdmin(sessionUser), inviteCode, message,
                             Dash.getRegistrationApprovalManager() == null ? List.of()
                                     : Dash.getRegistrationApprovalManager().listPending(),
-                            auth.getPendingBridgeUsers());
+                            auth.getPendingBridgeUsers(), sessionFromNeoDash(t));
                 } else if (path.equals("/permissions")) {
                     if (!ensurePermission(t, "dash.web.users.manage", false))
                         return;
@@ -1796,6 +1819,13 @@ public class AdminWebServer {
             try {
                 StatsCollector collector = Dash.getStatsCollector();
                 String range = getQueryParam(t.getRequestURI().getRawQuery(), "range");
+                if (collector != null && "1".equals(getQueryParam(t.getRequestURI().getRawQuery(), "view"))) {
+                    // what the graphs page draws; names of changed plugins and settings only for people who may read the audit log
+                    t.getResponseHeaders().add("Content-Type", "application/json");
+                    t.getResponseHeaders().set("Cache-Control", "no-store");
+                    sendResponse(t, collector.viewJson(graphRange(range), userHasWebPermission(getSessionUser(t), "dash.web.audit.read")));
+                    return;
+                }
                 long span = graphRangeMillis(range);
                 String json = collector != null
                         ? collector.getHistoryJson(System.currentTimeMillis() - span, 1_200)
@@ -1806,6 +1836,10 @@ public class AdminWebServer {
                 sendResponse(t, "[]");
             }
         }
+    }
+
+    private static String graphRange(String range) {
+        return "7d".equals(range) || "24h".equals(range) || "6h".equals(range) ? range : "1h";
     }
 
     private long graphRangeMillis(String range) {
@@ -2959,7 +2993,7 @@ public class AdminWebServer {
                         if (success) {
                             FeatureFlags.applySetupPreset(params.get("setup_profile"));
                             setSession(t, username);
-                            redirect(t, "/");
+                            redirect(t, "/setup-guide?run=all");
                             return;
                         }
                     } else {
@@ -3362,6 +3396,15 @@ public class AdminWebServer {
             if ("user_make_main_admin".equals(action)) {
                 String targetUser = params.get("username");
                 if (targetUser != null) {
+                    String actor = getSessionUser(t);
+                    if (sessionFromNeoDash(t) && !twoFactor.confirmOwnPassword(actor, params.get("password"), clientIp)) {
+                        WebActionLogger.log("MAIN_ADMIN_TRANSFER_BLOCKED", "actor=" + actor + " target=" + targetUser
+                                + " reason=password_required_in_neodash_session", actor, clientIp);
+                        redirect(t, "/users?msg=" + encodeForQuery(twoFactor.passwordLocked(actor)
+                                ? "Too many wrong passwords. Try again in a few minutes."
+                                : "Blocked: you signed in through NeoDash. Type your Dash password to transfer the main admin role."));
+                        return;
+                    }
                     WebAuth.AuthResult result = auth.transferMainAdmin(getSessionUser(t), targetUser);
                     if (result.success()) {
                         redirect(t, "/users?msg=Main%20admin%20transferred");
@@ -4889,7 +4932,7 @@ public class AdminWebServer {
                 HtmlTemplate.setUiPermissions(effectiveUiPermissions(user));
                 HtmlTemplate.setUiUser(user);
                 WebAuth.UserInfo info = auth.getUsers().get(user);
-                HtmlTemplate.setBridgeContext(info != null && info.bridgeUser(), plugin.getConfig().getString("bridge.master_url", ""));
+                HtmlTemplate.setBridgeContext(info != null && info.bridgeUser() || sessionFromNeoDash(exchange), plugin.getConfig().getString("bridge.master_url", ""));
                 HtmlTemplate.setUiLanguagePreference(auth.getUserLanguage(user));
                 HtmlTemplate.setUiLanguage(dash.web.I18n.resolve(auth.getUserLanguage(user),
                         exchange.getRequestHeaders().getFirst("Cookie"), exchange.getRequestHeaders().getFirst("Accept-Language")));

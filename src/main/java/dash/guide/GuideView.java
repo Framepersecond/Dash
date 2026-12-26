@@ -36,43 +36,28 @@ public final class GuideView {
         return PAGE + "?g=" + goalId;
     }
 
+    // ------------------------------------------------------------------ the assistant
+
+    /** The goals the assistant can do by itself; the others need a phone, another program or another person and keep their steps. */
+    static final java.util.Set<String> ASSISTED = java.util.Set.of("whitelist", "status", "tickets", "appeals", "chat", "backups", "restarts", "discord");
+
+    /** The page of the assistant: {@code run} is "all" or one goal, {@code back} the page to return to. */
+    static String assistant(String run, String back, GuideContext c) {
+        String goal = ASSISTED.contains(run) ? run : "all";
+        String to = back != null && back.matches("/[A-Za-z0-9/_-]{0,80}") && !back.startsWith("//") ? back : "";
+        return AdmKit.root("assistant", AdmKit.Role.PRIMARY, "", "<div data-as=\"" + M3.esc(SetupAssistant.state(c)) + "\" data-run=\"" + goal + "\" data-back=\"" + M3.esc(to) + "\"></div>", "assistant");
+    }
+
     // ------------------------------------------------------------------ overview
 
     public static String overview(List<Rated> rated, GuideContext c, boolean cardHidden, String noticeHtml) {
-        int total = rated.size();
         int done = GuideService.finishedCount(rated);
-        List<Rated> next = GuideService.next(rated);
         StringBuilder b = new StringBuilder(noticeHtml == null ? "" : noticeHtml);
 
-        String eyebrow = AdmKit.chip("auto_awesome", "Setup guide", "glass")
-                + AdmKit.chip(next.isEmpty() ? "verified" : "flag", next.isEmpty() ? "The important goals are done" : "Start with the highlighted goal", "glass");
-        String big = "<div class=\"cm-big\"><span class=\"cm-num\">" + done + "</span><span class=\"cm-label\"><span>" + M3.esc("of") + "</span> <b>" + total + "</b> <span>" + M3.esc("goals done") + "</span></span></div>";
-        String lead = "Pick what you want to do, in your own words. Every goal is a short guide with links that open the right page and show you the right field. "
-                + "The guide reads your real settings and ticks a step off when it is really done. It never changes anything by itself.";
-        String actions = next.isEmpty()
-                ? AdmKit.link("solid", "menu_book", "Read the written docs", GuideCatalog.DOCS, "target=\"_blank\" rel=\"noopener noreferrer\"")
-                : AdmKit.link("solid", "arrow_forward", "Continue with the next goal", href(next.get(0).goal().id()), null)
-                + AdmKit.link("glass", "menu_book", "Read the written docs", GuideCatalog.DOCS, "target=\"_blank\" rel=\"noopener noreferrer\"");
-        actions += AdmKit.link("glass", "restart_alt", "Set up the pages again", "/settings?hl=page-setup", null);
-        int recommended = 0;
-        int recommendedDone = 0;
-        for (Rated r : rated) {
-            if (r.goal().recommended()) {
-                recommended++;
-                if (r.finished()) {
-                    recommendedDone++;
-                }
-            }
-        }
-        String tiles = AdmKit.tiles(
-                AdmKit.tile("flag", recommendedDone + "/" + recommended, "Important goals", recommendedDone == recommended ? "ok" : "warn", null),
-                AdmKit.tile("check_circle", Integer.toString(done), "Goals done", "ok", null),
-                AdmKit.tile("pending", Integer.toString(total - done), "Goals open", "", null));
-        b.append(AdmKit.hero("checklist", 4, eyebrow, big, lead, actions, tiles));
-
-        if (!next.isEmpty()) {
-            b.append(spotlight(next.get(0), c));
-        }
+        b.append("<section class=\"as-in cm-rise\"><div><h1>").append(M3.esc("Let Dash set everything up")).append("</h1><p>")
+                .append(M3.esc("Answer a few simple questions. Dash shows you what it will change, then does all of it with one press. You can undo it.")).append("</p>")
+                .append(AdmKit.link("solid", "auto_awesome", done == 0 ? "Start" : "Start again", PAGE + "?run=all", null)).append("</div><span class=\"as-in-ico\" aria-hidden=\"true\"><span class=\"mi fill\">auto_awesome</span></span></section>");
+        b.append("<h2 class=\"as-or\">").append(M3.esc("Or set up one thing at a time")).append("</h2>");
         int i = 2;
         for (String lane : LANES) {
             List<Rated> in = new ArrayList<>();
@@ -86,25 +71,7 @@ public final class GuideView {
             }
         }
         b.append(footer(cardHidden));
-        return AdmKit.root("guide", AdmKit.Role.PRIMARY, "", b.toString(), "guide");
-    }
-
-    private static String spotlight(Rated r, GuideContext c) {
-        Rating open = null;
-        for (Rating x : r.steps()) {
-            if (x.state() == State.OPEN && !x.step().optional()) {
-                open = x;
-                break;
-            }
-        }
-        StringBuilder b = new StringBuilder("<a class=\"cm-gd-next cm-rise\" style=\"--i:1\" href=\"" + M3.esc(href(r.goal().id())) + "\">");
-        b.append("<span class=\"cm-gd-next-ico\"><span class=\"mi fill\" aria-hidden=\"true\">").append(M3.esc(r.goal().icon())).append("</span></span>");
-        b.append("<span class=\"cm-gd-next-txt\"><small>").append(M3.esc("Next for you")).append("</small><b>").append(M3.esc(r.goal().title())).append("</b>");
-        if (open != null) {
-            b.append("<span>").append(M3.esc(open.step().title())).append("</span>");
-        }
-        b.append("</span><span class=\"cm-gd-next-go\" aria-hidden=\"true\"><span class=\"mi\">arrow_forward</span></span></a>");
-        return b.toString();
+        return AdmKit.root("guide", AdmKit.Role.PRIMARY, "", b.toString(), "guide", "assistant");
     }
 
     private static String lane(String lane, List<Rated> goals, int index) {
@@ -159,10 +126,10 @@ public final class GuideView {
         Goal g = r.goal();
         StringBuilder b = new StringBuilder();
         String eyebrow = AdmKit.chip(LANE_ICON.getOrDefault(g.group(), "flag"), g.group(), "glass")
-                + (g.recommended() ? AdmKit.chip("flag", "Important", "glass") : AdmKit.chip("tune", "Optional", "glass"))
-                + AdmKit.chip("lock_open", "The guide only opens pages and never changes a setting", "glass");
+                + (g.recommended() ? AdmKit.chip("flag", "Important", "glass") : AdmKit.chip("tune", "Optional", "glass"));
         String big = "<h1 class=\"cm-gd-title\">" + M3.esc(g.title()) + "</h1>";
-        String actions = AdmKit.button("solid", "tune", r.done() > 0 ? "Go through the setup again" : "Start the guided setup", "type=\"button\" data-setup-tour=\"" + M3.esc(g.id()) + "\"")
+        String actions = (ASSISTED.contains(g.id()) ? AdmKit.link("solid", "auto_awesome", "Let Dash set this up", PAGE + "?run=" + g.id(), null)
+                : AdmKit.button("solid", "tune", r.done() > 0 ? "Go through the setup again" : "Start the guided setup", "type=\"button\" data-setup-tour=\"" + M3.esc(g.id()) + "\""))
                 + AdmKit.link("glass", "arrow_back", "All goals", PAGE, null)
                 + AdmKit.link("glass", "menu_book", "Read the full guide", GuideCatalog.DOCS + g.docsPage(), "target=\"_blank\" rel=\"noopener noreferrer\"");
         String tiles = AdmKit.tiles(
@@ -302,34 +269,12 @@ public final class GuideView {
 
     // ------------------------------------------------------------------ dashboard card
 
-    /** The inside of the "Set up Dash" card: how far, what is next, and two ways out. Empty when there is nothing to ask. */
-    public static String card(List<Rated> rated) {
-        List<Rated> next = GuideService.next(rated);
-        if (next.isEmpty()) {
-            return "";
-        }
-        Rated first = next.get(0);
-        int total = rated.size();
-        int done = GuideService.finishedCount(rated);
-        StringBuilder b = new StringBuilder("<div class=\"gd-card\"><style>").append(CARD_CSS).append("</style>");
-        b.append("<div class=\"gd-card-bar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"").append(total).append("\" aria-valuenow=\"").append(done).append("\"><i style=\"width:")
-                .append(Math.round(100f * done / Math.max(1, total))).append("%\"></i></div>");
-        b.append("<div class=\"gd-card-line\"><b>").append(done).append("</b><span>").append(M3.esc("of")).append("</span><b>").append(total).append("</b><span>").append(M3.esc("goals done")).append("</span></div>");
-        b.append("<a class=\"gd-card-next\" href=\"").append(M3.esc(href(first.goal().id()))).append("\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">")
-                .append(M3.esc(first.goal().icon())).append("</span><span><small>").append(M3.esc("Next for you")).append("</small><b>").append(M3.esc(first.goal().title()))
-                .append("</b></span></a>");
-        b.append("<div class=\"gd-card-acts\">").append(M3.linkButton("filled", "checklist", "Open the setup guide", PAGE, null))
-                .append("<form method=\"post\" action=\"").append(PAGE).append("/dismiss\"><input type=\"hidden\" name=\"hide\" value=\"1\">")
-                .append(M3.button("text", "visibility_off", "Hide this card", "type=\"submit\"")).append("</form></div></div>");
-        return b.toString();
+    /** The invitation to the assistant at the top of the dashboard. */
+    public static String invitation() {
+        return "<section class=\"dash-start\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">auto_awesome</span><div><b>" + M3.esc("Let Dash set everything up") + "</b><p>"
+                + M3.esc("Answer a few simple questions. Dash does the rest and you can undo it.") + "</p></div><form method=\"post\" action=\"" + PAGE + "/dismiss\"><input type=\"hidden\" name=\"hide\" value=\"1\"><button type=\"submit\">"
+                + M3.esc("Not now") + "</button></form><button type=\"button\" data-dash-sheet=\"" + PAGE + "?run=all\">" + M3.esc("Start setup") + "</button></section>";
     }
-
-    private static final String CARD_CSS = ".gd-card{display:flex;flex-direction:column;gap:12px}.gd-card-bar{height:10px;border-radius:5px;background:var(--schh);overflow:hidden}"
-            + ".gd-card-bar i{display:block;height:100%;border-radius:5px;background:var(--p);transition:width .6s cubic-bezier(.2,0,0,1)}"
-            + ".gd-card-line{display:flex;align-items:baseline;gap:6px;color:var(--onv);font-size:14px}.gd-card-line b{font-size:28px;line-height:32px;color:var(--on);font-variation-settings:\"wdth\" 112}"
-            + ".gd-card-next{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:20px;background:var(--pc);color:var(--opc);text-decoration:none}"
-            + ".gd-card-next small{display:block;font-size:12px;font-weight:650;opacity:.8}.gd-card-next b{font-size:15px;line-height:20px}"
-            + ".gd-card-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.gd-card-acts form{margin:0}";
 
     // ------------------------------------------------------------------ all texts, for translation
 
@@ -351,7 +296,11 @@ public final class GuideView {
                 "Back", "Next", "Finish", "Setup finished. You can run it again at any time.", "The guided setup could not be loaded.",
                 "Go through the setup of this page step by step", "Set up", "Go through the setup again", "Start the guided setup", "Set up the pages again",
                 "More goals", "Open the setup guide", "Hide this card", "Set up Dash", "How does this work?",
-                "Hidden. You can show the card again on the setup guide page.", "The card is back on your dashboard.", "Setup guide"));
+                "Hidden. You can show the card again on the setup guide page.", "The card is back on your dashboard.", "Setup guide",
+                "Let Dash set everything up", "Answer a few simple questions. Dash does the rest and you can undo it.", "Not now", "Start setup",
+                "Answer a few simple questions. Dash shows you what it will change, then does all of it with one press. You can undo it.",
+                "Or set up one thing at a time", "Let Dash set this up", "Start", "Setup", "Close", "This could not be loaded. Try again.",
+                "You find the setup at the top of every page."));
         return t;
     }
 

@@ -74,7 +74,8 @@ public final class AutopilotStats {
     public record Group(String key, Counts counts) {
     }
 
-    public record Window(int days, Counts counts) {
+    /** The counts of one period, also split by type of problem and by kind of culprit. */
+    public record Window(int days, Counts counts, List<Group> byType, List<Group> byKind) {
     }
 
     public record Week(long start, int executed, int fixed, int notFixed, int rejected) {
@@ -99,14 +100,18 @@ public final class AutopilotStats {
         List<Outcome> actionable = new ArrayList<>();
         for (Outcome row : rows) if (row.actionable()) actionable.add(row);
         Counts total = count(actionable);
-        Counts last30 = count(between(actionable, now - 30 * DAY, now + DAY));
-        Counts prev30 = count(between(actionable, now - 60 * DAY, now - 30 * DAY));
-        Counts last90 = count(between(actionable, now - 90 * DAY, now + DAY));
-        String[] trend = trend(last30, prev30);
+        Window last30 = window(30, between(actionable, now - 30 * DAY, now + DAY));
+        Window prev30 = window(30, between(actionable, now - 60 * DAY, now - 30 * DAY));
+        Window last90 = window(90, between(actionable, now - 90 * DAY, now + DAY));
+        String[] trend = trend(last30.counts(), prev30.counts());
         boolean enough = total.fixed() + total.notFixed() >= MIN_SAMPLES;
         return new Report(now, total, groups(actionable, "type"), groups(actionable, "kind"), groups(actionable, "action"),
-                new Window(30, last30), new Window(30, prev30), new Window(90, last90), trend[0], trend[1],
+                last30, prev30, last90, trend[0], trend[1],
                 weeks(actionable, now), suggest(actionable, currentThreshold), enough, actionable.size());
+    }
+
+    private static Window window(int days, List<Outcome> rows) {
+        return new Window(days, count(rows), groups(rows, "type"), groups(rows, "kind"));
     }
 
     private static List<Outcome> between(List<Outcome> rows, long from, long to) {

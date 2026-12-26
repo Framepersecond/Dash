@@ -2,7 +2,7 @@
 
 Dash is the admin panel for your Minecraft server. These pages explain how to set up the things most servers want after the first sign-in. Each page matches one goal of the **Setup guide** inside the panel (menu entry **Setup guide**), and both are written from the same facts, so the panel and this folder never disagree.
 
-The Setup guide reads your real settings and ticks a step when it is really done. It never changes a setting by itself. A **?** button in the head of a page opens the guide that belongs to that page.
+The fastest way is the **Setup** button at the top of every page: answer a few questions, check the plan, and Dash changes the settings for you. You can undo the last run. The Setup guide shows the same goals one by one: it reads your real settings and ticks a step when it is really done. A **?** button in the head of a page opens the guide that belongs to that page.
 
 ## Start here
 

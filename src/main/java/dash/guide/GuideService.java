@@ -61,15 +61,22 @@ public final class GuideService {
 
     /** Whether this viewer may do the step: the right of the page and, for main admin steps, being the main admin. */
     public static boolean allowed(Step s, GuideContext c) {
-        if (s.mainAdmin() && !c.mainAdmin()) {
+        if (s.mainAdmin() && !maySetUp(s, c)) {
             return false;
         }
         return c.can(s.permission());
     }
 
+    /** Pages whose settings every admin may change, see {@link dash.feature.Manage}. */
+    private static final java.util.regex.Pattern SHARED = java.util.regex.Pattern.compile("^/(community-status|whitelist-applications|ban-appeals|public-support|chat-moderation|restart-schedule)\\b");
+
+    private static boolean maySetUp(Step s, GuideContext c) {
+        return c.mainAdmin() || s.href() != null && SHARED.matcher(s.href()).find() && c.manager();
+    }
+
     /** Who can do a step the viewer cannot: the main admin by name, or somebody holding the right. */
     public static String who(Step s, GuideContext c) {
-        if (s.mainAdmin() && !c.mainAdmin()) {
+        if (s.mainAdmin() && !maySetUp(s, c)) {
             String name = c.mainAdminName();
             return name.isEmpty() ? "main admin" : "main admin:" + name;
         }

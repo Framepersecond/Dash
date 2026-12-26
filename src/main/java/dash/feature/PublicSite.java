@@ -96,6 +96,11 @@ public final class PublicSite {
         return PublicAddress.info(host);
     }
 
+    /** The port players use for the public pages, without a proxy in front. */
+    public long playerPort() {
+        return servedOnPanel() ? host.configLong("port", 8080) : settings().port();
+    }
+
     /** True when the panel port answers the public pages (site off = the old behaviour, or the explicit also-on-panel switch). */
     public boolean servedOnPanel() {
         Settings s = settings();
@@ -176,6 +181,7 @@ public final class PublicSite {
         if (problem != null) {
             return new Result(false, problem);
         }
+        long before = playerPort();
         host.configSet(K + "enabled", enabled);
         host.configSet(K + "port", port);
         host.configSet(K + "bind", bindClean);
@@ -183,6 +189,7 @@ public final class PublicSite {
         host.configSet(K + "title", NameRules.line(title, 60));
         host.configSet(K + "tagline", NameRules.line(tagline, 200));
         host.configSet(K + "base-url", cleanBaseUrl(url));
+        PublicAddress.portMoved(host, before, playerPort());
         Map<String, Page> byKey = new LinkedHashMap<>();
         for (Page page : pages()) {
             byKey.put(page.key(), page);

@@ -32,6 +32,47 @@ public final class EntityMapTiles {
     public record Ground(int chunkX, int chunkZ, int[] colour, int[] height, int[] water) {
     }
 
+    /** What a block means to somebody who is to be put on it: free space, something to stand on, water, or a place that hurts. */
+    public enum Footing {
+        OPEN, GROUND, WATER, BAD
+    }
+
+    /** The answer of {@link #standing} when there is no place to stand in a column. */
+    public static final int NO_PLACE = Integer.MIN_VALUE;
+
+    private static final java.util.Set<String> HURTS = java.util.Set.of("lava", "fire", "soul_fire", "campfire", "soul_campfire", "magma_block", "cactus", "powder_snow",
+            "sweet_berry_bush", "wither_rose", "pointed_dripstone", "end_portal", "end_gateway", "nether_portal");
+
+    /** Whether nobody should be put into or onto the block with this name (without the namespace); fences and walls count because they are higher than a block. */
+    public static boolean hurts(String block) {
+        return HURTS.contains(block) || block.endsWith("_fence") || block.endsWith("_wall") || block.endsWith("_fence_gate");
+    }
+
+    /**
+     * The height for the feet of a player in one column. Under the open sky that is on top of the highest block or on the water;
+     * in a world with a {@code roof} it is the highest ground below the ceiling with two free blocks above it.
+     *
+     * @param top the highest block of the column
+     * @return {@link #NO_PLACE} when the ground hurts or there is none
+     */
+    public static int standing(int minY, int top, boolean roof, java.util.function.IntFunction<Footing> at) {
+        int free = roof ? 0 : 2;
+        for (int y = roof ? Math.min(top, ROOF_START) : top; y >= minY; y--) {
+            Footing f = at.apply(y);
+            if (f == Footing.OPEN) {
+                free++;
+            } else if (free >= 2) {
+                return f == Footing.BAD ? NO_PLACE : y + 1;
+            } else {
+                free = 0; // still in the ceiling, or a gap too low to stand in
+            }
+        }
+        return NO_PLACE;
+    }
+
+    /** Below the bedrock ceiling of the nether; the map looks for the ground from here too. */
+    private static final int ROOF_START = 122;
+
     private record Tile(byte[] png, long at) {
     }
 
@@ -42,9 +83,14 @@ public final class EntityMapTiles {
         }
     };
 
-    public synchronized byte[] cached(String world, int tx, int tz, long now) {
+    public byte[] cached(String world, int tx, int tz, long now) {
+        return cached(world, tx, tz, now, TTL_MILLIS);
+    }
+
+    /** Like {@link #cached(String, int, int, long)}, for a caller that wants the picture to be younger than {@code maxAge}. */
+    public synchronized byte[] cached(String world, int tx, int tz, long now, long maxAge) {
         Tile t = cache.get(key(world, tx, tz));
-        return t != null && now - t.at < TTL_MILLIS && now >= t.at ? t.png : null;
+        return t != null && now - t.at < Math.min(maxAge, TTL_MILLIS) && now >= t.at ? t.png : null;
     }
 
     public synchronized void store(String world, int tx, int tz, byte[] png, long now) {

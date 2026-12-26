@@ -314,6 +314,21 @@ public final class Compat {
         return n == 0 ? 0 : sum / 1_000_000.0 / n;
     }
 
+    /** 95 % of the last 100 ticks were faster than this many milliseconds; -1 when the server hides its tick times. */
+    public static double msptP95() {
+        long[] times;
+        try {
+            times = PAPER ? Bukkit.getServer().getTickTimes() : tickTimes();
+        } catch (RuntimeException | LinkageError ex) {
+            return -1;
+        }
+        if (times == null) {
+            return -1;
+        }
+        long[] known = java.util.Arrays.stream(times).filter(t -> t > 0).sorted().toArray();
+        return known.length < 20 ? -1 : known[(int) Math.min(known.length - 1, Math.floor(known.length * 0.95))] / 1_000_000.0;
+    }
+
     /** The game keeps the duration of its last 100 ticks in one long[100]; its name differs between versions, its shape does not. */
     private static long[] tickTimes() {
         if (tickTimesSearched) {

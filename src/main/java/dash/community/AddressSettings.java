@@ -49,7 +49,8 @@ final class AddressSettings {
                         + "</div><div class=\"cm-addr-result\" data-cm-addr-result role=\"status\" aria-live=\"polite\"></div>")));
         if (main) {
             b.append(AdmKit.card("admin_panel_settings", "Who may change it", "You always can. This is about the other admins.",
-                    "<input type=\"hidden\" name=\"admins_shown\" value=\"1\">" + AdminUi.checkbox("admins_may", "Admins may change the public address", host.configBoolean(StatusModule.ADMINS_MAY, true), false)));
+                    "<input type=\"hidden\" name=\"admins_shown\" value=\"1\">" + AdminUi.checkbox("admins_may", "Admins may change the public address", host.configBoolean(StatusModule.ADMINS_MAY, true), false)
+                            + AdminUi.checkbox("admins_setup", "Admins may use the whole setup and change the public pages, the chat filter and the restarts", host.configBoolean(dash.feature.Manage.KEY, true), false)));
         }
         String body = "<form class=\"cm-form\" data-cm-form action=\"" + M3.esc(savePath) + "\" method=\"post\">" + b + (edit ? AdmKit.saveBar(true) : "") + "</form>";
         return AdmKit.root("address", AdmKit.Role.PRIMARY, null, body, "community-address");
@@ -62,6 +63,6 @@ final class AddressSettings {
             "Open this panel once with the real address of your server (not localhost), for example http://play.example.de:8080. Dash learns the address from that visit. Or type the address below.",
             "Taken from the address you use for this panel. If players reach the server under another name, set it below.",
             "Example: https://paper.example.de. Write it with http:// or https://, without a path and without a password. Leave the field empty to use the detected address.",
-            "Who may change it", "You always can. This is about the other admins.", "Admins may change the public address", "The main admin has reserved changing the public address.",
+            "Who may change it", "You always can. This is about the other admins.", "Admins may change the public address", "Admins may use the whole setup and change the public pages, the chat filter and the restarts", "The main admin has reserved changing the public address.",
             "Testing...", "The address was saved.", "The address was reset to the detected one.");
 }

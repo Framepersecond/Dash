@@ -43,6 +43,7 @@ public final class FeatureRegistry {
             dash.api.ApiAccessModule::new,
             dash.mcp.McpAccessModule::new,
             dash.mfa.TwoFactorModule::new,
+            dash.neolink.OwnerLinkModule::new,
             dash.sessions.SessionsModule::new,
             dash.access.PanelAccessModule::new,
             dash.audit.AuditIntegrityModule::new,

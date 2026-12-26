@@ -115,10 +115,10 @@ public final class RestartModule implements FeatureModule {
                 Route.post(PAGE + "/now", WRITE, this::now),
                 Route.post(PAGE + "/cancel", WRITE, this::cancel),
                 Route.post(PAGE + "/skip", WRITE, this::skip),
-                Route.post(PAGE + "/settings", WRITE, this::settings).adminOnly(),
-                Route.post(PAGE + "/add", WRITE, this::add).adminOnly(),
-                Route.post(PAGE + "/remove", WRITE, this::remove).adminOnly(),
-                Route.post(PAGE + "/toggle", WRITE, this::toggle).adminOnly());
+                Route.post(PAGE + "/settings", WRITE, dash.feature.Manage.guard(this::settings)),
+                Route.post(PAGE + "/add", WRITE, dash.feature.Manage.guard(this::add)),
+                Route.post(PAGE + "/remove", WRITE, dash.feature.Manage.guard(this::remove)),
+                Route.post(PAGE + "/toggle", WRITE, dash.feature.Manage.guard(this::toggle)));
     }
 
     @Override
@@ -311,7 +311,7 @@ public final class RestartModule implements FeatureModule {
         RestartPlatform platform = fixedPlatform != null ? fixedPlatform : RestartPlatform.Holder.current();
         Optional<RestartPlatform.QuietWindow> window = platform == null ? Optional.empty() : platform.suggestedWindow();
         long now = clock.getAsLong();
-        RestartView.Model model = new RestartView.Model(e.status(), e.settings(), host.configString(RestartEngine.KEY_ZONE, ""), r.isMainAdmin(), r.can(WRITE), window, now);
+        RestartView.Model model = new RestartView.Model(e.status(), e.settings(), host.configString(RestartEngine.KEY_ZONE, ""), dash.feature.Manage.may(r), r.can(WRITE), window, now);
         return FeatureResponse.page("Restarts", OpsUi.page("restart", now, flash + RestartView.body(model)));
     }
 
@@ -377,10 +377,10 @@ public final class RestartModule implements FeatureModule {
             "Restarts", "Next restart", "Open restarts", "Status", "Restart with a countdown", "Schedules", "Maintenance window", "Settings",
             "Cancel the restart", "Cancel the restart?", "Players get a message that the restart was cancelled.", "Skip the next restart", "Do not skip",
             "Start the countdown", "Restart the server?", "Players are warned, then the server restarts.", "Countdown in seconds (0 = at once)", "Reason (audit log)",
-            "Switch off", "Switch on", "Delete", "Delete this schedule?", "On", "Off", "No schedules", "Add one below.", "Only the main admin can add schedules.",
+            "Switch off", "Switch on", "Delete", "Delete this schedule?", "On", "Off", "No schedules", "Add one below.", "Your account may not add schedules.",
             "Add a daily schedule", "Add a one-off restart", "Times (for example 04:00, 16:30)", "Days (empty = every day; for example mon,wed,fri or weekdays)",
             "Note (optional)", "Add daily schedule", "Add one-off restart", "Date and time (2026-11-01 04:00)", "Use as a weekly schedule", "Open Intelligence",
-            "No quiet window known yet", "The Intelligence page needs more player sessions.", "Only the main admin can change these settings.",
+            "No quiet window known yet", "The Intelligence page needs more player sessions.", "Your account may not change these settings.",
             "Run the scheduled restarts", "Time zone (empty = the server's zone, for example Europe/Berlin)", "Warnings before the restart (for example 10m,5m,1m,30s,10s,5s)",
             "Also show a title at or below (seconds)", "Warning text ({time} is replaced; & colour codes work)", "Countdown of the manual restart (seconds)",
             "Wait for a quiet moment before a scheduled restart", "Quiet means at most this many players online", "Wait at most this many minutes, then restart anyway",

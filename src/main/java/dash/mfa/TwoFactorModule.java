@@ -5,6 +5,9 @@ import dash.feature.FeatureHost;
 import dash.feature.FeatureModule;
 import dash.feature.FeatureRequest;
 import dash.feature.FeatureResponse;
+import dash.neolink.OwnerLinkModule;
+import dash.neolink.OwnerLinkService;
+import dash.sessions.SessionAccess;
 import dash.web.M3;
 
 import java.nio.charset.StandardCharsets;
@@ -52,7 +55,7 @@ public final class TwoFactorModule implements FeatureModule {
     @Override
     public List<Route> routes() {
         return List.of(
-                Route.get(PAGE, PERMISSION, r -> page(r.user(), r.query("m"), r.query("e") != null)),
+                Route.get(PAGE, PERMISSION, r -> page(r, r.query("m"), r.query("e") != null)),
                 Route.post(PAGE + "/totp/start", PERMISSION, this::totpStart),
                 Route.post(PAGE + "/totp/confirm", PERMISSION, this::totpConfirm),
                 Route.post(PAGE + "/totp/disable", PERMISSION, this::totpDisable),
@@ -167,6 +170,12 @@ public final class TwoFactorModule implements FeatureModule {
 
     private FeatureResponse reset(FeatureRequest r) {
         String user = r.form("user") == null ? "" : r.form("user").trim();
+        // This form asks for no password. From a session opened through NeoDash it must not strip the main admin's own second step.
+        if (user.equalsIgnoreCase(r.user()) && OwnerLinkService.originOf(SessionAccess.Holder.current(), r.user(), r.sessionId())
+                == OwnerLinkService.Origin.NEODASH) {
+            host.audit("2FA_RESET_BLOCKED", "user=" + user + " reason=neodash_session", r.user(), r.clientIp());
+            return back("neodash_session", true);
+        }
         if (user.isEmpty() || !svc().adminReset(user, r.user(), r.clientIp())) {
             return back("unknown", true);
         }
@@ -210,9 +219,11 @@ public final class TwoFactorModule implements FeatureModule {
             Map.entry("unknown", "Nothing was changed: unknown entry."),
             Map.entry("policy_saved", "The policy was saved."),
             Map.entry("no_roles", "Pick at least one role, or choose another option."),
+            Map.entry("neodash_session", "You signed in through NeoDash. Use the buttons on this page with your Dash password to remove your own second step."),
             Map.entry("reset_done", "The second factors of that user were removed."));
 
-    private FeatureResponse page(String user, String message, boolean error) {
+    private FeatureResponse page(FeatureRequest r, String message, boolean error) {
+        String user = r.user();
         TwoFactorService s = svc();
         if (s == null || user == null || user.isBlank()) {
             return FeatureResponse.page("Security", SecUi.page("security", SecUi.note("info", "info", "This page is not available right now.")));
@@ -228,6 +239,9 @@ public final class TwoFactorModule implements FeatureModule {
         StringBuilder html = new StringBuilder(24_000).append(SecUi.open("security"));
         if (message != null && MESSAGES.containsKey(message)) {
             html.append(SecUi.note(error ? "err" : "ok", error ? "error" : "check_circle", M3.esc(MESSAGES.get(message))));
+        }
+        if (main) {
+            html.append(OwnerLinkModule.notice(r.query("link")));
         }
         if (!s.usable()) {
             html.append(SecUi.note("err", "error", "The two-step verification store cannot be read. Run /dash 2fa reset-all in the server console."));
@@ -260,6 +274,9 @@ public final class TwoFactorModule implements FeatureModule {
         html.append(totpSection(user, s));
         html.append(passkeySection(user, s));
         html.append(recoverySection(user, s));
+        if (main) {
+            html.append(OwnerLinkModule.card(host, user, r.sessionId()));
+        }
         html.append("</div><aside class=\"sx-stack\">");
         if (main) {
             html.append(policySection(s)).append(resetSection(s));

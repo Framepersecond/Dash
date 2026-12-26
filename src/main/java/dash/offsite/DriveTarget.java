@@ -26,16 +26,20 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
- * Google Drive through a service account (JWT bearer grant, scope drive.file) with resumable upload. JDK HttpClient only.
- * Platform free. {@code drive.file} only sees files this application created, which is exactly what is wanted.
+ * Google Drive with resumable upload, JDK HttpClient only, platform free. Two ways: the Google account of the owner
+ * ({@link DriveAccount}, scope drive.file; Dash makes its own folder "Dash backups" and sees nothing else), or a service account
+ * (JWT bearer grant) with the id of a folder that was shared with it.
  *
- * <p>Note: a service account has no storage quota of its own. Use a folder of a shared drive (or a folder that is shared
- * with the service account on a workspace with quota); a plain "My Drive" folder of a personal account refuses uploads.
+ * <p>Note on the second way: a service account has no storage quota and cannot own files, so only a folder inside a shared drive (Google
+ * Workspace) works; every folder of a "My Drive", also a shared one, refuses uploads. Deleting old copies for good needs the
+ * role Manager in the shared drive.
  */
 public final class DriveTarget implements OffsiteTarget {
     public static final String DEFAULT_API = "https://www.googleapis.com";
     public static final long DEFAULT_CHUNK = 8L << 20;
     private static final int ATTEMPTS = 3;
+    static final String FOLDER_NAME = "Dash backups";
+    private static final String FOLDER_TYPE = "application/vnd.google-apps.folder";
 
     /** @param apiBase and {@code tokenUrl} are the real Google endpoints; only the tests and the acceptance mock override them */
     public record Config(DriveJwt.ServiceAccount account, String folderId, String apiBase, String tokenUrl, long chunkSize) {
@@ -44,7 +48,20 @@ public final class DriveTarget implements OffsiteTarget {
         }
     }
 
-    private final Config config;
+    /** Where the access token comes from. */
+    private interface Tokens {
+        String get() throws IOException;
+
+        void reject(String token);
+    }
+
+    private final String apiBase;
+    private final long chunkSize;
+    private final String tokenUrl;
+    private final DriveJwt.ServiceAccount service;
+    private final DriveAccount owner;
+    private final Tokens tokens;
+    private String folder;
     private final HttpClient client;
     private final Supplier<Instant> clock;
     private final HttpSupport.Sleeper sleeper;
@@ -58,11 +75,63 @@ public final class DriveTarget implements OffsiteTarget {
     }
 
     public DriveTarget(Config config, HttpClient client, Supplier<Instant> clock, HttpSupport.Sleeper sleeper) {
-        this.config = config;
+        this.apiBase = config.apiBase();
+        this.chunkSize = config.chunkSize();
+        this.tokenUrl = config.tokenUrl();
+        this.service = config.account();
+        this.owner = null;
+        this.folder = config.folderId();
         this.client = client;
         this.clock = clock;
         this.sleeper = sleeper;
-        this.api = URI.create(config.apiBase());
+        this.api = URI.create(apiBase);
+        this.tokens = new Tokens() {
+            @Override
+            public String get() throws IOException {
+                return serviceToken();
+            }
+
+            @Override
+            public void reject(String refused) {
+                forget(refused);
+            }
+        };
+    }
+
+    /** The Drive of the owner's own Google account; the folder is found or created at the first use. */
+    DriveTarget(DriveAccount owner, long chunkSize, HttpClient client, HttpSupport.Sleeper sleeper) {
+        this.apiBase = owner.google().hosts().api();
+        this.chunkSize = new Config(null, "", apiBase, "", chunkSize).chunkSize();
+        this.tokenUrl = "";
+        this.service = null;
+        this.owner = owner;
+        this.client = client;
+        this.clock = Instant::now;
+        this.sleeper = sleeper;
+        this.api = URI.create(apiBase);
+        this.tokens = new Tokens() {
+            @Override
+            public String get() throws IOException {
+                return owner.token();
+            }
+
+            @Override
+            public void reject(String refused) {
+                owner.reject(refused);
+            }
+        };
+    }
+
+    private static final java.util.regex.Pattern FOLDER_URL = java.util.regex.Pattern.compile("(?:/folders/|[?&]id=)([A-Za-z0-9_-]{10,100})(?=[/?&#]|$)");
+
+    /** The folder id in {@code value}: an address of drive.google.com is cut down to its id, everything else is only trimmed. */
+    public static String folderId(String value) {
+        String v = value == null ? "" : value.trim();
+        if (!v.startsWith("https://drive.google.com/") && !v.startsWith("drive.google.com/")) {
+            return v;
+        }
+        java.util.regex.Matcher m = FOLDER_URL.matcher(v);
+        return m.find() ? m.group(1) : v;
     }
 
     public static String folderProblem(String folderId) {
@@ -71,20 +140,26 @@ public final class DriveTarget implements OffsiteTarget {
 
     @Override
     public String describe() {
-        return "Google Drive folder " + config.folderId() + " (" + config.account().clientEmail() + ")";
+        return owner != null ? "Google Drive folder \"" + FOLDER_NAME + "\"" : "Google Drive folder " + folder + " (" + service.clientEmail() + ")";
     }
 
     // ------------------------------------------------------------------ token
 
-    private synchronized String accessToken() throws IOException {
+    private synchronized void forget(String refused) {
+        if (refused != null && refused.equals(token)) {
+            token = null;
+        }
+    }
+
+    private synchronized String serviceToken() throws IOException {
         Instant now = clock.get();
         if (token != null && now.isBefore(tokenExpires.minusSeconds(60))) {
             return token;
         }
-        String jwt = DriveJwt.jwt(config.account(), config.tokenUrl(), now.getEpochSecond(), 3000);
+        String jwt = DriveJwt.jwt(service, tokenUrl, now.getEpochSecond(), 3000);
         String form = "grant_type=" + URLEncoder.encode("urn:ietf:params:oauth:grant-type:jwt-bearer", StandardCharsets.UTF_8)
                 + "&assertion=" + URLEncoder.encode(jwt, StandardCharsets.UTF_8);
-        HttpResponse<String> r = HttpSupport.withRetry(() -> client.send(HttpRequest.newBuilder(URI.create(config.tokenUrl())).timeout(Duration.ofSeconds(30))
+        HttpResponse<String> r = HttpSupport.withRetry(() -> client.send(HttpRequest.newBuilder(URI.create(tokenUrl)).timeout(Duration.ofSeconds(30))
                 .header("Content-Type", "application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString(form)).build(),
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)), ATTEMPTS, sleeper);
         if (r.statusCode() / 100 != 2) {
@@ -112,11 +187,82 @@ public final class DriveTarget implements OffsiteTarget {
         }
     }
 
-    private HttpRequest.Builder authed(String url) throws IOException {
-        return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(10)).header("Authorization", "Bearer " + accessToken());
+    /** Adds method, body and headers to a request that already has its address and token. */
+    private interface Shape {
+        HttpRequest.Builder apply(HttpRequest.Builder b);
     }
 
-    private static TargetException failure(String what, HttpResponse<String> r) {
+    /** One authorised request with retries; a refused token is replaced once. */
+    private HttpResponse<String> call(String url, Shape shape) throws IOException {
+        for (int turn = 0; ; turn++) {
+            String[] used = new String[1];
+            HttpResponse<String> r = HttpSupport.withRetry(() -> {
+                used[0] = tokens.get();
+                return client.send(shape.apply(authed(url, used[0])).build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            }, ATTEMPTS, sleeper);
+            if (r.statusCode() != 401 || turn > 0) {
+                return r;
+            }
+            tokens.reject(used[0]);
+        }
+    }
+
+    private static HttpRequest.Builder authed(String url, String token) {
+        return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofMinutes(10)).header("Authorization", "Bearer " + token);
+    }
+
+    // ------------------------------------------------------------------ the folder of the owner's account
+
+    /** The folder id. In the owner's Drive the remembered folder is used while it exists; else Dash finds its folder or makes it. */
+    private synchronized String folder() throws IOException {
+        if (folder != null) {
+            return folder;
+        }
+        String known = owner.folder();
+        if (known.matches("[A-Za-z0-9_-]{5,200}")) {
+            HttpResponse<String> r = call(apiBase + "/drive/v3/files/" + known + "?fields=" + URLEncoder.encode("id,trashed", StandardCharsets.UTF_8), HttpRequest.Builder::GET);
+            if (r.statusCode() == 200 && !Boolean.TRUE.equals(object(r).get("trashed"))) {
+                folder = known;
+                return known;
+            }
+            if (r.statusCode() != 200 && r.statusCode() != 404) {
+                throw failure("Opening the folder", r);
+            }
+        }
+        String mark = owner.installation();
+        String q = "mimeType='" + FOLDER_TYPE + "' and trashed=false and appProperties has { key='dash' and value='" + mark + "' }";
+        HttpResponse<String> found = call(apiBase + "/drive/v3/files?q=" + URLEncoder.encode(q, StandardCharsets.UTF_8) + "&fields=" + URLEncoder.encode("files(id)", StandardCharsets.UTF_8), HttpRequest.Builder::GET);
+        if (found.statusCode() != 200) {
+            throw failure("Opening the folder", found);
+        }
+        List<Object> files = McpJson.asArray(object(found).get("files"));
+        Map<String, Object> first = files == null || files.isEmpty() ? null : McpJson.asObject(files.get(0));
+        if (first == null) {
+            String body = "{\"name\":" + McpJson.quote(FOLDER_NAME) + ",\"mimeType\":" + McpJson.quote(FOLDER_TYPE) + ",\"appProperties\":{\"dash\":" + McpJson.quote(mark) + "}}";
+            HttpResponse<String> made = call(apiBase + "/drive/v3/files?fields=id", b -> b.header("Content-Type", "application/json; charset=UTF-8").POST(HttpRequest.BodyPublishers.ofString(body)));
+            if (made.statusCode() / 100 != 2) {
+                throw failure("Creating the folder", made);
+            }
+            first = object(made);
+        }
+        String id = String.valueOf(first.get("id"));
+        if (!id.matches("[A-Za-z0-9_-]{5,200}")) {
+            throw new TargetException("Google returned an unreadable answer.", true);
+        }
+        owner.folder(id);
+        folder = id;
+        return id;
+    }
+
+    private static Map<String, Object> object(HttpResponse<String> r) throws TargetException {
+        try {
+            return McpJson.parseObject(r.body());
+        } catch (McpJson.ParseException ex) {
+            throw new TargetException("Google returned an unreadable answer.", true);
+        }
+    }
+
+    private TargetException failure(String what, HttpResponse<String> r) {
         String message = "";
         try {
             Object error = McpJson.parseObject(r.body()).get("error");
@@ -128,7 +274,7 @@ public final class DriveTarget implements OffsiteTarget {
         }
         int status = r.statusCode();
         String detail = status == 401 ? "not authorised (token refused)" : status == 403 ? "access denied" + (message.isEmpty() ? "" : ": " + message)
-                : status == 404 ? "folder or file not found (is the folder shared with the service account?)" : (message.isEmpty() ? "HTTP " + status : message);
+                : status == 404 ? owner != null ? "file not found" : "folder or file not found (is the folder shared with the service account?)" : (message.isEmpty() ? "HTTP " + status : message);
         return new TargetException(what + " failed: " + detail, HttpSupport.transientStatus(status));
     }
 
@@ -140,12 +286,12 @@ public final class DriveTarget implements OffsiteTarget {
         Map<String, List<String>> found = new LinkedHashMap<>();
         String page = null;
         for (int i = 0; i < 200; i++) {
-            String q = "'" + config.folderId() + "' in parents and trashed=false and name contains 'backup_'";
-            String url = config.apiBase() + "/drive/v3/files?q=" + URLEncoder.encode(q, StandardCharsets.UTF_8)
+            String q = "'" + folder() + "' in parents and trashed=false and name contains 'backup_'";
+            String url = apiBase + "/drive/v3/files?q=" + URLEncoder.encode(q, StandardCharsets.UTF_8)
                     + "&fields=" + URLEncoder.encode("nextPageToken,files(id,name,size,modifiedTime)", StandardCharsets.UTF_8)
                     + "&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true"
                     + (page == null ? "" : "&pageToken=" + URLEncoder.encode(page, StandardCharsets.UTF_8));
-            HttpResponse<String> r = HttpSupport.withRetry(() -> client.send(authed(url).GET().build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)), ATTEMPTS, sleeper);
+            HttpResponse<String> r = call(url, HttpRequest.Builder::GET);
             if (r.statusCode() / 100 != 2) {
                 throw failure("Listing the folder", r);
             }
@@ -212,11 +358,10 @@ public final class DriveTarget implements OffsiteTarget {
             throw new TargetException("Not a backup object name.", false);
         }
         long size = Files.size(file);
-        String meta = "{\"name\":" + McpJson.quote(name) + ",\"parents\":[" + McpJson.quote(config.folderId()) + "]}";
-        HttpResponse<String> init = HttpSupport.withRetry(() -> client.send(authed(config.apiBase() + "/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true")
+        String meta = "{\"name\":" + McpJson.quote(name) + ",\"parents\":[" + McpJson.quote(folder()) + "]}";
+        HttpResponse<String> init = call(apiBase + "/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true", b -> b
                 .header("Content-Type", "application/json; charset=UTF-8").header("X-Upload-Content-Type", "application/octet-stream")
-                .header("X-Upload-Content-Length", String.valueOf(size)).POST(HttpRequest.BodyPublishers.ofString(meta)).build(),
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)), ATTEMPTS, sleeper);
+                .header("X-Upload-Content-Length", String.valueOf(size)).POST(HttpRequest.BodyPublishers.ofString(meta)));
         if (init.statusCode() / 100 != 2) {
             throw failure("Starting the upload", init);
         }
@@ -233,7 +378,7 @@ public final class DriveTarget implements OffsiteTarget {
         try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ)) {
             long offset = 0;
             while (offset < size) {
-                long length = Math.min(config.chunkSize(), size - offset);
+                long length = Math.min(chunkSize, size - offset);
                 ByteBuffer buffer = ByteBuffer.allocate((int) length);
                 while (buffer.hasRemaining()) {
                     if (channel.read(buffer, offset + buffer.position()) < 0) {
@@ -271,16 +416,19 @@ public final class DriveTarget implements OffsiteTarget {
         if (found.isEmpty()) {
             throw new TargetException("The object does not exist.", false);
         }
-        String url = config.apiBase() + "/drive/v3/files/" + found.get(0) + "?alt=media&supportsAllDrives=true";
+        String url = apiBase + "/drive/v3/files/" + found.get(0) + "?alt=media&supportsAllDrives=true";
         IOException last = null;
         for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
             try {
-                HttpResponse<InputStream> r = client.send(authed(url).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+                String used = tokens.get();
+                HttpResponse<InputStream> r = client.send(authed(url, used).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
                 try (InputStream body = r.body()) {
                     if (r.statusCode() / 100 != 2) {
                         String text = new String(body.readNBytes(8192), StandardCharsets.UTF_8);
                         TargetException ex = failure("Download", new S3Shim(r.statusCode(), text));
-                        if (!ex.retryable()) {
+                        if (r.statusCode() == 401 && attempt == 1) {
+                            tokens.reject(used);
+                        } else if (!ex.retryable()) {
                             throw ex;
                         }
                         last = ex;
@@ -327,8 +475,7 @@ public final class DriveTarget implements OffsiteTarget {
     @Override
     public void delete(String name) throws IOException {
         for (String id : idsOf(name)) {
-            HttpResponse<String> r = HttpSupport.withRetry(() -> client.send(authed(config.apiBase() + "/drive/v3/files/" + id + "?supportsAllDrives=true").DELETE().build(),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)), ATTEMPTS, sleeper);
+            HttpResponse<String> r = call(apiBase + "/drive/v3/files/" + id + "?supportsAllDrives=true", HttpRequest.Builder::DELETE);
             if (r.statusCode() / 100 != 2 && r.statusCode() != 404) {
                 throw failure("Deleting the file", r);
             }

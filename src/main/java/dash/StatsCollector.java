@@ -1,5 +1,11 @@
 package dash;
 
+import dash.graphs.GraphEvents;
+import dash.graphs.GraphHistory;
+import dash.graphs.GraphPoint;
+import dash.graphs.GraphView;
+import dash.graphs.JvmProbe;
+import dash.graphs.SessionCounter;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -7,31 +13,38 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.util.LinkedList;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 public class StatsCollector {
 
-    private static final int MAX_SAMPLES = 60_480;
     private static final int SAMPLE_INTERVAL_TICKS = 200;
+    private static final int PERSIST_EVERY_SAMPLES = 60; // every 10 minutes at one sample per 10 s
+    private static final long EVENT_CACHE_MS = 20_000L;
 
     private final JavaPlugin plugin;
     private final String dashVersion;
-    private final List<StatsSample> history = new CopyOnWriteArrayList<>();
+    private final GraphHistory history = new GraphHistory();
+    private final GraphEvents events;
     private BukkitTask task;
+    private int samplesSincePersist = 0;
+    private long lastSampleAt = 0;
+    private boolean playersFilled = false;
+    // the counts of the last sample that reached the server thread: a hanging server must not look like an empty one
+    private volatile int[] lastCounts = {0, 0, 0, -1};
+    private List<GraphEvents.Event> cachedEvents = List.of();
+    private boolean cachedNames;
+    private long cachedEventsAt = 0;
 
     public StatsCollector(JavaPlugin plugin) {
         this.plugin = plugin;
         this.dashVersion = plugin.getDescription() != null ? plugin.getDescription().getVersion() : "unknown";
+        this.events = new GraphEvents(plugin.getDataFolder().toPath().resolve("graph-events.json"));
     }
-
-    private static final int PERSIST_EVERY_SAMPLES = 60; // every 10 minutes at one sample per 10 s
-    private static final int PERSIST_POINTS = 2_000;
-    private int samplesSincePersist = 0;
 
     public void start() {
         loadPersisted();
+        events.started(System.currentTimeMillis(), JvmProbe.startedAt());
         task = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::collectSample, SAMPLE_INTERVAL_TICKS,
                 SAMPLE_INTERVAL_TICKS);
     }
@@ -41,6 +54,7 @@ public class StatsCollector {
             task.cancel();
         }
         persist();
+        events.stopped(System.currentTimeMillis(), JvmProbe.startedAt());
     }
 
     private java.nio.file.Path persistFile() {
@@ -54,55 +68,74 @@ public class StatsCollector {
             if (!java.nio.file.Files.isRegularFile(file) || java.nio.file.Files.size(file) > 16L * 1024L * 1024L) {
                 return;
             }
-            String text = java.nio.file.Files.readString(file, java.nio.charset.StandardCharsets.UTF_8);
-            com.google.gson.JsonElement root = com.google.gson.JsonParser.parseString(text);
-            if (!root.isJsonArray()) {
-                return;
-            }
-            long oldest = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(7);
-            List<StatsSample> loaded = new java.util.ArrayList<>();
-            for (com.google.gson.JsonElement element : root.getAsJsonArray()) {
-                if (!element.isJsonObject()) continue;
-                com.google.gson.JsonObject o = element.getAsJsonObject();
-                long t = o.has("t") ? o.get("t").getAsLong() : 0L;
-                if (t < oldest) continue;
-                loaded.add(new StatsSample(t, num(o, "tps"), num(o, "mspt"), (long) num(o, "ram"), (long) num(o, "ramMax"),
-                        num(o, "cpuUsage"), (int) num(o, "ow"), (int) num(o, "nether"), (int) num(o, "end"), dashVersion));
-            }
-            loaded.sort(java.util.Comparator.comparingLong(sample -> sample.timestamp));
-            synchronized (history) {
-                history.addAll(0, loaded);
-            }
+            history.restore(GraphHistory.fromFile(
+                    java.nio.file.Files.readString(file, java.nio.charset.StandardCharsets.UTF_8), System.currentTimeMillis()));
         } catch (Exception ex) {
             plugin.getLogger().warning("Graph history could not be restored: " + ex.getMessage());
         }
     }
 
-    private static double num(com.google.gson.JsonObject o, String key) {
-        return o.has(key) && o.get(key).isJsonPrimitive() ? o.get(key).getAsDouble() : 0.0d;
-    }
-
     /** Writes a down-sampled copy of the history (temp file, then atomic move). */
-    private void persist() {
+    private synchronized void persist() {
         try {
-            java.nio.file.Path file = persistFile();
-            java.nio.file.Files.createDirectories(file.getParent());
-            java.nio.file.Path temp = file.resolveSibling("server-graphs.json.tmp");
-            java.nio.file.Files.writeString(temp,
-                    getHistoryJson(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(7), PERSIST_POINTS),
-                    java.nio.charset.StandardCharsets.UTF_8);
-            try {
-                java.nio.file.Files.move(temp, file, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
-                java.nio.file.Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            }
+            GraphEvents.writeAtomically(persistFile(), history.toFile(System.currentTimeMillis(), dashVersion));
         } catch (Exception ex) {
             plugin.getLogger().warning("Graph history could not be saved: " + ex.getMessage());
         }
     }
 
+    /** History of an older Dash has no player counts; the recorded sessions know them. Runs once, off the game thread. */
+    private void fillPlayersOnce() {
+        if (playersFilled) {
+            return;
+        }
+        playersFilled = true;
+        try {
+            if (Dash.getPlayerDataManager() != null) {
+                history.fillPlayers(SessionCounter.of(
+                        Dash.getPlayerDataManager().sessionSpans(System.currentTimeMillis() - GraphHistory.KEEP), System.currentTimeMillis()));
+            }
+        } catch (RuntimeException ex) {
+            plugin.getLogger().fine("Player counts of older graph samples stay unknown: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Everything that happened in the recorded week, for the time axis. {@code withNames}: the viewer may read the audit log, so
+     * the names of changed plugins and settings are included.
+     */
+    public synchronized List<GraphEvents.Event> events(boolean withNames) {
+        long now = System.currentTimeMillis();
+        if (now - cachedEventsAt < EVENT_CACHE_MS && cachedNames == withNames) {
+            return cachedEvents;
+        }
+        long from = now - GraphHistory.KEEP;
+        List<GraphEvents.Event> out = new java.util.ArrayList<>(events.since(from));
+        if (Dash.getBackupManager() != null) {
+            Dash.getBackupManager().listBackups().stream().filter(b -> b.timestamp() >= from)
+                    .forEach(b -> out.add(new GraphEvents.Event(b.timestamp(), GraphEvents.Kind.BACKUP, "")));
+        }
+        if (Dash.getAuditDataManager() != null) {
+            Dash.getAuditDataManager().entriesSince(from, GraphEvents.auditActions(), 400).forEach(a -> {
+                GraphEvents.Event e = GraphEvents.fromAudit(a.timestamp(), a.action(), a.details(), withNames);
+                if (e != null) {
+                    out.add(e);
+                }
+            });
+        }
+        cachedEvents = GraphEvents.tidy(out);
+        cachedNames = withNames;
+        cachedEventsAt = now;
+        return cachedEvents;
+    }
+
+    /** Everything the graphs page draws for one range, see {@link GraphView}. */
+    public String viewJson(String range, boolean withNames) {
+        return GraphView.build(history.all(), events(withNames), range, System.currentTimeMillis()).toString();
+    }
+
     private void collectSample() {
+        fillPlayersOnce();
         double tps = 20.0;
         double mspt = 0.0;
 
@@ -125,38 +158,15 @@ public class StatsCollector {
         long freeMem = Runtime.getRuntime().freeMemory() / 1024 / 1024;
         long usedMem = totalMem - freeMem;
 
-        double cpuPercent = 0.0;
-        try {
-            java.lang.management.OperatingSystemMXBean osBean = java.lang.management.ManagementFactory
-                    .getOperatingSystemMXBean();
-            if (osBean instanceof com.sun.management.OperatingSystemMXBean) {
-                double load = ((com.sun.management.OperatingSystemMXBean) osBean).getSystemCpuLoad();
-                cpuPercent = (load < 0.0) ? 0.0 : (load * 100.0);
-            }
-        } catch (Exception e) {
-            // Ignore fallback to 0.0
-        }
+        int[] counts = countsOnServerThread();
+        long now = System.currentTimeMillis();
+        // the timer runs in ticks: while the server lags one sample covers more than ten seconds
+        int seconds = lastSampleAt == 0 ? GraphPoint.RAW_SECONDS
+                : (int) Math.max(1, Math.min(GraphHistory.MAX_SAMPLE_SECONDS, Math.round((now - lastSampleAt) / 1000.0)));
+        lastSampleAt = now;
 
-        int[] worldChunks = collectWorldChunksOnServerThread();
-
-        StatsSample sample = new StatsSample(
-                System.currentTimeMillis(),
-                tps,
-                mspt,
-                usedMem,
-                maxMem,
-                cpuPercent,
-                worldChunks[0],
-                worldChunks[1],
-                worldChunks[2],
-                dashVersion);
-
-        synchronized (history) {
-            history.add(sample);
-            while (history.size() > MAX_SAMPLES) {
-                history.remove(0);
-            }
-        }
+        history.add(GraphPoint.sample(now, seconds, tps, mspt, Compat.msptP95(), usedMem, JvmProbe.ramAfterGc(), maxMem,
+                JvmProbe.cpu(), JvmProbe.cpuOwn(), counts[3], counts[0], counts[1], counts[2]));
         if (++samplesSincePersist >= PERSIST_EVERY_SAMPLES) {
             samplesSincePersist = 0;
             persist();
@@ -164,26 +174,38 @@ public class StatsCollector {
     }
 
     public List<StatsSample> getHistory() {
-        return new LinkedList<>(history);
+        List<StatsSample> out = new LinkedList<>();
+        for (GraphPoint p : history.all()) {
+            out.add(new StatsSample(p, dashVersion));
+        }
+        return out;
     }
 
     public StatsSample getLatest() {
-        if (history.isEmpty()) {
+        GraphPoint last = history.latest();
+        if (last == null) {
             return new StatsSample(System.currentTimeMillis(), 20.0, 0, 0, 0, 0.0, 0, 0, 0, dashVersion);
         }
-        return history.get(history.size() - 1);
+        return new StatsSample(last, dashVersion);
     }
 
-    private int[] collectWorldChunksOnServerThread() {
+    /** Loaded chunks of the three dimensions and the number of players; the last known values when the server does not answer. */
+    private int[] countsOnServerThread() {
         if (!Bukkit.isPrimaryThread()) {
             try {
-                Future<int[]> future = Bukkit.getScheduler().callSyncMethod(plugin, this::collectWorldChunks);
-                return future.get(750, TimeUnit.MILLISECONDS);
+                Future<int[]> future = Bukkit.getScheduler().callSyncMethod(plugin, this::counts);
+                lastCounts = future.get(750, TimeUnit.MILLISECONDS);
             } catch (Exception ignored) {
-                return new int[] { 0, 0, 0 };
+                // keep the last counts
             }
+            return lastCounts;
         }
-        return collectWorldChunks();
+        return counts();
+    }
+
+    private int[] counts() {
+        int[] chunks = collectWorldChunks();
+        return new int[] { chunks[0], chunks[1], chunks[2], Bukkit.getOnlinePlayers().size() };
     }
 
     private int[] collectWorldChunks() {
@@ -215,74 +237,37 @@ public class StatsCollector {
         return getHistoryJson(System.currentTimeMillis() - TimeUnit.HOURS.toMillis(1), 600);
     }
 
+    /**
+     * Each output point stands for one or more samples and keeps the worst values of the group (lowest TPS, highest MSPT/RAM/CPU), so
+     * a short lag spike is not thinned away on the longer ranges.
+     */
     public String getHistoryJson(long sinceEpochMillis, int maxPoints) {
         StringBuilder json = new StringBuilder("[");
-        List<StatsSample> samples = getHistory();
-        samples.removeIf(sample -> sample.timestamp < sinceEpochMillis);
-        int limit = Math.max(1, Math.min(maxPoints, 2_000));
-        int step = Math.max(1, (int) Math.ceil(samples.size() / (double) limit));
-        boolean wrote = false;
-        // Each output point stands for `step` samples and keeps the worst values of the group (lowest TPS, highest
-        // MSPT/RAM/CPU), so a short lag spike is not thinned away on the longer ranges.
-        for (int i = 0; i < samples.size(); i += step) {
-            int end = Math.min(samples.size(), i + step);
-            StatsSample point = step == 1 ? samples.get(i) : worstOf(samples.subList(i, end));
-            if (wrote)
+        for (GraphPoint point : GraphHistory.thin(history.since(sinceEpochMillis), Math.max(1, Math.min(maxPoints, 2_000)))) {
+            if (json.length() > 1)
                 json.append(",");
-            json.append(point.toJson());
-            wrote = true;
+            json.append(point.toJson(dashVersion));
         }
-        json.append("]");
-        return json.toString();
+        return json.append("]").toString();
     }
 
-    private StatsSample worstOf(List<StatsSample> group) {
-        StatsSample last = group.get(group.size() - 1);
-        double tps = last.tps;
-        double mspt = last.mspt;
-        long ram = last.ramUsed;
-        double cpu = last.cpuUsage;
-        for (StatsSample sample : group) {
-            tps = Math.min(tps, sample.tps);
-            mspt = Math.max(mspt, sample.mspt);
-            ram = Math.max(ram, sample.ramUsed);
-            cpu = Math.max(cpu, sample.cpuUsage);
-        }
-        return new StatsSample(last.timestamp, tps, mspt, ram, last.ramMax, cpu, last.overworldChunks,
-                last.netherChunks, last.endChunks, last.dashVersion);
-    }
-
-    public static class StatsSample {
-        public final long timestamp;
-        public final double tps;
-        public final double mspt;
-        public final long ramUsed;
-        public final long ramMax;
-        public final double cpuUsage;
-        public final int overworldChunks;
-        public final int netherChunks;
-        public final int endChunks;
+    /** One sample as the rest of the panel reads it: a {@link GraphPoint} plus the version of Dash. */
+    public static class StatsSample extends GraphPoint {
         public final String dashVersion;
 
         public StatsSample(long timestamp, double tps, double mspt, long ramUsed, long ramMax, double cpuUsage,
                 int overworldChunks, int netherChunks, int endChunks, String dashVersion) {
-            this.timestamp = timestamp;
-            this.tps = tps;
-            this.mspt = mspt;
-            this.ramUsed = ramUsed;
-            this.ramMax = ramMax;
-            this.cpuUsage = cpuUsage;
-            this.overworldChunks = overworldChunks;
-            this.netherChunks = netherChunks;
-            this.endChunks = endChunks;
+            this(GraphPoint.sample(timestamp, GraphPoint.RAW_SECONDS, tps, mspt, -1, ramUsed, -1, ramMax, cpuUsage, -1, -1,
+                    overworldChunks, netherChunks, endChunks), dashVersion);
+        }
+
+        StatsSample(GraphPoint point, String dashVersion) {
+            super(point);
             this.dashVersion = dashVersion == null ? "unknown" : dashVersion;
         }
 
         public String toJson() {
-            return String.format(java.util.Locale.ROOT,
-                    "{\"t\":%d,\"tps\":%.2f,\"mspt\":%.2f,\"ram\":%d,\"ramMax\":%d,\"cpuUsage\":%.2f,\"ow\":%d,\"nether\":%d,\"end\":%d,\"dashVersion\":\"%s\"}",
-                    timestamp, tps, mspt, ramUsed, ramMax, cpuUsage, overworldChunks, netherChunks, endChunks,
-                    dashVersion.replace("\\", "\\\\").replace("\"", "\\\""));
+            return toJson(dashVersion);
         }
     }
 }

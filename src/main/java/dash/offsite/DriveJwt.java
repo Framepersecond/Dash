@@ -17,7 +17,11 @@ import java.util.Map;
  * Platform free. The private key never leaves this class except as a signature.
  */
 public final class DriveJwt {
-    public static final String SCOPE = "https://www.googleapis.com/auth/drive.file";
+    /**
+     * The full Drive scope: with {@code drive.file} a service account does not see the folder a person made and shared with it. The
+     * account has no files of its own and reaches only what is shared with it.
+     */
+    public static final String SCOPE = "https://www.googleapis.com/auth/drive";
     public static final String DEFAULT_TOKEN_URL = "https://oauth2.googleapis.com/token";
 
     private DriveJwt() {

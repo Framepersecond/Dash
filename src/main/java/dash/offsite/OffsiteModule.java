@@ -90,6 +90,9 @@ public final class OffsiteModule implements FeatureModule {
                 Route.post(PAGE + "/save", WRITE, this::save).adminOnly(),
                 Route.post(PAGE + "/passphrase", WRITE, this::passphrase).adminOnly(),
                 Route.post(PAGE + "/check", WRITE, this::check).adminOnly(),
+                Route.post(PAGE + "/google/connect", WRITE, r -> google(r, s -> s.googleConnect(r.form("client_id"), r.form("client_secret"), "1".equals(r.form("published")), r.user()))).adminOnly(),
+                Route.post(PAGE + "/google/cancel", WRITE, r -> google(r, s -> s.googleCancel(r.user()))).adminOnly(),
+                Route.post(PAGE + "/google/disconnect", WRITE, r -> google(r, s -> s.googleDisconnect(r.user()))).adminOnly(),
                 Route.post(PAGE + "/upload", RUN, this::upload).adminOnly(),
                 Route.post(PAGE + "/test", RUN, this::test).adminOnly());
     }
@@ -100,7 +103,11 @@ public final class OffsiteModule implements FeatureModule {
             OffsiteService s = service;
             return s == null ? FeatureResponse.error(503, "Not running")
                     : FeatureResponse.json(dash.mcp.McpJson.write(s.status()));
-        }));
+        }), ApiEndpoint.get("google", WRITE, r -> {
+            // only "is it still waiting": the code and every credential stay out of it
+            OffsiteService s = service;
+            return s == null ? FeatureResponse.error(503, "Not running") : FeatureResponse.json("{\"waiting\":" + s.driveAccount().view().waiting() + "}");
+        }).adminOnly());
     }
 
     @Override
@@ -134,6 +141,31 @@ public final class OffsiteModule implements FeatureModule {
         return FeatureResponse.redirect(PAGE + "?msg=" + java.net.URLEncoder.encode(r.message(), StandardCharsets.UTF_8) + (r.ok() ? "" : "&e=1"));
     }
 
+    /**
+     * As {@link #back(OffsiteService.Result)}, but a form of the setup guide returns to the guide: to the next step when it
+     * worked, to the same step when not. The step comes from the form and is only used when it is a known one.
+     */
+    private FeatureResponse back(FeatureRequest r, OffsiteService.Result result) {
+        String here = OffsiteGuide.step(r.form("guide"));
+        if (here == null) {
+            return back(result);
+        }
+        String to = PAGE + "?step=" + (result.ok() ? OffsiteGuide.next(here) : here);
+        if (!result.ok()) {
+            to += "&e=1&msg=" + java.net.URLEncoder.encode(result.message(), StandardCharsets.UTF_8);
+            if (OffsiteGuide.target(r.form("target")) != null) {
+                to += "&target=" + r.form("target");
+            }
+            if (OffsiteGuide.provider(r.form("guide_provider")) != null) {
+                to += "&provider=" + r.form("guide_provider");
+            }
+            if (OffsiteGuide.way(r.form("drive_way")) != null) {
+                to += "&way=" + r.form("drive_way");
+            }
+        }
+        return FeatureResponse.redirect(to);
+    }
+
     private OffsiteService.Result unavailable() {
         return new OffsiteService.Result(false, "Offsite backups are not running.");
     }
@@ -143,7 +175,20 @@ public final class OffsiteModule implements FeatureModule {
         if (s == null) {
             return back(unavailable());
         }
-        return back(s.saveSettings(r.formParams(), r.user()));
+        OffsiteService.Result saved = s.saveSettings(r.formParams(), r.user());
+        if (saved.ok() && "1".equals(r.form("first_upload")) && "1".equals(r.form("enabled"))) {
+            return back(firstUpload(s, r));
+        }
+        return back(r, saved);
+    }
+
+    /** The last step of the guide: offsite copies are on now; the newest backup is copied at once when there is one. */
+    private OffsiteService.Result firstUpload(OffsiteService s, FeatureRequest r) {
+        if (s.newestBackupBytes() == 0L || !limiter.allow()) {
+            return OffsiteService.Result.ok("Offsite copies are on. The next backup is copied by itself.");
+        }
+        host.audit("OFFSITE_UPLOAD_REQUESTED", "guide", r.user(), r.clientIp());
+        return s.uploadNow(r.user());
     }
 
     private FeatureResponse passphrase(FeatureRequest r) {
@@ -152,9 +197,9 @@ public final class OffsiteModule implements FeatureModule {
             return back(unavailable());
         }
         if (!limiter.allow()) {
-            return back(new OffsiteService.Result(false, "Too many attempts. Wait a few minutes."));
+            return back(r, new OffsiteService.Result(false, "Too many attempts. Wait a few minutes."));
         }
-        return back(s.savePassphrase(r.form("passphrase"), r.form("passphrase2"), "1".equals(r.form("stored")), "1".equals(r.form("replace")), r.user()));
+        return back(r, s.savePassphrase(r.form("passphrase"), r.form("passphrase2"), "1".equals(r.form("stored")), "1".equals(r.form("replace")), r.user()));
     }
 
     private FeatureResponse check(FeatureRequest r) {
@@ -163,9 +208,22 @@ public final class OffsiteModule implements FeatureModule {
             return back(unavailable());
         }
         if (!limiter.allow()) {
-            return back(new OffsiteService.Result(false, "Too many attempts. Wait a few minutes."));
+            return back(r, new OffsiteService.Result(false, "Too many attempts. Wait a few minutes."));
         }
-        return back(s.checkTarget(r.user()));
+        OffsiteService.Result checked = s.checkTarget(r.user());
+        // the guide draws the result of the check itself, with the advice, so no message is needed
+        return OffsiteGuide.step(r.form("guide")) != null ? FeatureResponse.redirect(PAGE + "?step=test") : back(checked);
+    }
+
+    /** The three buttons of the Google sign-in; all of them return to the step of the guide that shows the state. */
+    private FeatureResponse google(FeatureRequest r, Function<OffsiteService, OffsiteService.Result> action) {
+        OffsiteService s = service;
+        if (s == null) {
+            return back(unavailable());
+        }
+        OffsiteService.Result result = limiter.allow() ? action.apply(s) : new OffsiteService.Result(false, "Too many attempts. Wait a few minutes.");
+        String to = PAGE + "?step=details&target=drive&way=google";
+        return FeatureResponse.redirect(result.ok() && !r.path().endsWith("/disconnect") ? to : to + (result.ok() ? "" : "&e=1") + "&msg=" + java.net.URLEncoder.encode(result.message(), StandardCharsets.UTF_8));
     }
 
     private FeatureResponse upload(FeatureRequest r) {
@@ -238,10 +296,22 @@ public final class OffsiteModule implements FeatureModule {
         StringBuilder html = new StringBuilder();
         String msg = r.query("msg");
         if (msg != null && !msg.isBlank()) {
-            html.append(OpsUi.flash(msg.length() > 400 ? msg.substring(0, 400) : msg, r.query("e") != null));
+            String shown = msg.length() > 400 ? msg.substring(0, 400) : msg;
+            html.append(OpsUi.flash(shown, r.query("e") != null));
+            if (admin && r.query("e") != null) {
+                html.append(OffsiteGuide.adviceBox(OffsiteAdvice.of(s.settings(), shown)));
+            }
         }
         OffsiteStore store = s.store();
-        html.append(OffsiteView.body(new OffsiteView.Model(s.status(), s.settings(), admin, store.hasSecret(OffsiteStore.S3_SECRET), store.hasSecret(OffsiteStore.DRIVE_KEY), System.currentTimeMillis())));
+        if (admin) {
+            OffsiteGuide.Model guide = new OffsiteGuide.Model(s, r.query("target"), r.query("provider"), r.query("way"), System.currentTimeMillis());
+            String step = OffsiteGuide.step(r.query("step"));
+            if (step != null || OffsiteGuide.leads(guide)) {
+                html.append(OffsiteGuide.body(guide, step == null ? OffsiteGuide.resume(guide) : step));
+                return FeatureResponse.page("Offsite backups", OpsUi.page("offsite", System.currentTimeMillis(), html.toString()));
+            }
+        }
+        html.append(OffsiteView.body(new OffsiteView.Model(s.status(), s.settings(), admin, store.hasSecret(OffsiteStore.S3_SECRET), store.hasSecret(OffsiteStore.DRIVE_KEY), s.driveAccount().view(), System.currentTimeMillis())));
         return FeatureResponse.page("Offsite backups", OpsUi.page("offsite", System.currentTimeMillis(), html.toString()));
     }
 
@@ -301,7 +371,7 @@ public final class OffsiteModule implements FeatureModule {
             "Save passphrase", "Replace passphrase", "Save settings", "Download Decrypt.java", "Not ready", "On, not ready", "Given up", "Queued", "Retrying",
             "Set", "Missing", "None", "Failed", "OK", "On", "Off", "Folder", "S3-compatible storage", "Google Drive", "When and how long", "Automatic restore test",
             "New passphrase", "Repeat the passphrase", "Where do the backups go?", "Secret key", "Prefix (optional, like a folder)", "Region", "Bucket",
-            "Hours between uploads (schedule mode)", "Keep the newest N copies (0 = no limit)", "Also keep copies younger than N days (0 = off)",
+            
             "Bandwidth cap in KB/s (0 = unlimited)", "Every N days", "Offsite backups are on", "Test the newest offsite backup automatically",
             "Path-style addressing (needed for MinIO and most self-hosted storage)", "Local or NAS folder", "Google Drive (service account)",
             "Only the main admin can change the offsite settings, the passphrase and the credentials.", "This page is not available right now.",
@@ -311,12 +381,13 @@ public final class OffsiteModule implements FeatureModule {
             "I stored my passphrase elsewhere (password manager or paper), not only on this server.",
             "Replace the current passphrase. Older offsite backups stay encrypted with the old one and need it to be opened.",
             "Alert the staff (Discord audit webhook and in-game) when an upload or a restore test fails",
-            "A service account has no storage space of its own: use a folder on a shared drive, or one shared with the account. The key is stored encrypted and never shown.",
             "Offsite files end in .zip.dbe. You can open them without this panel: download the single-file decryptor, install any Java 11 or newer, and run:",
             "The result is the normal backup .zip. Use - instead of the passphrase to be asked on the console, or set DASH_OFFSITE_PASSPHRASE.",
             "Open offsite backups", "Not running.", "Last upload OK", "Last upload failed", "Restore test passed", "Restore test FAILED"));
 
     static {
         TEXTS.addAll(OffsiteView.texts());
+        TEXTS.addAll(OffsiteGuide.texts());
+        TEXTS.addAll(OffsiteAdvice.texts());
     }
 }

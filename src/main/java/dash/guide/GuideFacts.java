@@ -22,6 +22,49 @@ public interface GuideFacts {
         return "";
     }
 
+    // ------------------------------------------------------------------ what the setup assistant may change
+    // A platform that cannot do one of these keeps the default; the assistant then leaves that question out.
+
+    /** Switches the server whitelist. */
+    default void whitelist(boolean on) {
+        throw new UnsupportedOperationException();
+    }
+
+    /** Hours between two automatic backups, 0 when they are off, -1 when this platform cannot tell. */
+    default int backupHours() {
+        return -1;
+    }
+
+    default void backupHours(int hours) {
+        throw new UnsupportedOperationException();
+    }
+
+    /** The page selection ("minimal", "normal", "full"), null when this platform has none. */
+    default String menu() {
+        return null;
+    }
+
+    default void menu(String profile) {
+        throw new UnsupportedOperationException();
+    }
+
+    /** The feature switches a page selection sets, with their current values. */
+    default java.util.Map<String, Boolean> menuFlags() {
+        return java.util.Map.of();
+    }
+
+    default boolean webhookAllowed(String url) {
+        return false;
+    }
+
+    /** Adds a Discord webhook; false when it is there already. */
+    default boolean addWebhook(String url, java.util.List<String> events) {
+        return false;
+    }
+
+    default void removeWebhook(String url) {
+    }
+
     /** The facts of the running platform; an object that knows nothing until the server installs its own. */
     final class Holder {
         private static final GuideFacts NONE = new GuideFacts() {

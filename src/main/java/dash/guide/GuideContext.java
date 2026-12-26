@@ -69,6 +69,11 @@ public final class GuideContext {
         return permission == null || permission.isEmpty() || host.hasPermission(user, permission);
     }
 
+    /** The main admin, or an admin while the main admin has not reserved it. */
+    public boolean manager() {
+        return dash.feature.Manage.may(host, user);
+    }
+
     public boolean mainAdmin() {
         return host.isMainAdmin(user);
     }

@@ -714,7 +714,6 @@ public class HtmlTemplate {
                 + "\n</div></div>"
                 + bottomBar(nav)
                 + "</div>"
-                + releaseIntroduction(currentPath)
                 + (fab.isEmpty() ? "" : mobileFab())
                 + fab
                 + searchIndex(nav)
@@ -722,31 +721,6 @@ public class HtmlTemplate {
                 + boot()
                 + "</div>\n"
                 + "</body></html>";
-    }
-
-    /** One-time "what's new" dialog for this release, styled like the design's dialogs. */
-    private static String releaseIntroduction(String currentPath) {
-        if (currentPath == null || currentPath.equals("/login") || currentPath.equals("/setup") || currentPath.equals("/register")) return "";
-        String tile = "<div style='background:var(--bg);border-radius:20px;padding:14px 16px'><div style='font-size:15px;font-weight:650'>%s</div><div style='margin-top:4px;font-size:13px;line-height:18px;color:var(--onv)'>%s</div></div>";
-        return "<div id='dash-release-intro' class='hidden' role='dialog' aria-modal='true' aria-labelledby='dash-release-title' style='position:absolute;inset:0;z-index:62;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.45)'>"
-                + "<section style='width:100%;max-width:560px;max-height:100%;overflow:auto;background:var(--sch);color:var(--on);border-radius:32px;padding:28px 24px 20px;display:flex;flex-direction:column;gap:16px;box-shadow:0 20px 60px rgba(0,0,0,.4);box-sizing:border-box'>"
-                + "<div style='display:flex;align-items:center;gap:16px'>" + M3.shapeIcon(0, 64, "var(--tc)", "var(--otc)", "palette", 30, false)
-                + "<div><div style='font-size:12px;font-weight:700;letter-spacing:.6px;color:var(--p)'>DASH " + M3.esc(dashVersion()) + "</div>"
-                + "<h2 id='dash-release-title' style='margin:2px 0 0;font-size:28px;line-height:36px;font-weight:700;font-variation-settings:\"wdth\" 115'>Every page, redrawn</h2></div></div>"
-                + "<p style='margin:0;font-size:15px;line-height:22px;color:var(--onv)'>Each page now has its own layout, and your players get their own pages for applications, appeals and support.</p>"
-                + "<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px'>"
-                + String.format(tile, "Decide faster", "Applications, appeals and tickets with quick replies and undo.")
-                + String.format(tile, "Run it from the game", "The /dash command opens menus for the tools you use most.")
-                + String.format(tile, "See problems early", "Security check, lag detective and the restart timeline.")
-                + "</div><div style='display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:8px'>"
-                + "<button type='button' data-release-close style='height:48px;padding:0 20px;border:0;border-radius:24px;background:transparent;color:var(--p);font-size:15px;font-weight:600;cursor:pointer' style-hover='background:var(--schh)'>Continue</button>"
-                + "<a href='/' data-release-close class='m3b' style='height:48px;padding:0 24px;border-radius:16px;background:var(--p);color:var(--op);font-size:15px;font-weight:600;display:inline-flex;align-items:center;gap:8px' style-hover='border-radius:24px'><span class='material-symbols-rounded' style='font-size:20px'>space_dashboard</span>Open the dashboard</a>"
-                + "</div></section></div>"
-                + releaseIntroductionScript("dash-release-intro-" + dashVersion());
-    }
-
-    private static String releaseIntroductionScript(String storageKey) {
-        return "<script>(function(){var key='" + storageKey.replaceAll("[^A-Za-z0-9._-]", "") + "',layer=document.getElementById('dash-release-intro');if(!layer)return;var cookieKey=key.replace(/[^A-Za-z0-9_-]/g,'_'),seen=false;try{seen=localStorage.getItem(key)==='1';}catch(e){}if(!seen){seen=document.cookie.split(';').some(function(value){return value.trim()===cookieKey+'=1';});}if(seen)return;var remember=function(){try{localStorage.setItem(key,'1');}catch(e){}document.cookie=cookieKey+'=1; Max-Age=31536000; Path=/; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');};remember();layer.classList.remove('hidden');layer.classList.add('flex');var reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches,card=layer.querySelector('section');if(!reduce&&layer.animate){layer.animate([{opacity:0},{opacity:1}],{duration:250,easing:'ease-out'});if(card)card.animate([{opacity:0,transform:'scale(.84) translateY(16px)'},{opacity:1,transform:'none'}],{duration:500,easing:'cubic-bezier(.38,1.21,.22,1)'});}var prev=document.activeElement,button=layer.querySelector('button');if(button)button.focus();var trap=function(e){if(e.key!=='Tab')return;var f=[].slice.call(layer.querySelectorAll('button,a[href]'));if(!f.length)return;var first=f[0],last=f[f.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}};document.addEventListener('keydown',trap);var closed=false,close=function(){if(closed)return;closed=true;remember();var done=function(){layer.classList.add('hidden');layer.classList.remove('flex');document.removeEventListener('keydown',trap);if(prev&&prev.focus){try{prev.focus();}catch(e){}}};if(!reduce&&layer.animate){layer.animate([{opacity:1},{opacity:0}],{duration:150,easing:'cubic-bezier(.3,0,1,1)'}).finished.then(done,done);}else done();};layer.querySelectorAll('[data-release-close]').forEach(function(el){el.addEventListener('click',close);});layer.addEventListener('click',function(e){if(e.target===layer)close();});document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});})();</script>";
     }
 
     /** Full-page frame for login, setup and waiting room (design: Login screen). */

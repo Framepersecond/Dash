@@ -125,6 +125,14 @@ public final class PublicAddress {
         return clean(scheme.toLowerCase(Locale.ROOT) + "://" + authority);
     }
 
+    /** The public pages moved to another port: the learned address follows. One without the old port belongs to a proxy and stays. */
+    static void portMoved(FeatureHost host, long from, long to) {
+        String known = clean(host.configString(DETECTED_KEY, ""));
+        if (from != to && known.endsWith(":" + from)) {
+            host.configSet(DETECTED_KEY, known.substring(0, known.length() - Long.toString(from).length()) + to);
+        }
+    }
+
     /** Sortable rank of an address: who saw it (main admin before ADMIN), a name before an IP, a public before a private address. */
     static String score(String address, boolean mainAdmin) {
         String name = "";

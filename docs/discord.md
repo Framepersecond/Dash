@@ -2,6 +2,8 @@
 
 Dash posts into a Discord channel: starts and stops, warnings, sign-in requests, Autopilot actions. You choose per webhook which events it receives: `audit`, `chat`, `server_start_stop`, `console_warnings`, `sso_requests` and `autopilot`.
 
+**The quick way:** press **Setup** at the top of any page in the panel (or *Let Dash set this up* on this goal in the Setup guide). Answer the questions, check the plan and press *Set it all up*. The steps below do the same by hand and explain the details.
+
 ## Steps
 
 1. **Create a webhook in Discord.** In Discord open the channel settings, *Integrations*, *Webhooks*, create one and copy its URL. It must be an address on `discord.com`.

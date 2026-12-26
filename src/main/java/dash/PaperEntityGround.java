@@ -5,14 +5,18 @@ import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.ChunkSnapshot;
 import org.bukkit.Color;
+import org.bukkit.HeightMap;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.Waterlogged;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -33,8 +37,9 @@ final class PaperEntityGround {
         this.plugin = plugin;
     }
 
+    /** The loaded chunks of a world; null when the server thread did not get to it in time. */
     long[] loaded(String world) {
-        long[] r = hop(done -> {
+        return hop(done -> {
             World w = Bukkit.getWorld(world);
             Chunk[] chunks = w == null ? new Chunk[0] : w.getLoadedChunks();
             long[] out = new long[chunks.length];
@@ -43,7 +48,6 @@ final class PaperEntityGround {
             }
             done.complete(out);
         });
-        return r == null ? new long[0] : r;
     }
 
     List<EntityMapTiles.Ground> read(String world, int chunkX, int chunkZ, int size) {
@@ -62,6 +66,34 @@ final class PaperEntityGround {
             out.add(top(s, copy.minY, copy.maxY, copy.roof, colours));
         }
         return out;
+    }
+
+    /** Where somebody can stand in this column; null when its chunk is not loaded or the server thread did not get to it in time. */
+    Integer standing(String world, int x, int z) {
+        return hop(done -> {
+            World w = Bukkit.getWorld(world);
+            if (w == null || !w.isChunkLoaded(x >> 4, z >> 4)) {
+                done.complete(null);
+                return;
+            }
+            done.complete(EntityMapTiles.standing(w.getMinHeight(), w.getHighestBlockYAt(x, z, HeightMap.WORLD_SURFACE),
+                    w.getEnvironment() == World.Environment.NETHER, y -> footing(w.getBlockAt(x, y, z))));
+        });
+    }
+
+    private static EntityMapTiles.Footing footing(Block b) {
+        String name = b.getType().name().toLowerCase(Locale.ROOT);
+        if (EntityMapTiles.hurts(name)) {
+            return EntityMapTiles.Footing.BAD;
+        }
+        if (!b.isPassable()) {
+            return EntityMapTiles.Footing.GROUND;
+        }
+        boolean wet = switch (name) {
+            case "water", "bubble_column", "kelp", "kelp_plant", "seagrass", "tall_seagrass" -> true;
+            default -> b.getBlockData() instanceof Waterlogged l && l.isWaterlogged();
+        };
+        return wet ? EntityMapTiles.Footing.WATER : EntityMapTiles.Footing.OPEN;
     }
 
     private interface Task<T> {

@@ -661,7 +661,6 @@ final class ChatModerationTest {
         platform.known.put("Alex", U2);
         ChatModerationModule module = new ChatModerationModule(clock::get, platform);
         try {
-            check(module.routes().stream().filter(r -> r.path().endsWith("/enable")).allMatch(r -> r.mainAdminOnly()), "enabling is main-admin-only");
             check(module.routes().stream().allMatch(r -> r.permission().startsWith("dash.web.chatmod.")), "every route has a chat moderation permission");
             check(module.apiEndpoints().stream().allMatch(a -> a.methods().equals(Set.of("GET")) && a.permission().equals(ChatModerationModule.READ)), "API is read only");
             module.onEnable(h.host);
@@ -671,8 +670,11 @@ final class ChatModerationTest {
             check(page.body().contains("Chat is open") && page.body().contains("Switch on"), "off by default, the main admin sees the switch");
             check(!ChatPlatform.Hooks.active(), "hooks inactive while off");
             check(ChatPlatform.Hooks.check(new ChatEngine.Msg(U1, "Steve", "darn it", "", false, false)).allowed(), "nothing is filtered while off");
+            h.host.configSet(dash.feature.Manage.KEY, false);
+            check(OpsTestKit.call(module, "POST", "/chat-moderation/enable", Map.of(), form("on", "1"), "mod", false).status() == 403 && !ChatPlatform.Hooks.active(), "only the main admin may enable it once that is reserved");
             FeatureResponse nonAdmin = OpsTestKit.call(module, "GET", "/chat-moderation", Map.of(), Map.of(), "mod", false);
-            check(nonAdmin.body().contains("Only the main admin can switch"), "others see no switch");
+            check(nonAdmin.body().contains("Your account may not switch"), "others see no switch");
+            h.host.configSet(dash.feature.Manage.KEY, true);
             // enable
             FeatureResponse on = OpsTestKit.call(module, "POST", "/chat-moderation/enable", Map.of(), form("on", "1"));
             check(on.body().contains("m=enabled") && ChatPlatform.Hooks.active() && h.audited("CHAT_MOD_ENABLED") && !h.notes.isEmpty(), "enabled, audited, staff told");

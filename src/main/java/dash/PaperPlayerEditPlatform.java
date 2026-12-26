@@ -1009,6 +1009,11 @@ final class PaperPlayerEditPlatform implements PlayerEditPlatform {
     }
 
     @Override
+    public Integer standing(String world, int x, int z) {
+        return ground.standing(world, x, z);
+    }
+
+    @Override
     public List<DeathSpot> deathSpots() {
         return onMain(() -> {
             List<DeathSpot> out = new ArrayList<>();

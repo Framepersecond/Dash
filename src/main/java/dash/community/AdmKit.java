@@ -327,7 +327,7 @@ public final class AdmKit {
     /** The sticky bar at the end of a settings form. */
     public static String saveBar(boolean admin) {
         if (!admin) {
-            return "<div class=\"cm-ro\"><span class=\"mi\">lock</span>Only the main admin can change these settings.</div>";
+            return "<div class=\"cm-ro\"><span class=\"mi\">lock</span>Your account may not change these settings.</div>";
         }
         return "<div class=\"cm-savebar\" data-cm-savebar data-state=\"clean\"><span class=\"txt\"><span class=\"mi\" aria-hidden=\"true\">edit_note</span><span data-cm-savetext>Unsaved changes</span></span>"
                 + button("text", "undo", "Discard", "type=\"button\" data-cm-discard") + button("filled", "save", "Save settings", "data-cm-save") + "</div>";

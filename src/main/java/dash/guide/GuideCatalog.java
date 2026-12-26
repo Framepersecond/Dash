@@ -54,7 +54,7 @@ public final class GuideCatalog {
         return step("site", "Give your public pages their own door",
                 "Switch on \"Serve the public pages on their own port\" on the tab \"Public website\". Without it the public pages are served by the panel "
                         + "port, the same door your staff use. With it they get port 8081 (you can change it) and the panel stays hidden from visitors. "
-                        + "Only the main admin can change this.",
+                        + "Admins can change this.",
                 "/community-status?hl=site_enabled", "Open the public website settings", "dash.web.status.read", true, true,
                 c -> c.siteOn() ? State.DONE : State.OPEN);
     }
@@ -127,7 +127,7 @@ public final class GuideCatalog {
                         publicSite(),
                         publicAddress(),
                         step("apply-on", "Accept applications on the public page",
-                                "On the page Whitelist applications open the tab \"Settings\" and switch on \"Accept applications on the public page\". Only the main admin can do this. "
+                                "On the page Whitelist applications open the tab \"Settings\" and switch on \"Accept applications on the public page\". Admins can do this. "
                                         + "Until then the page answers \"not found\".",
                                 "/whitelist-applications?hl=enabled", "Open Whitelist applications", "dash.web.applications.read", true, false, feature("whitelist-apply")),
                         step("apply-hint", "Tell unknown players where to apply",
@@ -150,7 +150,7 @@ public final class GuideCatalog {
                         publicSite(),
                         publicAddress(),
                         step("status-on", "Switch the status page on",
-                                "On the page Status page open the tab \"Page and widgets\" and switch on the page. Only the main admin can do this.",
+                                "On the page Status page open the tab \"Page and widgets\" and switch on the page. Admins can do this.",
                                 "/community-status?hl=enabled", "Open the status page settings", "dash.web.status.read", true, false, feature("community-status")),
                         step("status-widgets", "Choose what visitors see",
                                 "Each widget (players online, TPS, uptime, incidents, maintenance, the badge) has its own switch. Nothing is shown that you did not switch on.",
@@ -174,7 +174,7 @@ public final class GuideCatalog {
                         publicSite(),
                         publicAddress(),
                         step("appeals-on", "Accept appeals on the public page",
-                                "On the page Ban appeals open the tab \"Settings\" and switch on \"Accept appeals on the public page\". Only the main admin can do this.",
+                                "On the page Ban appeals open the tab \"Settings\" and switch on \"Accept appeals on the public page\". Admins can do this.",
                                 "/ban-appeals?hl=enabled", "Open Ban appeals", "dash.web.appeals.read", true, false, feature("ban-appeals")),
                         step("appeals-hint", "Tell banned players where to appeal",
                                 "With \"join_hint\" on (the default) a banned player is told in the kick message where to appeal.",
@@ -200,7 +200,7 @@ public final class GuideCatalog {
                         publicSite(),
                         publicAddress(),
                         step("tickets-on", "Accept tickets on the public page",
-                                "On the page Public tickets switch on \"enabled\" and save. Only the main admin can do this. The player report form of the same page opens together with it.",
+                                "On the page Public tickets switch on \"enabled\" and save. Admins can do this. The player report form of the same page opens together with it.",
                                 "/public-support?hl=enabled", "Open Public tickets", "dash.web.players.moderate", true, false, feature("public-support")),
                         step("tickets-notify", "Get told about new tickets",
                                 "With \"notify\" on (the default) staff get a notification for each new ticket. You can also add a Discord message, see \"Get a message in Discord\".",
@@ -223,7 +223,7 @@ public final class GuideCatalog {
                         + "(modelled on USK and PEGI, not an official rating). Tricks like leetspeak and spacing are seen through, and your own rules always stay yours.",
                 List.of(
                         step("chat-on", "Switch chat moderation on",
-                                "Open Chat moderation and use the switch at the top. Only the main admin can switch it on or off.",
+                                "Open Chat moderation and use the switch at the top. Admins can switch it on or off.",
                                 "/chat-moderation", "Open Chat moderation", "dash.web.chatmod.read", true, false, feature("chat-moderation")),
                         step("chat-presets", "Pick languages and who plays",
                                 "On the tab \"Presets\" choose the chat languages, the age level and how strict the filter is, then save. Your own rules are not touched.",
@@ -241,7 +241,7 @@ public final class GuideCatalog {
                         new Cause("A harmless word is caught",
                                 "Add it to \"Always allow\" on the tab \"Presets\", or lower the strictness. \"Strict\" can also hit words that only contain a bad word."),
                         new Cause("Nothing happens at all",
-                                "Chat moderation is switched off until the main admin switches it on. The top of the page shows the state.")),
+                                "Chat moderation is switched off until an admin switches it on. The top of the page shows the state.")),
                 List.of("/chat-moderation"), "chat-moderation.md");
     }
 
@@ -319,26 +319,26 @@ public final class GuideCatalog {
                                 "On the page Minecraft Settings press \"Backup now\" in the backups card and choose a schedule (for example every 24 hours). Dash keeps the newest copies (10 unless you change it).",
                                 "/settings?hl=backup-schedule", "Open Minecraft Settings", "dash.web.backups.read", false, false, c -> c.hasLocalBackup() ? State.DONE : State.OPEN),
                         step("backup-target", "Choose where the copy goes",
-                                "On the page Offsite backups choose a folder, S3 or Google Drive. Only the main admin can save the settings.",
-                                "/offsite", "Open Offsite backups", "dash.web.backups.read", true, false,
+                                "The setup guide on the page Offsite backups shows every button for a folder or NAS, S3 storage and Google Drive. S3 storage suits most servers; Google Drive works with every Google account, also gmail.com.",
+                                "/offsite?step=where", "Open the setup guide", "dash.web.backups.read", true, false,
                                 c -> c.isSet("features.offsite.target") ? State.DONE : State.OPEN),
                         step("backup-pass", "Set and confirm the passphrase",
                                 "Copies are encrypted before they leave this machine. Choose a passphrase and write it down: without it nobody can open a copy, not even you.",
-                                "/offsite?hl=passphrase", "Open the passphrase", "dash.web.backups.read", true, false,
+                                "/offsite?step=passphrase&hl=passphrase", "Open the passphrase", "dash.web.backups.read", true, false,
                                 c -> c.bool("features.offsite.passphrase-confirmed", false) ? State.DONE : State.OPEN),
                         step("backup-on", "Switch offsite backups on",
-                                "After the target and passphrase are ready, switch the feature on and press \"Upload newest backup now\" once.",
-                                "/offsite", "Open Offsite backups", "dash.web.backups.read", true, false, feature("offsite")),
+                                "Test the connection in the setup guide first. The last step switches offsite backups on and sends the newest backup at once.",
+                                "/offsite?step=test", "Test the connection", "dash.web.backups.read", true, false, feature("offsite")),
                         step("backup-test", "Prove that a copy can be restored",
                                 "Press \"Test now\" in the restore test: Dash downloads a copy, decrypts and checks it. A backup nobody tested is a hope, not a backup.",
                                 "/offsite", "Open Offsite backups", "dash.web.backups.read", true, true, ALWAYS_INFO)),
                 List.of(),
                 List.of(new Cause("\"Check target\" fails",
-                                "For a folder: the path must exist and Dash must be allowed to write there. For S3: endpoint, bucket and keys; for local S3 servers keep path-style on."),
+                                "The setup guide tells you below the result what to do. For a folder: Dash must be allowed to write there. For S3: endpoint, region, bucket and keys must belong together. For Google Drive: connect it again when Google has ended the connection, and check that the app is \"In production\" at Google."),
                         new Cause("No backup is created",
                                 "Check the schedule on Minecraft Settings (\"Off\" means only manual) and that the disk has room."),
                         new Cause("A copy cannot be opened",
-                                "The passphrase must be exactly the one you confirmed. The page Offsite backups has a decrypt tool that runs in your browser.")),
+                                "The passphrase must be exactly the one you confirmed. The page Offsite backups has a small decrypt program to download (Decrypt.java) that opens a copy without the panel.")),
                 List.of("/offsite"), "backups.md");
     }
 
@@ -401,7 +401,7 @@ public final class GuideCatalog {
                                 "", "", null, false, false,
                                 c -> c.facts().restartMode().isEmpty() ? State.INFO : (c.facts().restartMode().equals("stop-only") ? State.OPEN : State.DONE)),
                         step("restart-add", "Add a schedule",
-                                "On the page Restarts add a schedule (daily at a time, on weekdays, or once). Only the main admin can change the schedule.",
+                                "On the page Restarts add a schedule (daily at a time, on weekdays, or once). Admins can change the schedule.",
                                 "/restart-schedule", "Open Restarts", "dash.web.restart.read", true, false, c -> c.restartSchedules() > 0 ? State.DONE : State.OPEN),
                         step("restart-on", "Switch scheduled restarts on",
                                 "Schedules do nothing until the main switch is on.",

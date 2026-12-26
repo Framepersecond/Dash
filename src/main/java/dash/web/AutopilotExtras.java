@@ -117,7 +117,15 @@ public final class AutopilotExtras {
         counts(out, r.previous30().counts());
         out.append(",\"last90\":");
         counts(out, r.last90().counts());
-        out.append("},\"trend\":{\"direction\":").append(M3.json(r.trend())).append(",\"text\":").append(M3.json(r.trendText()))
+        out.append("},\"periods\":{\"30\":{\"byType\":");
+        groups(out, r.last30().byType());
+        out.append(",\"byKind\":");
+        groups(out, r.last30().byKind());
+        out.append("},\"90\":{\"byType\":");
+        groups(out, r.last90().byType());
+        out.append(",\"byKind\":");
+        groups(out, r.last90().byKind());
+        out.append("}},\"trend\":{\"direction\":").append(M3.json(r.trend())).append(",\"text\":").append(M3.json(r.trendText()))
                 .append("},\"weeks\":[");
         boolean first = true;
         for (AutopilotStats.Week week : r.weeks()) {

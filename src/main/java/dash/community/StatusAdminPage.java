@@ -69,7 +69,7 @@ final class StatusAdminPage {
         String eyebrow = AdmKit.chip("public", set.enabled() ? "Page is public" : "Page is off", "glass")
                 + AdmKit.chip(set.badge() ? "image" : "hide_image", set.badge() ? "Badge is on" : "Badge is off", "glass");
         String lead = set.enabled() ? "This is what visitors see right now: the colour of the page follows the state of the server. Open incidents change it."
-                : "The page is switched off. Nobody can see it until the main admin turns it on under Page and widgets.";
+                : "The page is switched off. Nobody can see it until an admin turns it on under Page and widgets.";
         StringBuilder actions = new StringBuilder();
         if (set.enabled()) {
             actions.append(AdmKit.link("solid", "open_in_new", "Open the page", url, "target=\"_blank\" rel=\"noopener noreferrer\""));

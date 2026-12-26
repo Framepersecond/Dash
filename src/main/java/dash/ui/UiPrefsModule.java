@@ -39,7 +39,7 @@ public final class UiPrefsModule implements FeatureModule {
     private static volatile String defaultAccent = "";
 
     private volatile FeatureHost host;
-    private final Object lock = new Object();
+    private static final Object lock = new Object();
 
     /** The accent the main admin chose for everybody ("" = built-in cyan). Safe for an HTML attribute. */
     public static String defaultAccent() {
@@ -150,6 +150,34 @@ public final class UiPrefsModule implements FeatureModule {
         return FeatureResponse.json("{\"ok\":true,\"defaultAccent\":" + FeatureResponse.quote(accent) + "}");
     }
 
+    /**
+     * The account {@code from} was merged into {@code to}: settings {@code to} never chose are taken over, the rest is
+     * dropped. {@code dir} is the data folder of this module.
+     */
+    public static void adoptUser(Path dir, String from, String to) throws IOException {
+        Path f = dir.resolve(FILE);
+        synchronized (lock) {
+            if (!Files.isRegularFile(f)) {
+                return;
+            }
+            Properties p = new Properties();
+            try (InputStream in = Files.newInputStream(f)) {
+                p.load(in);
+            }
+            boolean changed = false;
+            for (String field : List.of(".nav", ".accent")) {
+                String value = (String) p.remove(key(from) + field);
+                if (value != null) {
+                    p.putIfAbsent(key(to) + field, value);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                write(p, f);
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ storage
 
     private static String key(String user) {
@@ -206,18 +234,21 @@ public final class UiPrefsModule implements FeatureModule {
         return p;
     }
 
+    private static void write(Properties p, Path f) throws IOException {
+        Path tmp = f.resolveSibling(FILE + ".tmp");
+        try (OutputStream out = Files.newOutputStream(tmp)) {
+            p.store(out, "Dash interface preferences per user (navigation layout, accent color)");
+        }
+        try {
+            Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException atomicFailed) {
+            Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
     private boolean store(Properties p) {
         try {
-            Path f = file();
-            Path tmp = f.resolveSibling(FILE + ".tmp");
-            try (OutputStream out = Files.newOutputStream(tmp)) {
-                p.store(out, "Dash interface preferences per user (navigation layout, accent color)");
-            }
-            try {
-                Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (IOException atomicFailed) {
-                Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
-            }
+            write(p, file());
             return true;
         } catch (IOException ex) {
             FeatureHost h = host;

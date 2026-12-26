@@ -53,7 +53,7 @@ public class DashboardPage {
         long upSec = ManagementFactory.getRuntimeMXBean().getUptime() / 1000L;
 
         StringBuilder html = new StringBuilder(24_000);
-        html.append("<div data-screen-label=\"Dashboard\" style=\"display:flex;flex-direction:column;gap:16px\">");
+        html.append("<div data-screen-label=\"Dashboard\" style=\"display:flex;flex-direction:column;gap:16px\">").append(dash.guide.GuideModule.invitation());
 
         // ---------------------------------------------------------------- row 1
         html.append("<div style=\"display:flex;flex-wrap:wrap;gap:16px\">");
@@ -64,8 +64,8 @@ public class DashboardPage {
                 .append("<div style=\"display:flex;gap:8px;flex-wrap:wrap;position:relative\">")
                 .append("<span style=\"height:32px;padding:0 14px;border-radius:16px;background:var(--bg);color:var(--on);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600\"><span class=\"material-symbols-rounded\" style=\"font-size:18px\">dns</span>")
                 .append(M3.esc(HtmlTemplate.platformLabel())).append("</span>")
-                .append("<span style=\"height:32px;padding:0 14px;border-radius:16px;border:1px solid var(--opc);display:flex;align-items:center;font-size:13px;font-weight:600;box-sizing:border-box\">Dash ")
-                .append(M3.esc(HtmlTemplate.dashVersion())).append("</span></div>")
+                .append("<a href=\"/whats-new\" title=\"What's new\" data-new-chip style=\"min-height:0!important;color:inherit;text-decoration:none;height:32px;padding:0 14px;border-radius:16px;border:1px solid var(--opc);display:flex;align-items:center;font-size:13px;font-weight:600;box-sizing:border-box\">Dash ")
+                .append(M3.esc(HtmlTemplate.dashVersion())).append("</a></div>")
                 .append("<div style=\"position:relative\"><div style=\"font-size:14px;font-weight:600;letter-spacing:.4px\">Server status</div>")
                 .append("<div style=\"display:flex;align-items:center;gap:14px\">")
                 .append("<span data-hero-busy hidden><m3-loader size=\"44\" color=\"currentColor\"></m3-loader></span>")

@@ -45,7 +45,7 @@ final class ChatUi {
             "The message goes through unchanged. Only a line is written to the log (Live feed).", "Test a message", "Test", "No rule or protection reacts to this text.", "Offending messages", "Time", "Player", "Rule", "Message", "Action", "Score",
             "Blocked", "Rapid joins", "Last hit", "Open", "Search players", "Search", "Nobody looks suspicious.", "Mute", "Unmute", "Warn", "Kick", "Ban",
             "Reason", "Minutes", "Send warning", "Mute for", "Staff actions", "Currently muted", "Nobody is muted.", "Mute a player", "Player name",
-            "Pause", "Category", "All categories", "Filter text", "Save settings", "Only the main admin can switch chat moderation on or off.",
+            "Pause", "Category", "All categories", "Filter text", "Save settings", "Your account may not switch chat moderation on or off.",
             "Messages blocked in 24 hours", "Players muted now", "Rules active", "Entries in the log", "Players tracked in memory", "Last offences",
             "Kicked players see the reason", "Timeline", "No entries.", "Back to the list", "This player has no entries in the log.",
             "Banned players cannot rejoin until the ban is lifted.", "Expression rules can freeze a chat when written badly. They are limited and tested, and only the main admin can add them.",
@@ -249,14 +249,14 @@ final class ChatUi {
         Map<String, Object> d = m.describe();
         String chip = AdpUi.chip(on ? "On" : "Off", on ? "ok" : "neutral", on ? "check_circle" : "do_not_disturb_on");
         String actions;
-        if (r.isMainAdmin()) {
+        if (dash.feature.Manage.may(r)) {
             actions = "<form action=\"" + P + "/enable\" method=\"post\" style=\"margin:0\">" + M3.hidden("on", on ? "0" : "1")
                     + M3.button(on ? "outline" : "filled", on ? "power_settings_new" : "play_arrow", on ? "Switch off" : "Switch on",
                     M3.confirm("forum", on ? "Switch chat moderation off?" : "Switch chat moderation on?",
                             on ? "Chat messages are no longer checked." : "Chat messages are checked and blocked, replaced, warned or muted by your rules.", on ? "Switch off" : "Switch on", false))
                     + "</form>";
         } else {
-            actions = "<span class=\"adp-sub\">Only the main admin can switch chat moderation on or off.</span>";
+            actions = "<span class=\"adp-sub\">Your account may not switch chat moderation on or off.</span>";
         }
         String t = !tiles ? null : AdpUi.tile("block", String.valueOf(d.getOrDefault("hits24h", 0L)), "Messages blocked in 24 hours", null)
                 + AdpUi.tile("voice_over_off", String.valueOf(d.get("activeMutes")), "Players muted now", null)

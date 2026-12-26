@@ -71,3 +71,18 @@
 .sx-codes li{padding:12px 14px;border-radius:16px;background:var(--bg);text-align:center}
 .sx-codes code{font-size:16px;letter-spacing:1px;font-weight:600;user-select:all}
 .sx-codes-card .sx-actions{margin-top:6px}
+
+/* ---------- /security: main admin linked with a NeoDash user ---------- */
+.sx-fuse{display:flex;align-items:center;align-self:stretch;gap:12px;padding:16px;border-radius:24px;background:var(--bg);color:var(--on)}
+.sx-fuse .who{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
+.sx-fuse .who b{margin-top:6px;max-width:100%;font-size:15px;line-height:20px;font-weight:650;overflow-wrap:anywhere}
+.sx-fuse .who small{font-size:12.5px;line-height:18px;color:var(--onv)}
+.sx-fuse .knot{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--sc2);color:var(--osc2)}
+.sx-fuse.joined .knot{background:var(--p);color:var(--op);box-shadow:-34px 0 0 -19px var(--p),34px 0 0 -19px var(--p)}
+.sx-fuse-list{display:flex;flex-direction:column;gap:8px;align-self:stretch}
+.sx-fuse-list .sx-opt{align-items:center}
+.sx-fuse-list .sx-opt input{margin-top:0}
+.sx-fuse-facts{display:flex;flex-direction:column;gap:2px}
+.sx-hero .sx-fuse{min-width:min(300px,100%);box-sizing:border-box}
+.sx-fuse .who small{white-space:nowrap}
+@media (max-width:700px){.sx-hero .sx-fuse{width:100%}.sx-hero *:has(>.sx-fuse){width:100%}}

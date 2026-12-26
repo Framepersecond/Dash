@@ -107,7 +107,7 @@ public final class PublicSiteUi {
             return out;
         }
         PublicSite.Settings s = site.settings();
-        out.add(!s.enabled() ? "Public website: off. The main admin sets it up in the panel under Status page > Public website."
+        out.add(!s.enabled() ? "Public website: off. An admin sets it up in the panel under Status page > Public website."
                 : site.boundPort() > 0 ? "Public website: listening on " + s.bind() + ":" + site.boundPort() + "."
                 : "Public website: not running (" + (site.lastError().isEmpty() ? "see the panel" : site.lastError()) + ").");
         for (PublicSite.Page page : site.pages()) {
@@ -139,7 +139,7 @@ public final class PublicSiteUi {
         }
         b.append(state);
         if (dis) {
-            b.append("<div style=\"color:var(--onv);font-size:14px\">Only the main admin can change these settings.</div>");
+            b.append("<div style=\"color:var(--onv);font-size:14px\">Your account may not change these settings.</div>");
         }
         b.append(AdminUi.formOpen(actionPath))
                 .append(AdminUi.checkbox("site_enabled", "Serve the public pages on their own port (public website)", s.enabled(), dis))
@@ -162,7 +162,7 @@ public final class PublicSiteUi {
     public static final List<String> TEXTS = List.of(
             "Public website", "No pages are published right now.", "Whitelist application", "Ban appeal",
             "The public website is off: the public pages are served on the panel's own port, as before.",
-            "The public website is not running.", "Only the main admin can change these settings.",
+            "The public website is not running.", "Your account may not change these settings.",
             "Serve the public pages on their own port (public website)", "Port of the public website (1024-65535)",
             "Bind address (127.0.0.1 for a reverse proxy on this machine, 0.0.0.0 for everybody)",
             "Keep the public pages on the panel port as well", "Site title (landing page and browser tab)", "Short text below the title",

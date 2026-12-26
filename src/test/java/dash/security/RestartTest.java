@@ -661,9 +661,7 @@ final class RestartTest {
             check(registry.problems().isEmpty() && registry.entry("restart-schedule").get().state() == FeatureRegistry.State.PENDING, "registry accepts the module: " + registry.problems());
 
             check(module.routes().stream().filter(r -> r.methods().contains("POST")).allMatch(r -> r.permission().equals("dash.web.restart.write")) && module.routes().get(0).permission().equals("dash.web.restart.read"), "permissions");
-            Set<String> adminOnly = new java.util.TreeSet<>();
-            module.routes().stream().filter(FeatureModule.Route::mainAdminOnly).forEach(r -> adminOnly.add(r.path()));
-            check(adminOnly.equals(Set.of("/restart-schedule/settings", "/restart-schedule/add", "/restart-schedule/remove", "/restart-schedule/toggle")), "schedule and settings are main-admin-only: " + adminOnly);
+            OpsTestKit.reservable(module, "/restart-schedule/settings", "/restart-schedule/add", "/restart-schedule/remove", "/restart-schedule/toggle");
             check(module.navItems().size() == 1 && module.dashboardCards().size() == 1 && module.backgroundJobs().size() == 1 && module.backgroundJobs().get(0).periodMillis() == 1000, "nav, card, one-second job");
             check(!module.translations().isEmpty(), "translations");
 

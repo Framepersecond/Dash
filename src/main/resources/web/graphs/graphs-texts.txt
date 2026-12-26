@@ -1,0 +1,94 @@
+{0} seconds
+{0} minutes
+{0} hours
+Player numbers are recorded from now on.
+Restart, {0} offline
+TPS fell to {0}.
+Ticks took up to {0}.
+TPS fell to {0} with nobody online.
+TPS fell to {0} with one player online.
+TPS fell to {0} with {1} players online.
+Ticks took up to {0} with nobody online.
+Ticks took up to {0} with one player online.
+Ticks took up to {0} with {1} players online.
+No lag since the recording started
+Lagging right now
+Lag once, at {0}
+Lag {0} times, worst at {1}
+Only the start of the server was slow, which is normal.
+Nobody was online.
+Most players at {0}: {1}.
+Lag for {0} in total, the longest stretch took {1}.
+Lag for {0} in total.
+Full speed the whole time.
+Small dips, too short to notice in the game.
+Close to the limit: a tick may take 50 ms and typically needs {0}.
+Fine on average, but at the worst moment one tick in twenty took {0} or longer.
+Uses {0} of the 50 ms a tick may take.
+Used at most {0} of the memory it may use.
+Almost full: {0} of {1} stay in use even after a cleanup.
+After a cleanup only {0} of {1} stay in use, so there is room.
+After a cleanup {0} of {1} stay in use.
+The peaks come from other programs on this machine, not from the server.
+The machine is busy almost all the time.
+Enough power most of the time, but the peaks reach the limit.
+The machine has power to spare.
+Players online
+at most
+Lag
+Typical
+Lowest
+Slowest
+Highest
+After cleanup
+Limit
+Whole machine
+typical
+This server
+Recording since {0}.
+The usual level for comparison appears after three days of recording.
+Players by time of day
+now
+No data
+Busiest from {0} with {1} players on average.
+Quietest from {0} to {1}, a good time for restarts and backups.
+Players before it lags
+Load per player
+Estimate from this week: each player adds about {0} to a tick.
+Each player adds about {0} to a tick. The limit is far away.
+Lag for {0}.
+Players
+Usual
+TPS
+MSPT
+RAM
+CPU
+Loaded chunks
+No data: the server was off or not recording.
+Server started
+Restart
+Started again, the server was not shut down properly before
+Server stopped
+Plugins reloaded
+Backup finished
+Settings changed
+That was right after the server started.
+A backup finished around that time.
+Something was changed on the server shortly before.
+The memory was almost full at that time.
+Other programs on this machine kept the processor busy.
+That was one of the busiest moments.
+With even more players there was no lag, so look for another reason.
+No lag in the last hour
+No lag in the last 6 hours
+No lag in the last 24 hours
+No lag in the last 7 days
+Usual at this hour
+Average day
+Export failed
+Plugins changed
+Mods changed
+What happened
+Live
+Paused
+Export started

@@ -1,0 +1,343 @@
+# Texts of the setup assistant (assistant.js and SetupAssistant.java), for the translation check.
+1-2 days
+30 days
+90 days
+A few hours
+A few words to the players
+A line with a colon at the end is a heading, a line with a dash is a point below it.
+A page with players, uptime and problems.
+A public server
+A regular restart keeps it fast. Players are warned before.
+A server for friends
+A short sentence about it (optional)
+A small picture with the status, for example for your forum.
+About a week
+Accept the rules
+Accounts
+Add players to the whitelist
+Address
+Adults only
+After 14 days
+After 30 days
+After 7 days
+After {0} days
+All set up
+Almost everything is set up
+Also tickets, graphs, users and messages.
+Answer time
+Apply for the whitelist
+As planned
+Ask before you build next to somebody.
+Ask for an unban
+At once
+At the address of this panel
+At what time?
+Automatic reports
+Availability
+Back
+Backups
+Bad words are stopped before anyone reads them, also when they are written in a tricky way.
+Badge for other websites
+Ban appeal
+Banned players explain themselves, you decide.
+Banned players see the link when they try to join.
+Be friendly. No insults and no hate.
+Best at night, when nobody plays.
+Block bad words in: {0}
+Building
+Chat
+Check
+Check if the Minecraft account exists
+Check my answers
+Checking your answers
+Choose Integrations, then Webhooks, then New Webhook.
+Choose a day for the restart.
+Choose a time for the restart.
+Choose at least one language.
+Choose at least one message for Discord.
+Choose how old your players are.
+Choose one of the answers.
+Close the application form
+Close the form for banned players
+Close the help and report form
+Close the status page
+Colour codes with & are allowed.
+Connected
+Console warnings
+Contact the team
+Copy
+Create a code for everyone who helps you.
+Dash asks Mojang and shows you a badge.
+Dash can do the talking for you.
+Dash can only stop this server. Your host or start script has to start it again.
+Dash can tell you there when something happens. You can skip this.
+Dash is setting everything up
+Dash makes these pages for you. Nobody needs an account. Choose as many as you like.
+Dash uses this to suggest good answers. You can change every one of them.
+Dash will do this for you
+Dash writes a short report when the server was down.
+Dashboard, console, players, files and plugins.
+Discord
+Discord is already connected. Leave this empty to keep it, or add another channel.
+Discord name
+Do not ask
+Do not destroy or take what others built.
+Do players have to accept rules?
+Do you have a domain for these pages? (optional)
+Do you know someone who plays here?
+Do you want messages in Discord?
+Done
+Easiest
+Enough for most servers.
+Every 12 hours
+Every 6 hours
+Every day
+Every day at {0}
+Every hour
+Every tool Dash has.
+Every {0} hours
+Everyone
+Everything
+Everything is already set up like this
+Everything is back to how it was.
+Explain what happened. Be honest and polite.
+Fair play
+Filtered
+Find the address for players automatically
+Five questions are the most. Remove one first.
+For example the name of your server
+For servers with many players.
+Forever
+Free places
+Friday
+From 12
+From 16
+From 6
+Get help and report players
+Give the player pages their own port {0}
+Give these links to your players
+Go to the dashboard
+Good start
+Greet approved players in the game
+Greeting
+Have you played on other servers?
+Hidden pages are not lost. You can show them again at any time.
+How did you find us?
+How fast do you usually answer?
+How long should Dash keep decided applications?
+How much do you want to see in the panel?
+How often should Dash make a backup?
+How old are you?
+How old are your youngest players?
+How should the help page work?
+How should unban requests work?
+If something breaks, you can go back to the last backup.
+If they want
+In the panel and in the game.
+Introduction
+Invite your team
+Is the server online?
+Joining
+Just trying things out
+Keep a copy of your backups somewhere else
+Keep my plan
+Keep the data
+Leave it empty and Dash uses the address it finds by itself.
+Leave it empty to skip the rules.
+Let everyone join
+Let only players on the whitelist join
+Like the panel
+Lost worlds cannot be brought back.
+Maintenance
+Make a backup every day
+Make a backup every hour
+Make a backup every {0} hours
+Message to the team
+Message when joining
+Monday
+Name check
+Name of the server
+Name of the website
+Name of your server
+Name of your website
+Name your website
+Names and answers are personal data.
+Needs a lot of disk space.
+Never
+Never share your password.
+Next
+No
+No cheats and no hacked clients.
+No list. You can still ban players.
+No spam and no advertising.
+Nobody else plays here yet.
+None
+Not filtered
+Not sure? Keep the first answer, it always works.
+Nothing has changed yet. Press the button and Dash sets it all up.
+Nothing to open or to set up.
+Off
+On their own port
+Once a week
+Once, when they join for the first time.
+One account per person.
+One of the answers does not fit. Look at this page again.
+One year
+Only banned players can use this form.
+Only fight when both players want to.
+Only players I add
+Only the main admin can do this.
+Only the most important
+Only these players can join.
+Only you can do this
+Open
+Open a ticket for the team
+Open the application form for new players
+Open the form for banned players
+Open the help and report form
+Open the settings of a channel in Discord.
+Open the status page
+Open this port at your host or in your firewall, otherwise players cannot reach the pages.
+Open tickets
+Panel
+Part {0} of {1}
+Pick up to five. Short forms are filled in more often.
+Player chat
+Player pages
+Players apply first
+Players must accept the rules
+Players never see the address of your panel.
+Players online
+Players see this next to the form.
+Players who are not on the whitelist cannot join any more. Add your friends on the page Players.
+Players write to you here, also about other players. Every message becomes a ticket.
+Port
+Port {0}
+Press Copy Webhook URL and paste it here.
+Preview
+Problems
+Problems Dash finds
+Protect your account with a second step
+Public
+PvP
+Question {0} of {1}
+Questions
+Remove question {0}
+Report bugs instead of using them.
+Report problems automatically
+Required
+Restart every day at {0}
+Restart once a week at {0}
+Restarts
+Rules
+Saturday
+Scan a code with your phone. Takes one minute.
+Security warnings
+Send messages to your Discord channel
+Server
+Server starts and stops
+Set it all up
+Set up the application form
+Set up the form for banned players
+Set up the help and report form
+Set up the status page
+Short sentence
+Should Dash watch the chat?
+Should players give their Discord name?
+Should the server restart by itself?
+Show all pages
+Show only the most important pages
+Show the player pages on the port of the panel
+Show the usual pages
+Show the way to the form
+Simple
+Skipped
+So you can talk about it before you decide.
+Some changes could not be undone. Look at the audit log.
+Speed of the server
+Stays connected
+Stop the automatic backups
+Stop the planned restarts
+Strangers can join and need rules and help.
+Sunday
+Survival with friends since 2020
+Switch the chat filter off
+Switch the chat filter on
+Tap what fits your server. Dash writes the text, you can change every word.
+Tell the team about new applications
+Tell the team about new requests
+Tell the team about new tickets
+Tell the team what you need. Never write passwords or private data.
+Tell us who you are. Staff will review your application.
+That did not work
+The Minecraft name is always asked. The rest is up to you.
+The chat stays as it is.
+The name is at the top of every page your players open.
+The port must be a number between 1024 and 65535.
+The red lines did not work. Everything else is ready.
+The server did not answer. Your answers are still here.
+The server uses its whitelist.
+The status page shows only what you choose here.
+The usual pages
+Then a broken disk is no problem.
+There is nothing to change. You can go back and choose something else.
+There is nothing to undo.
+They fill in a short form on a website. You press Approve.
+This Discord channel is already connected.
+This did not work. The server log says why.
+This does not look like an address. Use the form https://paper.example.de
+This is not a Discord webhook address. It starts with https://discord.com/api/webhooks/
+This is what players see
+This port already belongs to the panel. Choose another one.
+Thursday
+Ticket for the team
+Title
+Title of the page
+Try again
+Trying out
+Tuesday
+Undo everything
+Undoing the changes
+Use {0} in links for players
+Usual
+Waiting time
+Webhook address
+Wednesday
+What Dash changed
+What do you like to build or play?
+What do you want to ask?
+What happens before and after?
+What is your website called?
+What kind of server is this?
+What may everyone see about your server?
+What should Dash tell you?
+What should be on the page?
+What should players find on your website?
+What should the application form ask?
+When may somebody ask again after a no?
+Where should players find these pages?
+Which day?
+Which languages are spoken?
+Whitelist
+Who may join your server?
+Whoever is not on the whitelist sees the link when joining.
+With application
+With friends
+Without it the form cannot be sent.
+Yes, filter the chat
+You cannot set this up yourself
+You choose languages and age below.
+You get a ticket and can answer.
+You have already planned restarts.
+You have to open this port at your host or in your firewall.
+You know everyone who plays here.
+You may not change this part.
+You restart it yourself.
+Your account lacks the rights for it. Ask the main admin.
+Your account may not change these settings.
+Your own question
+Your rules
+Your server
+Your server is ready. You can start the assistant again at any time.
+Your whitelist application was approved. Welcome!
+{0} open

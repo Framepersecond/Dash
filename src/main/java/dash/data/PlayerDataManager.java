@@ -279,6 +279,22 @@ public class PlayerDataManager implements Listener {
         return sessions;
     }
 
+    /** Join and leave times of all sessions since {@code from} (leave 0 = still open), oldest first; nobody's name. */
+    public List<long[]> sessionSpans(long from) {
+        List<long[]> out = new ArrayList<>();
+        try (PreparedStatement stmt = connection.prepareStatement(
+                "SELECT join_time, leave_time FROM sessions WHERE leave_time IS NULL OR leave_time >= ? ORDER BY join_time LIMIT 100000")) {
+            stmt.setLong(1, from);
+            try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) {
+                    out.add(new long[]{rs.getLong(1), rs.getLong(2)});
+                }
+            }
+        } catch (SQLException ignored) {
+        }
+        return out;
+    }
+
     public int getSessionCount(String uuid) {
         try {
             try (PreparedStatement stmt = connection.prepareStatement("SELECT COUNT(*) FROM sessions WHERE uuid = ?")) {

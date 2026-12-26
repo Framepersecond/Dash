@@ -228,7 +228,7 @@ final class RestartView {
         List<RestartSchedule.Entry> entries = s.schedules();
         StringBuilder b = new StringBuilder();
         if (entries.isEmpty()) {
-            b.append(OpsUi.empty("event_repeat", "No schedules", m.admin() ? "Add one below." : "Only the main admin can add schedules.", null));
+            b.append(OpsUi.empty("event_repeat", "No schedules", m.admin() ? "Add one below." : "Your account may not add schedules.", null));
         } else {
             b.append("<div class=\"ops-list\">");
             for (RestartSchedule.Entry e : entries) {
@@ -355,7 +355,7 @@ final class RestartView {
         String dis = admin ? "" : " disabled";
         StringBuilder f = new StringBuilder();
         if (!admin) {
-            f.append("<div class=\"ops-sub\">Only the main admin can change these settings.</div>");
+            f.append("<div class=\"ops-sub\">Your account may not change these settings.</div>");
         }
         f.append("<form action=\"").append(PAGE).append("/settings\" method=\"post\" class=\"ops-form\">");
         f.append(OpsUi.details("event_repeat", "Scheduled restarts", set.enabled() ? "On, times in " + M3.esc(m.status().zone().toString()) : "Off", true,

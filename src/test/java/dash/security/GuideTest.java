@@ -54,6 +54,7 @@ public final class GuideTest {
         deepLinks();
         freshAndConfigured();
         rights();
+        assistant();
         pagesAndDismissal();
         translations();
         noSecrets();
@@ -309,7 +310,7 @@ public final class GuideTest {
             for (Goal g : GuideCatalog.all()) {
                 FeatureResponse detail = OpsTestKit.call(module, "GET", "/setup-guide", Map.of("g", g.id()), Map.of());
                 ok(detail.status() == 200 && detail.body().contains("cm-gd-steps") && detail.body().contains(g.title().replace("&", "&amp;")), g.id() + ": the goal page renders");
-                ok(detail.body().contains("never changes a setting"), g.id() + ": says that the guide changes nothing");
+                ok(detail.body().contains("data-setup-tour=") != detail.body().contains("Let Dash set this up"), g.id() + ": either Dash does it or a guided tour does");
             }
             FeatureResponse wl = OpsTestKit.call(module, "GET", "/setup-guide", Map.of("g", "whitelist"), Map.of());
             ok(wl.body().contains("What players will see") && wl.body().contains("/apply"), "the page shows the public link");
@@ -325,21 +326,24 @@ public final class GuideTest {
 
             Path dir = base.dir.resolve("features").resolve("setup-guide");
             ok(!GuideService.isDismissed(dir, "Alex"), "the card is shown at first");
-            ok(!GuideService.isDismissed(dir, "Alex") && module.dashboardCards().get(0).html() != null, "the card has content for a fresh server");
             OpsTestKit.call(module, "POST", "/setup-guide/dismiss", Map.of(), Map.of("hide", "1"), "Alex", false);
             ok(GuideService.isDismissed(dir, "ALEX"), "hiding is remembered for this user (any case)");
             ok(!GuideService.isDismissed(dir, "Bea"), "other users still see the card");
             OpsTestKit.call(module, "POST", "/setup-guide/dismiss", Map.of(), Map.of("hide", "0"), "Alex", false);
             ok(!GuideService.isDismissed(dir, "Alex"), "the card can be shown again");
 
-            List<Rated> fresh = GuideService.rateAll(ctx(base, "root", true, facts(false, 0, "")));
-            String card = dash.guide.GuideView.card(fresh);
-            ok(card.contains("gd-card-next") && card.contains("/setup-guide"), "the dashboard card shows the next goal");
-            List<Rated> finished = new ArrayList<>();
-            for (Rated r : fresh) {
-                finished.add(new Rated(r.goal(), r.steps(), r.required(), r.required()));
-            }
-            ok(dash.guide.GuideView.card(finished).isEmpty(), "the dashboard card disappears when the important goals are done");
+            FeatureHost owner = host(base, p -> true, "Alex");
+            GuideModule live = new GuideModule();
+            live.onEnable(owner);
+            ok(GuideModule.invitation().contains("data-dash-sheet=\"/setup-guide?run=all\""), "the dashboard of a fresh server invites to the assistant");
+            OpsTestKit.call(live, "POST", "/setup-guide/dismiss", Map.of(), Map.of("hide", "1"), "Alex", true);
+            ok(GuideModule.invitation().isEmpty(), "Not now hides the invitation");
+            OpsTestKit.call(live, "POST", "/setup-guide/dismiss", Map.of(), Map.of("hide", "0"), "Alex", true);
+            owner.configSet("setup.assistant-done", true);
+            ok(GuideModule.invitation().isEmpty(), "the invitation is gone once the assistant ran");
+            owner.configSet("setup.assistant-done", false);
+            String news = OpsTestKit.call(live, "GET", "/whats-new", Map.of(), Map.of(), "Alex", true).body();
+            ok(news.contains("nw-now") && news.contains("releases/tag/v"), "the news page shows the release and links to all changes");
             ok(GuideHook.tags(null).isEmpty() && GuideHook.tags("/login").isEmpty(), "no hook on the sign-in pages");
         } finally {
             base.close();
@@ -411,7 +415,8 @@ public final class GuideTest {
             }
             GuideContext moderator = new GuideContext(host(base, p -> p.equals("dash.web.guide.read"), "Owner"), "Mod", facts(false, 0, ""));
             html.add(dash.guide.GuideView.goal(rated(GuideService.rateAll(moderator), "whitelist"), GuideService.rateAll(moderator), moderator));
-            html.add(dash.guide.GuideView.card(all));
+            html.add(dash.guide.GuideView.invitation());
+            html.add(OpsTestKit.call(module, "GET", "/whats-new", Map.of(), Map.of()).body());
             int bad = 0;
             for (String page : html) {
                 for (String t : pageTexts(page)) {
@@ -423,6 +428,151 @@ public final class GuideTest {
             }
             ok(bad == 0, "every visible sentence of every page is in the translation list (" + bad + " are not)");
         } finally {
+            base.close();
+        }
+    }
+
+    // ------------------------------------------------------------------ the assistant
+
+    /** A server whose whitelist, backups, page selection and webhooks can be changed. */
+    private static final class Server implements GuideFacts {
+        private boolean whitelist;
+        private int hours;
+        private String menu = "full";
+        private final List<String> hooks = new ArrayList<>();
+
+        @Override
+        public Boolean whitelistEnforced() {
+            return whitelist;
+        }
+
+        @Override
+        public void whitelist(boolean on) {
+            whitelist = on;
+        }
+
+        @Override
+        public int discordWebhooks() {
+            return hooks.size();
+        }
+
+        @Override
+        public int backupHours() {
+            return hours;
+        }
+
+        @Override
+        public void backupHours(int value) {
+            hours = value;
+        }
+
+        @Override
+        public String menu() {
+            return menu;
+        }
+
+        @Override
+        public void menu(String profile) {
+            menu = profile;
+        }
+
+        @Override
+        public boolean webhookAllowed(String url) {
+            return url.startsWith("https://discord.com/api/webhooks/");
+        }
+
+        @Override
+        public boolean addWebhook(String url, List<String> events) {
+            return hooks.add(url);
+        }
+
+        @Override
+        public void removeWebhook(String url) {
+            hooks.remove(url);
+        }
+
+        private String state() {
+            return whitelist + " " + hours + " " + menu + " " + hooks.size();
+        }
+    }
+
+    private static Map<String, Object> ask(FeatureHost host, String path, String user, Map<String, String> form) throws Exception {
+        GuideModule module = new GuideModule();
+        module.onEnable(host);
+        return McpJson.parseObject(OpsTestKit.call(module, "POST", "/setup-guide/" + path, Map.of(), form, user, true).body());
+    }
+
+    private static void assistant() throws Exception {
+        OpsTestKit.Host base = new OpsTestKit.Host();
+        GuideFacts installed = GuideFacts.Holder.current();
+        Server server = new Server();
+        GuideFacts.Holder.install(server);
+        try {
+            FeatureHost owner = host(base, p -> true, "Owner");
+            Map<String, String> answers = Map.of("sections", "menu,join,web,chat,backup,discord", "menu", "normal", "join", "apply", "web", "community-status,public-support",
+                    "chat", "on", "langs", "de,en", "age", "12", "backup", "12", "hook", "https://discord.com/api/webhooks/1/x", "events", "security");
+            String before = server.state();
+            Map<String, Object> plan = ask(owner, "plan", "Owner", answers);
+            ok(Boolean.TRUE.equals(plan.get("ok")) && ((List<?>) plan.get("items")).size() == 9, "the plan lists every change: " + plan.get("items"));
+            ok(server.state().equals(before) && !owner.configBoolean("features.whitelist-apply.enabled", false), "showing the plan changes nothing");
+            ok(!plan.toString().contains("webhooks/1/x"), "the plan never repeats the webhook address");
+
+            Map<String, Object> done = ask(owner, "apply", "Owner", answers);
+            ok(server.state().equals("true 12 normal 1"), "whitelist, backups, pages and Discord are set: " + server.state());
+            for (String id : List.of("whitelist-apply", "community-status", "public-support", "chat-moderation")) {
+                ok(owner.configBoolean("features." + id + ".enabled", false), id + " is switched on");
+            }
+            ok(!owner.configBoolean("features.ban-appeals.enabled", false), "a page nobody asked for stays off");
+            ok(((List<?>) done.get("links")).size() >= 3 && Boolean.TRUE.equals(done.get("undo")), "the result has links and can be undone");
+            ok(((List<?>) ask(owner, "plan", "Owner", answers).get("items")).size() <= 1, "a second run with the same answers has nothing left but the webhook");
+            ok(base.audit.stream().noneMatch(a -> a.contains("webhooks/1/x")) && base.audit.stream().anyMatch(a -> a.contains("SETUP_ASSISTANT")), "every change is in the audit log, without the secret address");
+
+            FeatureHost noAdmin = host(base, p -> !p.equals("dash.web.settings.write"), "Owner");
+            ok(Boolean.FALSE.equals(ask(noAdmin, "undo", "Mod", Map.of()).get("ok")) && server.state().equals("true 12 normal 1"), "somebody without the admin right cannot undo");
+            owner.configSet(dash.feature.Manage.KEY, false);
+            ok(Boolean.FALSE.equals(ask(owner, "undo", "Mod", Map.of()).get("ok")) && server.state().equals("true 12 normal 1"), "no admin can undo once the main admin reserved the setup");
+            for (Map<String, String> no : List.of(Map.of("sections", "web", "web", "community-status"), Map.of("sections", "chat", "chat", "off"), Map.of("sections", "join", "join", "open"))) {
+                ok(Boolean.FALSE.equals(ask(owner, "apply", "Mod", no).get("ok")), "reserved for the main admin: " + no.get("sections"));
+            }
+            owner.configSet(dash.feature.Manage.KEY, true);
+            ok(Boolean.TRUE.equals(ask(owner, "undo", "Owner", Map.of()).get("ok")) && server.state().equals(before), "undo puts everything back: " + server.state());
+            ok(!owner.configBoolean("features.whitelist-apply.enabled", false) && !owner.configBoolean("features.chat-moderation.enabled", false), "undo switches the features off again");
+            ok(Boolean.FALSE.equals(ask(owner, "undo", "Owner", Map.of()).get("ok")), "undo works once");
+
+            // an admin who is not the main admin, with the answers about the pages
+            String form = "features.whitelist-apply.";
+            Map<String, String> pages = Map.of("sections", "join,web", "join", "apply", "web", "ban-appeals", "a_title", "Come and play", "a_questions", "How old are you?\n\nWhy us?", "a_discord", "required",
+                    "a_rules", "Chat:\n- Be nice", "a_keep", "90", "b_wait", "7", "l_title", "Oak Village");
+            Map<String, Object> set = ask(owner, "apply", "Mod", pages);
+            ok(Boolean.TRUE.equals(set.get("ok")) && set.toString().contains("Questions"), "an admin may use the whole setup and sees what changes: " + set.get("items"));
+            ok(owner.configString(form + "title", "").equals("Come and play") && owner.configString(form + "questions", "").equals("How old are you?\nWhy us?")
+                    && owner.configString(form + "discord", "").equals("required") && owner.configLong(form + "retention-days", 0) == 90 && owner.configLong("features.ban-appeals.cooldown-days", 0) == 7
+                    && owner.configString("public-site.title", "").equals("Oak Village"), "the answers about the pages are stored");
+            ok(owner.configBoolean(form + "notify", true), "an answer that was not sent stays as it was");
+            ok(((List<?>) ask(owner, "plan", "Mod", pages).get("items")).isEmpty(), "the same answers change nothing more");
+            ok(Boolean.TRUE.equals(ask(owner, "undo", "Mod", Map.of()).get("ok")) && owner.configString(form + "title", "").equals("Apply for the whitelist") && owner.configLong(form + "retention-days", 0) == 30
+                    && !owner.configBoolean(form + "enabled", false), "undo puts the page answers back");
+            for (Map<String, String> bad : List.of(Map.of("a_discord", "maybe"), Map.of("a_keep", "-1"), Map.of("a_keep", "x"), Map.of("a_must", "yes"))) {
+                Map<String, String> with = new java.util.HashMap<>(Map.of("sections", "join", "join", "apply"));
+                with.putAll(bad);
+                ok(Boolean.FALSE.equals(ask(owner, "apply", "Mod", with).get("ok")) && !owner.configBoolean(form + "enabled", false), "a wrong page answer stops the run: " + bad);
+            }
+
+            for (Map<String, String> wrong : List.of(Map.of("sections", "backup", "backup", "7"), Map.of("sections", "backup", "backup", "x"), Map.of("sections", "join", "join", "all"),
+                    Map.of("sections", "menu", "menu", "../full"), Map.of("sections", "address", "where", "panel", "address", "javascript:alert(1)"),
+                    Map.of("sections", "discord", "hook", "https://example.com/hook", "events", "security"), Map.of("sections", "chat", "chat", "on", "langs", "", "age", "12"))) {
+                ok(Boolean.FALSE.equals(ask(owner, "apply", "Owner", wrong).get("ok")) && server.state().equals(before), "a wrong answer changes nothing: " + wrong);
+            }
+
+            FeatureHost limited = host(base, p -> p.equals("dash.web.guide.read") || p.equals("dash.web.backups.schedule"), "Owner");
+            for (Map<String, String> no : List.of(Map.of("sections", "web", "web", "community-status"), Map.of("sections", "chat", "chat", "on"), Map.of("sections", "join", "join", "list"),
+                    Map.of("sections", "menu", "menu", "minimal"), Map.of("sections", "restart", "restart", "daily", "time", "04:00"),
+                    Map.of("sections", "backup,discord", "backup", "6", "hook", "https://discord.com/api/webhooks/2/x", "events", "security"))) {
+                ok(Boolean.FALSE.equals(ask(limited, "apply", "Mod", no).get("ok")) && server.state().equals(before), "a missing right stops the whole run: " + no.get("sections"));
+            }
+            ok(Boolean.TRUE.equals(ask(limited, "apply", "Mod", Map.of("sections", "backup", "backup", "6")).get("ok")) && server.hours == 6, "what the account may do works");
+        } finally {
+            GuideFacts.Holder.install(installed);
             base.close();
         }
     }
@@ -443,7 +593,6 @@ public final class GuideTest {
             for (Goal g : GuideCatalog.all()) {
                 all.append(OpsTestKit.call(module, "GET", "/setup-guide", Map.of("g", g.id()), Map.of()).body());
             }
-            all.append(dash.guide.GuideView.card(GuideService.rateAll(ctx(base, "root", true, facts(false, 0, "")))));
             ok(!all.toString().contains("TOP-SECRET"), "no secret, key or webhook address ever appears in a guide page");
         } finally {
             base.close();

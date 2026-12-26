@@ -4,7 +4,7 @@ import dash.feature.FeatureHost;
 
 /** The offsite settings (config.yml keys below {@code features.offsite.}); credentials are not part of it. Platform free. */
 public record OffsiteSettings(boolean enabled, String target, String folderPath, String s3Endpoint, String s3Region, String s3Bucket,
-        String s3Prefix, String s3AccessKey, boolean s3PathStyle, String driveFolderId, String mode, int intervalHours, int keepLast,
+        String s3Prefix, String s3AccessKey, boolean s3PathStyle, String driveFolderId, String driveWay, String mode, int intervalHours, int keepLast,
         int keepDays, long bandwidthKbps, boolean notifyOnFailure, boolean testEnabled, int testIntervalDays, long testDiskLimitMb,
         boolean confirmedStored, String driveApiBase, String driveTokenUrl, long partSizeKb, long driveChunkKb) {
 
@@ -12,6 +12,10 @@ public record OffsiteSettings(boolean enabled, String target, String folderPath,
     public static final String TARGET_FOLDER = "folder";
     public static final String TARGET_S3 = "s3";
     public static final String TARGET_DRIVE = "drive";
+    /** Drive through the Google account of the owner. */
+    public static final String WAY_GOOGLE = "google";
+    /** Drive through a service account and a shared drive (Google Workspace). */
+    public static final String WAY_SERVICE = "service";
     public static final String MODE_AFTER = "after-backup";
     public static final String MODE_INTERVAL = "interval";
 
@@ -27,6 +31,8 @@ public record OffsiteSettings(boolean enabled, String target, String folderPath,
                 host.configString(PREFIX + "s3.access-key", ""),
                 host.configBoolean(PREFIX + "s3.path-style", true),
                 host.configString(PREFIX + "drive.folder-id", ""),
+                // an installation from before the Google sign-in has a folder id and no way: it keeps its service account
+                choice(host.configString(PREFIX + "drive.way", ""), host.configString(PREFIX + "drive.folder-id", "").isBlank() ? WAY_GOOGLE : WAY_SERVICE, WAY_GOOGLE, WAY_SERVICE),
                 choice(host.configString(PREFIX + "mode", MODE_AFTER), MODE_AFTER, MODE_AFTER, MODE_INTERVAL),
                 (int) clamp(host.configLong(PREFIX + "interval-hours", 24), 1, 168),
                 (int) clamp(host.configLong(PREFIX + "keep-last", 7), 0, 365),
@@ -55,6 +61,11 @@ public record OffsiteSettings(boolean enabled, String target, String folderPath,
 
     private static long clamp(long value, long min, long max) {
         return Math.max(min, Math.min(max, value));
+    }
+
+    /** True when the copies go to Drive with the owner's own Google account. */
+    boolean googleAccount() {
+        return TARGET_DRIVE.equals(target) && WAY_GOOGLE.equals(driveWay);
     }
 
     public String targetLabel() {
