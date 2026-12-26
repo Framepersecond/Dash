@@ -2,7 +2,7 @@
 
 usage: modrinth_upload.py <folder>     environment: VERSION (5.1.0), MODRINTH_TOKEN, DRY_RUN=true to only show the plan
 """
-import json, os, re, sys, time, urllib.error, urllib.request, uuid
+import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 API = "https://api.modrinth.com/v2/"
 PROJECT = "dash-dashboard"
@@ -90,4 +90,20 @@ if project["body"] != description:
     print("would update the description" if DRY else "update the description")
     if not DRY:
         call("PATCH", "project/" + project["id"], json.dumps({"body": description}).encode(), auth=True)
+# The gallery mirrors gallery.json: pictures with other titles are removed, new titles are added.
+wanted = json.load(open(".github/modrinth/gallery.json", encoding="utf-8"))
+titles = {g["title"] for g in wanted}
+have = {g["title"] for g in project["gallery"]}
+for old in project["gallery"]:
+    if old["title"] not in titles:
+        print("would remove picture" if DRY else "remove picture", old["title"], flush=True)
+        if not DRY:
+            call("DELETE", f"project/{project['id']}/gallery?" + urllib.parse.urlencode({"url": old["url"]}), auth=True)
+for i, new in enumerate(wanted):
+    if new["title"] in have:
+        continue
+    print("would add picture" if DRY else "add picture", new["title"], flush=True)
+    if not DRY:
+        q = {"ext": "png", "featured": str(new["featured"]).lower(), "title": new["title"], "description": new["description"], "ordering": i}
+        call("POST", f"project/{project['id']}/gallery?" + urllib.parse.urlencode(q), open(new["file"], "rb").read(), "image/png", auth=True)
 print("done:", len(jobs), "files")

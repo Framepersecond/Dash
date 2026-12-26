@@ -1,0 +1,86 @@
+[
+  {
+    "file": "docs/images/dashboard.png",
+    "title": "Dash 5.1 dashboard",
+    "description": "Four players online on a Paper 26.4.1 demo server, with tick health, memory, Autopilot and the live console.",
+    "featured": true
+  },
+  {
+    "file": "docs/images/entities.png",
+    "title": "Every entity on a map",
+    "description": "Animals, monsters, items and vehicles around the harbor, with filters and a cleanup suggestion.",
+    "featured": false
+  },
+  {
+    "file": "docs/images/inventory.png",
+    "title": "Edit a player inventory",
+    "description": "Change single slots, items, health and hunger of a connected player.",
+    "featured": false
+  },
+  {
+    "file": "docs/images/players.png",
+    "title": "Players online",
+    "description": "Who is on, where they are and how long they have played.",
+    "featured": false
+  },
+  {
+    "file": "docs/images/profile.png",
+    "title": "Player profile",
+    "description": "Sessions, playtime, notes and quick actions for one player.",
+    "featured": false
+  },
+  {
+    "file": "docs/images/chat-moderation.png",
+    "title": "Chat moderation presets",
+    "description": "Pick languages and an age level, and Dash brings the word lists.",
+    "featured": false
+  },
+  {
+    "file": "docs/images/restarts.png",
+    "title": "Restart planner",
+    "description": "Weekly timeline, countdown warnings and the next planned restart.",
+    "featured": false
+  },
+  {
+    "file": "docs/images/settings.png",
+    "title": "Game rules and own switches",
+    "description": "Change game rules from the browser and build switches that run your own commands.",
+    "featured": false
+  },
+  {
+    "file": "docs/images/status.png",
+    "title": "Status page",
+    "description": "Uptime, players and incidents for your community.",
+    "featured": false
+  },
+  {
+    "file": "docs/images/console.png",
+    "title": "Live console",
+    "description": "Filter the log, use favourites and send commands.",
+    "featured": false
+  },
+  {
+    "file": "docs/images/dashboard-phone.png",
+    "title": "Dash on a phone",
+    "description": "The same panel in the phone layout with the light theme.",
+    "featured": false
+  },
+  {
+    "file": "docs/images/fabric-mods.png",
+    "title": "FabricDash mod list",
+    "description": "The installed mods of a Fabric 26.4.1 demo server.",
+    "featured": false
+  },
+  {
+    "file": "docs/images/neodash-fleet.png",
+    "title": "NeoDash 3.1 overview",
+    "description": "Four demo servers on Paper, Fabric, NeoForge and Purpur in one place.",
+    "featured": false
+  },
+  {
+    "file": "docs/images/neodash-install.png",
+    "title": "Install a server with NeoDash",
+    "description": "Choose the software and Minecraft version, NeoDash finds the right Java.",
+    "featured": false
+  }
+]
