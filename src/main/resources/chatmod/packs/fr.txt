@@ -1,0 +1,792 @@
+# Dash chat moderation word pack: French. Whole words unless marked: stem* = any ending, *root* = hidden inside words (strict mode only).
+# Accents are folded automatically.
+version: 1
+lang: fr
+name: Français
+
+[mild:1]
+zut
+bordel
+crotte
+conne
+connes
+idiot
+idiote
+idiots
+imbécile
+imbecile
+imbeciles
+crétin
+cretin
+crétine
+cretine
+débile
+debile
+débiles
+andouille
+abruti
+abrutie
+abrutis
+tarée
+taré
+tarés
+ferme ta gueule
+casse toi
+casse-toi
+dégage
+degage
+bouffon
+bouffons
+guignol
+naze
+nazes
+
+[mild:2]
+merde
+merdes
+merdique
+merdiques
+putain
+putain de
+bordel de merde
+emmerdeur
+emmerdeuse
+chiant
+chiante
+chiants
+connard
+connards
+connasse
+connasses
+salaud
+salauds
+salopard
+salopards
+ordure
+ordures
+enfoiré
+enfoire
+enfoirés
+enfoires
+trou du cul
+trouduc
+chier
+va chier
+vas chier
+ta gueule
+connerie
+foutre
+
+[strong:1]
+salope
+salopes
+pute
+putes
+putain de merde
+fils de pute
+fdp
+ntm
+nique
+niquer
+nique ta mère
+nique ta mere
+nique ta race
+nique toi
+niquez vous
+enculé
+encule
+enculés
+encules
+enculer
+va te faire foutre
+va te faire enculer
+vatefaire
+pétasse
+petasse
+pétasses
+petasses
+couille
+couilles
+burne
+burnes
+branleur
+branleuse
+branleurs
+bâtard
+batard
+bâtards
+batards
+tapette
+tafiole
+sac à merde
+sac a merde
+
+[strong:2]
+fils de pute
+nique ta mère
+nique ta mere
+nique ta race
+nique ta grand mère
+nique ta grand mere
+nique sa mère
+nique sa mere
+ta mère la pute
+ta mere la pute
+ta mère la putain
+ta mere la putain
+tg fdp
+ferme ta gueule connard
+ferme ta gueule enculé
+ferme ta gueule enculé de ta race
+va te faire enculer
+va te faire foutre
+va te faire mettre
+suce ma bite
+suce moi
+suce mes couilles
+bouffe mes couilles
+mange mes couilles
+bouffe ma bite
+espèce de con
+espece de con
+espèce d'enculé
+espece d'encule
+sale pute
+sale con
+sale connard
+sale connasse
+grosse merde
+
+[strong:3]
+enculé de ta race
+encule de ta race
+enculé de tes morts
+encule de tes morts
+nique tes morts
+nique ta famille
+nique toute ta famille
+ta mère la grosse pute
+ta mere la grosse pute
+
+[sexual:1]
+sexe
+sexy
+porno
+pornos
+nudes
+seins
+nichons
+téton
+teton
+tétons
+tetons
+vagin
+pénis
+penis
+érection
+erection
+orgasme
+masturbation
+masturber
+branler
+branlette
+fellation
+sodomie
+éjaculer
+ejaculer
+sperme
+cunnilingus
+gode
+godemiché
+
+[sexual:2]
+envoie des nudes
+envoie nudes
+envoie moi des nudes
+montre tes seins
+montre ta chatte
+montre ta bite
+montre moi tes seins
+viens baiser
+on baise
+baiser
+baise moi
+baise la
+je te baise
+tu veux baiser
+tu veux du sexe
+sexe avec moi
+coup d'un soir
+plan cul
+plan q
+plan baise
+gang bang
+gangbang
+bdsm
+sextape
+sexto
+sexting
+camgirl
+onlyfans
+
+[sexual:3]
+viol
+violer
+violeur
+violeurs
+je vais te violer
+je vais te violé
+je te viole
+pédophile
+pedophile
+pédophiles
+pedophiles
+pédo
+pedo
+pédophilie
+pedophilie
+pédocriminel
+pedocriminel
+pédopornographie
+pedopornographie
+pédopornographique
+pedopornographique
+child porn
+enfants nus
+
+[hate:2]
+nègre
+negre
+négresse
+negresse
+négro
+negro
+bamboula
+bougnoule
+bougnoules
+bicot
+bicots
+crouille
+crouilles
+youpin
+youpins
+youpine
+youpines
+sale arabe
+sale noir
+sale juif
+sale blanc
+sale chinois
+chintok
+chinetoque
+chinetoques
+pédale
+pedale
+pédés
+pedes
+pédé
+pede
+tarlouze
+tarlouzes
+gouine
+gouines
+travelo
+travelos
+mongolien
+sale mongol
+attardé
+attarde
+attardés
+attardes
+sale gitan
+rebeu
+rebeus
+sale rebeu
+à la mer les arabes
+a la mer les arabes
+les arabes dehors
+les noirs dehors
+dehors les arabes
+dehors les noirs
+sale race
+ta sale race
+
+[hate:3]
+nègre
+negre
+sale nègre
+sale negre
+sale négro
+sale negro
+sale bougnoule
+sale bicot
+sale crouille
+sale youpin
+sale juif de merde
+sale arabe de merde
+sale noir de merde
+retourne dans ton pays
+retourne en afrique
+retourne dans ta caravane
+heil hitler
+sieg heil
+vive hitler
+hitler avait raison
+mort aux juifs
+mort aux arabes
+mort aux noirs
+mort aux pédés
+mort aux pedes
+mort aux homos
+mort aux gays
+mort aux étrangers
+mort aux etrangers
+brûlez les juifs
+brulez les juifs
+au four
+au four les juifs
+dans les chambres à gaz
+dans les chambres a gaz
+chambre à gaz
+chambre a gaz
+gazez les juifs
+gazer les juifs
+juifs au four
+juif au four
+white power
+suprématie blanche
+supremacie blanche
+
+[threat:2]
+je sais où tu habites
+je sais ou tu habites
+je sais où tu vis
+je sais ou tu vis
+je connais ton adresse
+je connais ton adresse ip
+je vais te tuer toi et ta famille
+je vais tuer ta famille
+je vais tuer ta mère
+je vais tuer ton père
+je vais tuer ta sœur
+je vais tuer ta soeur
+je vais tuer ton frère
+je vais tuer ton frere
+je vais tirer sur l'école
+je vais te dox
+je vais te swat
+je vais te ddos
+je vais brûler ta maison
+je vais bruler ta maison
+fusillade à l'école
+fusillade a l'ecole
+menace à la bombe
+menace a la bombe
+je vais te poignarder
+je vais te planter
+
+[threat:3]
+suicide toi
+suicide-toi
+suicidez vous
+va te suicider
+va te tuer
+va te pendre
+va te jeter sous un train
+jette toi sous un train
+jette toi d'un pont
+jette toi du pont
+jette toi par la fenêtre
+jette toi par la fenetre
+coupe toi les veines
+coupe toi les poignets
+ouvre toi les veines
+ouvre toi les poignets
+tue toi
+tue-toi
+tuez vous
+pends toi
+pends-toi
+pendez vous
+crève de cancer
+creve de cancer
+j'espère que tu vas mourir
+j'espere que tu vas mourir
+j'espère que tu crèves
+j'espere que tu creves
+personne ne te regrettera
+personne te regrettera
+le monde irait mieux sans toi
+va crever sale
+va crever connard
+va crever salope
+va crever enculé
+va crever encule
+kys
+kill yourself
+
+[drugs:1]
+weed
+beuh
+shit de maroc
+hasch
+haschisch
+joint
+joints
+spliff
+bédo
+bedo
+bédos
+bedos
+fumette
+fumer un joint
+fumer de la weed
+cannabis
+marijuana
+chicha
+narguilé
+narguile
+
+[drugs:2]
+cocaïne
+cocaine
+héroïne
+heroine
+méthamphétamine
+methamphetamine
+meth
+crystal meth
+lsd
+ecstasy
+ecsta
+mdma
+champignons magiques
+champis
+kétamine
+ketamine
+fentanyl
+opium
+xanax
+rivotril
+tramadol
+codéine
+codeine
+amphétamines
+amphetamines
+drogue
+drogues
+dealer
+dealers
+dealeur
+dealeurs
+deal de drogue
+vendre de la drogue
+acheter de la drogue
+je vends de la drogue
+je vends de la weed
+je vends de la coke
+je vends de la beuh
+achète de la drogue
+achete de la drogue
+vend de la drogue
+vends de la drogue
+vends de la weed
+vends de la coke
+vends de la beuh
+
+[scam:1]
+nitro gratuit
+nitro gratuite
+robux gratuit
+robux gratuits
+vbucks gratuit
+vbucks gratuits
+v-bucks gratuit
+v-bucks gratuits
+minecraft gratuit
+compte minecraft gratuit
+comptes minecraft gratuits
+grade gratuit
+grades gratuits
+op gratuit
+admin gratuit
+carte cadeau gratuite
+cartes cadeaux gratuites
+skins gratuits
+générateur de robux
+generateur de robux
+générateur de vbucks
+generateur de vbucks
+générateur de nitro
+generateur de nitro
+générateur de comptes
+generateur de comptes
+générateur minecraft
+generateur minecraft
+
+[scam:2]
+achète des comptes
+achete des comptes
+achète compte
+achete compte
+vends des comptes
+vends compte
+vente de comptes
+vente de compte
+comptes à vendre
+comptes a vendre
+compte à vendre
+compte a vendre
+vends des grades
+vends grade
+vend des grades
+vente de grades
+vente de grade
+vends des cheats
+vente de cheats
+cheats à vendre
+cheats a vendre
+achète des cheats
+achete des cheats
+lip de mon serveur
+discord gg
+discord com invite
+réinitialise ton mot de passe ici
+reinitialise ton mot de passe ici
+gagner des robux
+gagner du nitro
+laguer le serveur
+je vais ddos le serveur
+je ddos le serveur
+quel est ton mot de passe
+cest quoi ton mot de passe
+donne moi op
+donne-moi op
+donne moi admin
+donne-moi admin
+donne moi tes items
+donne-moi tes items
+donne moi ton inventaire
+donne-moi ton inventaire
+donne moi ton compte
+donne-moi ton compte
+envoie du bitcoin
+envoie des bitcoins
+envoie de la crypto
+envoie moi de la crypto
+je suis de mojang
+je suis de microsoft
+je travaille pour mojang
+je travaille pour microsoft
+je travaille pour hypixel
+support mojang
+support microsoft
+support minecraft
+employé mojang
+employe mojang
+employé microsoft
+employe microsoft
+
+[scam:3]
+donne moi ton mot de passe
+donne-moi ton mot de passe
+donnez moi votre mot de passe
+donnez-moi votre mot de passe
+envoie moi ton mot de passe
+envoie-moi ton mot de passe
+envoyez moi votre mot de passe
+envoyez-moi votre mot de passe
+dis moi ton mot de passe
+dis-moi ton mot de passe
+donne moi ta carte bancaire
+donne-moi ta carte bancaire
+envoie moi ta carte bancaire
+envoie-moi ta carte bancaire
+envoie moi tes coordonnées bancaires
+envoie moi tes coordonnees bancaires
+donne moi ton code 2fa
+donne-moi ton code 2fa
+envoie moi ton code 2fa
+envoie-moi ton code 2fa
+donne moi ta phrase de récupération
+donne moi ta phrase de recuperation
+
+[selfharm:1]
+je vais me suicider
+je vais me tuer
+je vais me pendre
+je vais me jeter
+je veux mourir
+je veux me tuer
+je veux me suicider
+j'ai envie de mourir
+jai envie de mourir
+j'ai envie de me tuer
+jai envie de me tuer
+j'en ai marre de vivre
+jen ai marre de vivre
+je veux en finir
+j'ai envie d'en finir
+jai envie den finir
+je ne veux plus vivre
+je veux plus vivre
+je veux disparaître
+je veux disparaitre
+
+[watch:1]
+aristois
+argent gratuit
+hack client
+hacked client
+client hack
+wurst client
+impact client
+meteor client
+rejoins mon serveur
+rejoignez mon serveur
+rejoins notre serveur
+rejoignez notre serveur
+viens sur mon serveur
+venez sur mon serveur
+viens sur notre serveur
+venez sur notre serveur
+mon serveur est meilleur
+notre serveur est meilleur
+joue sur mon serveur
+jouez sur mon serveur
+joue sur notre serveur
+jouez sur notre serveur
+gagner de l'argent facilement
+gagner de largent facilement
+gagner de l'argent vite
+gagner de largent vite
+va mourir
+va crever
+
+[safe]
+classe
+classes
+classique
+classiques
+classement
+classements
+passe
+passes
+passer
+passage
+passager
+passagers
+passerelle
+bassin
+basse
+bassiste
+assistant
+assistante
+assistants
+assistance
+association
+associations
+associé
+associe
+assassin
+assassins
+assassinat
+assurance
+cocktail
+cocktails
+connexion
+connexions
+connecter
+connecté
+connecte
+concours
+conséquence
+consequence
+condamné
+condamne
+console
+consoles
+consoler
+confiance
+confiant
+conteneur
+conteneurs
+contenu
+contenus
+contenir
+contenant
+continent
+continents
+continuer
+continuation
+contre
+contrôle
+controle
+convention
+conversation
+conversations
+convertir
+cube
+cubes
+culture
+cultures
+cultiver
+culot
+culotte
+culturel
+culturelle
+pipe
+pipeline
+pipelines
+pipes
+pipeau
+bite
+bites
+bitume
+bitcoin
+bitcoins
+cul de sac
+herbe
+herbes
+herbage
+herbier
+herbivore
+mince
+minceur
+minecraft
+mineur
+mineurs
+mineral
+minerai
+minerais
+mine
+mines
+miner
+minerais
+nul
+nuls
+nulle
+nue
+nu
+nues
+nus
+nuage
+nuages
+nuit
+nuits
+putains
+putatif
+putative
+putrefaction
+cerf
+cerfs
+chasse
+chasses
+chasser
+chasseur
+chasseurs
+speedrun
+speedruns
+speedrunner
+speedrunneur
+shiitake

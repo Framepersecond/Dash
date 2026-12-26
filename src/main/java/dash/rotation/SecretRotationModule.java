@@ -2,6 +2,7 @@ package dash.rotation;
 
 import dash.api.ApiKey;
 import dash.api.ApiKeyStore;
+import dash.adm.SecUi;
 import dash.feature.FeatureHost;
 import dash.feature.FeatureModule;
 import dash.feature.FeatureRequest;
@@ -183,22 +184,25 @@ public final class SecretRotationModule implements FeatureModule {
     }
 
     private static String resultPage(BridgeRotation.Outcome out) {
-        StringBuilder b = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:820px\">");
-        b.append(out.success() ? M3.banner("check_circle", M3.esc(out.headline()), "ok")
-                : out.rolledBack() ? M3.banner("undo", M3.esc(out.headline()), "warn")
-                : M3.banner("error", M3.esc(out.headline()), "err"));
-        StringBuilder rows = new StringBuilder();
+        StringBuilder b = new StringBuilder(4_000).append(SecUi.open("rotation"));
+        String tone = out.success() ? "ok" : out.rolledBack() ? "warn" : "err";
+        b.append(SecUi.hero(tone, out.success() ? "check_circle" : out.rolledBack() ? "undo" : "error", 4, "Bridge secret", out.headline(),
+                null, SecUi.link("filled", "arrow_back", "Back to secret rotation", PAGE, null), null));
+        StringBuilder rows = new StringBuilder("<ol class=\"sx-timeline\">");
         for (BridgeRotation.Step s : out.steps()) {
-            rows.append(M3.row(s.ok() ? "check_circle" : "cancel", M3.esc(s.name()), M3.esc(s.detail()), M3.chip(s.ok() ? "OK" : "Failed", s.ok() ? "ok" : "err"), null));
+            rows.append("<li data-tone=\"").append(s.ok() ? "ok" : "err").append("\"><span class=\"node\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">")
+                    .append(s.ok() ? "check" : "close").append("</span></span><div class=\"tx\"><b>").append(M3.esc(s.name())).append("</b><small>")
+                    .append(M3.esc(s.detail())).append("</small></div>").append(SecUi.chip(s.ok() ? "OK" : "Failed", s.ok() ? "ok" : "err")).append("</li>");
         }
-        b.append(M3.section("list_alt", "What happened", null, rows.toString()));
+        rows.append("</ol>");
+        b.append(SecUi.card("list_alt", "What happened", tone, null, rows.toString()));
         if (!out.manualSecret().isEmpty()) {
-            b.append(M3.banner("key", "Copy the new secret now. It is shown only once and is not stored anywhere else. Put it into every tool that uses the bridge (for example a NeoDash you set up by hand).", "warn"));
-            b.append("<pre style=\"margin:0;padding:14px 16px;border-radius:16px;background:var(--scl);overflow-x:auto;user-select:all;font-family:'JetBrains Mono',monospace;font-size:13px\"><code>")
-                    .append(M3.esc(out.manualSecret())).append("</code></pre>");
+            b.append(SecUi.card("key", "Your new secret", "warn", SecUi.chip("Shown once", "warn"),
+                    "<p class=\"sx-note\">Copy the new secret now. It is shown only once and is not stored anywhere else. Put it into every tool that uses the bridge (for example a NeoDash you set up by hand).</p>"
+                            + "<pre class=\"sx-code wrap\" id=\"nsec\"><code>" + M3.esc(out.manualSecret()) + "</code></pre><div class=\"sx-actions\">"
+                            + SecUi.smallButton("tonal", "content_copy", "Copy", "type=\"button\" data-sx-copy=\"#nsec\"") + "</div>"));
         }
-        b.append("<div>").append(M3.linkButton("filled", "arrow_back", "Back to secret rotation", PAGE, null)).append("</div></div>");
-        return b.toString();
+        return b.append(SecUi.close()).toString();
     }
 
     // ------------------------------------------------------------------ webhooks
@@ -277,85 +281,113 @@ public final class SecretRotationModule implements FeatureModule {
     private FeatureResponse page(FeatureRequest r) {
         FeatureHost h = host;
         if (h == null) {
-            return FeatureResponse.page("Secret rotation", M3.banner("info", "This page is not available right now.", "info"));
+            return FeatureResponse.page("Secret rotation", SecUi.page("rotation", SecUi.note("info", "info", "This page is not available right now.")));
         }
-        StringBuilder html = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:900px\">");
+        StringBuilder html = new StringBuilder(16_000).append(SecUi.open("rotation"));
         String code = r.query("m");
         if (code != null && MESSAGES.containsKey(code)) {
             boolean err = r.query("e") != null;
-            html.append(M3.banner(err ? "error" : "check_circle", M3.esc(MESSAGES.get(code)), err ? "err" : "ok"));
+            html.append(SecUi.note(err ? "err" : "ok", err ? "error" : "check_circle", M3.esc(MESSAGES.get(code))));
         }
-        html.append(bridgeSection());
-        html.append(webhookSection());
-        html.append(tokenSection());
-        return FeatureResponse.page("Secret rotation", html.append("</div>").toString());
+        String secret = h.configString("bridge.secret", "");
+        boolean valid = SecretTools.validSecret(secret);
+        int hooks = WebhookStore.Holder.current() == null ? 0 : WebhookStore.Holder.current().list().size();
+        int stale = staleTokens();
+        String stats = SecUi.stat(valid ? "Set" : "Missing", "Bridge secret", valid ? "ok" : "warn")
+                + SecUi.stat(Integer.toString(hooks), hooks == 1 ? "Webhook" : "Webhooks", "")
+                + SecUi.stat(Integer.toString(stale), "Tokens to rotate", stale > 0 ? "warn" : "ok");
+        SecUi.heroArt("bridge");
+        html.append(SecUi.hero(stale > 0 || !valid ? "warn" : "info", "key", 4, "Secret rotation", "Change a secret before it leaks, not after",
+                "Rotate the bridge secret, replace a Discord webhook and spot API tokens that have not changed in a long time. "
+                        + "A secret is never shown here again, except the new one you create now.", null, stats));
+        html.append("<div class=\"sx-cols\"><div class=\"sx-stack\">").append(bridgeSection());
+        html.append("</div><aside class=\"sx-stack\">").append(tokenSection()).append(webhookSection()).append("</aside></div>");
+        return FeatureResponse.page("Secret rotation", html.append(SecUi.close()).toString());
+    }
+
+    private int staleTokens() {
+        ApiKeyStore store = tokens;
+        int old = 0;
+        if (store != null) {
+            long now = clock.getAsLong();
+            for (ApiKey key : store.list()) {
+                if (key.isToken() && !key.revoked() && (now - key.createdAtEpochMillis()) / 86_400_000L >= TOKEN_AGE_DAYS) {
+                    old++;
+                }
+            }
+        }
+        return old;
     }
 
     private String bridgeSection() {
         String secret = host.configString("bridge.secret", "");
         SecretTools.NeoDashLink link = link();
+        boolean valid = SecretTools.validSecret(secret);
+        Check c = lastCheck;
         StringBuilder b = new StringBuilder();
-        b.append("<div style=\"color:var(--onv);font-size:14px\">The bridge secret is the password between this panel and NeoDash. Rotating it replaces the secret on every side that uses it, tests the link and puts everything back if the test fails.</div>");
-        b.append("<div style=\"font-weight:600\">Who has to be updated</div>");
-        b.append(M3.row("dns", "This panel", "Fingerprint " + M3.esc(SecretTools.fingerprint(secret)) + " &middot; stored in config.yml (bridge.secret)",
-                M3.chip(SecretTools.validSecret(secret) ? "Configured" : "No valid secret", SecretTools.validSecret(secret) ? "ok" : "warn"), null));
+        b.append("<p class=\"sx-note\">The bridge secret is the password between this panel and NeoDash. Rotating it replaces the secret on every side that uses it, tests the link and puts everything back if the test fails.</p>");
+        b.append("<h3 class=\"sx-h3\">Who has to be updated</h3><div class=\"sx-bridge\">");
+        b.append("<div class=\"end\" data-tone=\"").append(valid ? "ok" : "warn").append("\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">dns</span><b>This panel</b>")
+                .append("<small>Fingerprint <code>").append(M3.esc(SecretTools.fingerprint(secret))).append("</code> &middot; stored in config.yml (bridge.secret)</small>")
+                .append(SecUi.chip(valid ? "Configured" : "No valid secret", valid ? "ok" : "warn")).append("</div>");
+        String linkTone = link == null ? "" : c == null ? "" : !c.reachable() ? "err" : c.neodashToDash() ? "ok" : "err";
+        b.append("<div class=\"wire\" data-tone=\"").append(linkTone.isEmpty() ? "info" : linkTone).append("\" aria-hidden=\"true\"><i></i><span class=\"material-symbols-rounded\">")
+                .append(link == null ? "link_off" : "sync_alt").append("</span><i></i></div>");
         if (link == null) {
-            b.append(M3.row("hub", "NeoDash", "No NeoDash is linked (bridge.master_url is empty). A rotation changes only this panel and shows the new secret once for you to copy.",
-                    M3.chip("Not linked", "neutral"), null));
+            b.append("<div class=\"end\" data-tone=\"info\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">hub</span><b>NeoDash</b>")
+                    .append("<small>No NeoDash is linked (bridge.master_url is empty). A rotation changes only this panel and shows the new secret once for you to copy.</small>")
+                    .append(SecUi.chip("Not linked", "neutral")).append("</div>");
         } else {
-            Check c = lastCheck;
-            String status = c == null ? M3.chip("Not checked", "neutral")
-                    : !c.reachable() ? M3.chip("Not reachable", "err")
-                    : c.neodashToDash() ? M3.chip("Linked and working", "ok") : M3.chip("Secret mismatch", "err");
-            String sub = M3.esc(link.origin()) + " &middot; server #" + link.serverId() + (c == null ? "" : " &middot; checked " + M3.esc(STAMP.format(Instant.ofEpochMilli(c.time()))));
-            b.append(M3.row("hub", "NeoDash", sub, status, null));
+            String status = c == null ? SecUi.chip("Not checked", "neutral")
+                    : !c.reachable() ? SecUi.chip("Not reachable", "err")
+                    : c.neodashToDash() ? SecUi.chip("Linked and working", "ok") : SecUi.chip("Secret mismatch", "err");
+            b.append("<div class=\"end\" data-tone=\"").append(linkTone.isEmpty() ? "info" : linkTone).append("\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">hub</span><b>NeoDash</b><small>")
+                    .append(M3.esc(link.origin())).append(" &middot; server #").append(link.serverId())
+                    .append(c == null ? "" : " &middot; checked " + SecUi.time(c.time())).append("</small>").append(status).append("</div>");
         }
-        b.append("<div style=\"font-size:13px;color:var(--onv)\">Anything else you set up by hand with this secret (scripts that call the bridge, a second NeoDash) must be updated too: the old secret stops working at once.</div>");
+        b.append("</div><p class=\"sx-small\">Anything else you set up by hand with this secret (scripts that call the bridge, a second NeoDash) must be updated too: the old secret stops working at once.</p>");
         if (link != null) {
-            b.append("<form action=\"" + PAGE + "/bridge-check\" method=\"post\" style=\"margin:0\">")
-                    .append(M3.button("outline", "network_check", "Check connection", null)).append("</form>");
+            b.append("<form action=\"" + PAGE + "/bridge-check\" method=\"post\">").append(SecUi.button("outline", "network_check", "Check connection", null)).append("</form>");
         }
-        b.append("<form action=\"" + PAGE + "/bridge-rotate\" method=\"post\" style=\"display:flex;flex-direction:column;gap:12px;margin:0\">")
-                .append("<div style=\"font-weight:600\">Rotate the bridge secret</div>")
-                .append("<ol style=\"margin:0;padding-left:20px;color:var(--onv);font-size:14px;line-height:22px\"><li>A new 384-bit secret is generated.</li>")
-                .append(link == null ? "<li>It is saved in this panel.</li><li>You copy it once.</li>"
-                        : "<li>NeoDash is told the new secret, authenticated with the old one.</li><li>It is saved in this panel.</li><li>The link is tested with the new secret in both directions.</li><li>If the test fails, both sides go back to the old secret.</li>")
-                .append("</ol>")
-                .append(M3.field("Type ROTATE to confirm", "<input name=\"confirm\" autocomplete=\"off\" spellcheck=\"false\" required>", "var(--scl)"))
-                .append("<div>").append(M3.button("filled", "autorenew", "Rotate the bridge secret", M3.confirm("autorenew", "Rotate the bridge secret?",
-                        link == null ? "The old secret stops working at once." : "NeoDash is updated first and the link is tested. If the test fails, both sides are rolled back.", "Rotate", true)))
-                .append("</div></form>");
-        return M3.section("key", "Bridge secret", null, b.toString());
+        StringBuilder steps = new StringBuilder("<ol class=\"sx-steps-list\"><li>A new 384-bit secret is generated.</li>");
+        steps.append(link == null ? "<li>It is saved in this panel.</li><li>You copy it once.</li>"
+                : "<li>NeoDash is told the new secret, authenticated with the old one.</li><li>It is saved in this panel.</li><li>The link is tested with the new secret in both directions.</li><li>If the test fails, both sides go back to the old secret.</li>");
+        steps.append("</ol>");
+        String form = "<form action=\"" + PAGE + "/bridge-rotate\" method=\"post\" class=\"sx-form\">" + steps
+                + SecUi.field("Type ROTATE to confirm", "<input name=\"confirm\" autocomplete=\"off\" spellcheck=\"false\" required>")
+                + SecUi.button("danger", "autorenew", "Rotate the bridge secret", M3.confirm("autorenew", "Rotate the bridge secret?",
+                        link == null ? "The old secret stops working at once." : "NeoDash is updated first and the link is tested. If the test fails, both sides are rolled back.", "Rotate", true))
+                + "</form>";
+        b.append(SecUi.danger("Rotate the bridge secret", "The old secret stops working at once. Everything that still uses it has to be updated.", form, false));
+        return SecUi.card("key", "Bridge secret", valid ? "info" : "warn", null, b.toString());
     }
 
     private String webhookSection() {
         WebhookStore store = WebhookStore.Holder.current();
         StringBuilder b = new StringBuilder();
-        b.append("<div style=\"color:var(--onv);font-size:14px\">Create a new webhook in Discord, delete the old one there, and enter the new URL here. A test message is sent first; the URL is saved only if Discord accepts it.</div>");
+        b.append("<p class=\"sx-note\">Create a new webhook in Discord, delete the old one there, and enter the new URL here. A test message is sent first; the URL is saved only if Discord accepts it.</p>");
         List<WebhookStore.Hook> hooks = store == null ? List.of() : store.list();
         if (hooks.isEmpty()) {
-            b.append(M3.empty("webhook", "No webhooks configured", "Add a webhook in the panel settings first."));
+            b.append(SecUi.empty("webhook", "No webhooks configured", "Add a webhook in the panel settings first.", null));
         }
         for (int i = 0; i < hooks.size(); i++) {
             WebhookStore.Hook hook = hooks.get(i);
-            StringBuilder form = new StringBuilder("<form action=\"" + PAGE + "/webhook\" method=\"post\" style=\"display:flex;flex-direction:column;gap:10px;margin:0\">")
-                    .append(M3.hidden("index", String.valueOf(i)))
-                    .append(M3.field("New webhook URL", "<input name=\"new_url\" type=\"password\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"https://discord.com/api/webhooks/...\" required>", "var(--bg)"))
-                    .append("<label style=\"display:flex;gap:8px;align-items:center;font-size:13px\"><input type=\"checkbox\" name=\"override\" value=\"1\"> Save even if the test message fails</label>")
-                    .append("<div style=\"display:flex;gap:8px;flex-wrap:wrap\">")
-                    .append(M3.button("outline", "send", "Send test only", "name=\"mode\" value=\"test\""))
-                    .append(M3.button("filled", "save", "Test and save", "name=\"mode\" value=\"save\""))
-                    .append("</div></form>");
-            b.append(M3.row("webhook", "Webhook " + (i + 1), M3.esc(SecretTools.maskWebhook(hook.url())) + (hook.events().isEmpty() ? "" : " &middot; " + M3.esc(String.join(", ", hook.events()))), null, null))
-                    .append("<div style=\"padding:0 14px 8px\">").append(form).append("</div>");
+            String form = "<form action=\"" + PAGE + "/webhook\" method=\"post\" class=\"sx-form\">" + M3.hidden("index", String.valueOf(i))
+                    + SecUi.field("New webhook URL", "<input name=\"new_url\" type=\"password\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"https://discord.com/api/webhooks/...\" required>")
+                    + "<label class=\"sx-tick\"><input type=\"checkbox\" name=\"override\" value=\"1\"><span>Save even if the test message fails</span></label>"
+                    + "<div class=\"sx-actions\">" + SecUi.smallButton("outline", "send", "Send test only", "name=\"mode\" value=\"test\"")
+                    + SecUi.smallButton("filled", "save", "Test and save", "name=\"mode\" value=\"save\"") + "</div></form>";
+            b.append("<details class=\"sx-hook\"><summary><span class=\"material-symbols-rounded\" aria-hidden=\"true\">webhook</span><span class=\"tx\"><b>Webhook ").append(i + 1)
+                    .append("</b><small>").append(M3.esc(SecretTools.maskWebhook(hook.url()))).append(hook.events().isEmpty() ? "" : " &middot; " + M3.esc(String.join(", ", hook.events())))
+                    .append("</small></span><span class=\"material-symbols-rounded chev\" aria-hidden=\"true\">expand_more</span></summary>").append(form).append("</details>");
         }
-        return M3.section("webhook", "Discord webhooks", M3.chip(hooks.size() + (hooks.size() == 1 ? " webhook" : " webhooks"), "neutral"), b.toString());
+        return SecUi.card("webhook", "Discord webhooks", "sec", SecUi.chip(hooks.size() + (hooks.size() == 1 ? " webhook" : " webhooks"), "neutral"), b.toString());
     }
 
     private String tokenSection() {
         StringBuilder b = new StringBuilder();
-        b.append("<div style=\"color:var(--onv);font-size:14px\">API tokens are rotated in the API access settings: Rotate gives the same token a new secret and the old one stops working at once. Tokens older than ")
-                .append(TOKEN_AGE_DAYS).append(" days are marked here.</div>");
+        b.append("<p class=\"sx-note\">API tokens are rotated in the API access settings: Rotate gives the same token a new secret and the old one stops working at once. Tokens older than ")
+                .append(TOKEN_AGE_DAYS).append(" days are marked here.</p>");
         ApiKeyStore store = tokens;
         long now = clock.getAsLong();
         int old = 0;
@@ -371,16 +403,18 @@ public final class SecretRotationModule implements FeatureModule {
                 if (stale) {
                     old++;
                 }
-                b.append(M3.row("key", M3.esc(key.label()), "Owner " + M3.esc(key.owner()) + " &middot; " + days + (days == 1 ? " day" : " days") + " old &middot; created or rotated "
-                        + M3.esc(STAMP.format(Instant.ofEpochMilli(key.createdAtEpochMillis()))),
-                        stale ? M3.chip("Rotation recommended", "warn") : M3.chip("Recent", "ok"), null));
+                int pct = (int) Math.min(100, days * 100 / Math.max(1, TOKEN_AGE_DAYS));
+                b.append("<div class=\"sx-tok\" data-tone=\"").append(stale ? "warn" : "ok").append("\"><div class=\"top\"><b>").append(M3.esc(key.label())).append("</b>")
+                        .append(stale ? SecUi.chip("Rotation recommended", "warn") : SecUi.chip("Recent", "ok")).append("</div><div class=\"bar\"><i style=\"width:").append(pct).append("%\"></i></div><small>Owner ")
+                        .append(M3.esc(key.owner())).append(" &middot; ").append(days).append(days == 1 ? " day" : " days").append(" old &middot; created or rotated ")
+                        .append(M3.esc(STAMP.format(Instant.ofEpochMilli(key.createdAtEpochMillis())))).append("</small></div>");
             }
         }
         if (total == 0) {
-            b.append(M3.empty("key_off", "No active tokens", null));
+            b.append(SecUi.empty("key_off", "No active tokens", null, null));
         }
-        b.append("<div>").append(M3.linkButton("tonal", "open_in_new", "Open API access", "/api-access", null)).append("</div>");
-        return M3.section("vpn_key", "API tokens", old > 0 ? M3.chip(old + " to rotate", "warn") : null, b.toString());
+        b.append("<div class=\"sx-actions\">").append(SecUi.link("tonal", "open_in_new", "Open API access", "/api-access", null)).append("</div>");
+        return SecUi.card("vpn_key", "API tokens", old > 0 ? "warn" : "ok", old > 0 ? SecUi.chip(old + " to rotate", "warn") : "", b.toString());
     }
 
     private static FeatureResponse back(String code, boolean error) {

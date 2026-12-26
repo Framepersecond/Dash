@@ -88,6 +88,12 @@ public final class SecurityCheckModule implements FeatureModule {
         return FeatureResponse.page("Security check", SecurityCheck.render(items(h), INTRO));
     }
 
+    /** The checks of the security page, for the in-game summary (empty while the module has no host). */
+    public List<SecurityCheck.Item> currentChecks() {
+        FeatureHost h = host;
+        return h == null ? List.of() : items(h);
+    }
+
     /** All checks with the facts of this panel. */
     List<SecurityCheck.Item> items(FeatureHost h) {
         long now = clock.getAsLong();

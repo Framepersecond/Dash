@@ -247,10 +247,12 @@ public final class UpdateService {
         host.audit("PLUGIN_UPDATES_CHECKED", "plugins=" + installed.size() + " updates=" + updates + (error.isEmpty() ? "" : " error=\"" + error + "\""),
                 actor, ip);
         if (!fresh.isEmpty() && settings.notifyNew()) {
-            String text = fresh.size() + (fresh.size() == 1 ? " plugin update is" : " plugin updates are") + " available: "
+            String text = fresh.size() + (fresh.size() == 1 ? dash.web.Words.pick(" plugin update is", " mod update is") : dash.web.Words.pick(" plugin updates are", " mod updates are")) + " available: "
                     + String.join(", ", fresh.subList(0, Math.min(6, fresh.size()))) + (fresh.size() > 6 ? ", ..." : "")
-                    + ". Nothing was changed; open the Plugin updates page to test them first.";
-            host.notifyStaff("Plugin updates available", text, FeatureHost.Severity.INFO);
+                    + (backend.trialAvailable()
+                    ? dash.web.Words.pick(". Nothing was changed; open the Plugin updates page to test them first.", ". Nothing was changed; open the Mod updates page to test them first.")
+                    : ". Nothing was changed; open the " + dash.web.Words.pick("Plugin", "Mod") + " updates page to install them.");
+            host.notifyStaff(dash.web.Words.pick("Plugin updates available", "Mod updates available"), text, FeatureHost.Severity.INFO);
         }
         return result;
     }
@@ -313,8 +315,42 @@ public final class UpdateService {
     public record StartResult(boolean ok, String message, String batchId, List<String> jobIds) {
     }
 
+    /** The one answer of every "test this update" action on a server that cannot test-boot. */
+    public static final String NO_TRIAL = "This server cannot test-boot an update. Use Install: the download is verified and the old jar and config are kept for a rollback.";
+
+    /** See {@link UpdateBackend#trialAvailable()}. */
+    public boolean trialAvailable() {
+        UpdateBackend b = backend();
+        return b == null || b.trialAvailable();
+    }
+
     /** Starts the trial of the named plugins (one lab boot for the whole batch). Returns at once; the work runs in a thread. */
     public StartResult startTrial(List<String> plugins, String actor, String ip) {
+        if (!trialAvailable()) {
+            return new StartResult(false, NO_TRIAL, "", List.of());
+        }
+        return start(plugins, actor, ip, false, false);
+    }
+
+    /**
+     * Installs updates of trusted plugins without the isolated test boot: the download is still verified (hash, plugin
+     * descriptor, plugin name), then the rollout is armed exactly like after a passed trial (backup point, watch, rollback).
+     * Every named plugin must be trusted ({@link UpdateSettings#isTrusted}); otherwise nothing starts. Where no trial is
+     * available this is the normal way to install and needs no trust.
+     */
+    public StartResult installDirect(List<String> plugins, String actor, String ip, boolean restartNow) {
+        if (plugins != null && trialAvailable()) {
+            for (String name : plugins) {
+                if (!UpdateSettings.isTrusted(host, name)) {
+                    host.audit("PLUGIN_UPDATE_DIRECT_REFUSED", "plugin=" + clean(name) + " reason=not_trusted", actor, ip);
+                    return new StartResult(false, clean(name) + " is not marked as trusted. Mark it as trusted in the settings or run the test first.", "", List.of());
+                }
+            }
+        }
+        return start(plugins, actor, ip, true, restartNow);
+    }
+
+    private StartResult start(List<String> plugins, String actor, String ip, boolean direct, boolean restartNow) {
         UpdateBackend backend = backend();
         Discovery d = discovery;
         if (backend == null) {
@@ -324,20 +360,20 @@ public final class UpdateService {
             return new StartResult(false, "Check for updates first.", "", List.of());
         }
         if (plugins == null || plugins.isEmpty()) {
-            return new StartResult(false, "Select at least one plugin with an update.", "", List.of());
+            return new StartResult(false, dash.web.Words.pick("Select at least one plugin with an update.", "Select at least one mod with an update."), "", List.of());
         }
         UpdateSettings settings = UpdateSettings.read(host);
         List<Row> rows = new ArrayList<>();
         for (String name : plugins) {
             Row row = d.rows().stream().filter(r -> r.plugin().name().equalsIgnoreCase(name)).findFirst().orElse(null);
             if (row == null) {
-                return new StartResult(false, "Unknown plugin: " + clean(name), "", List.of());
+                return new StartResult(false, dash.web.Words.pick("Unknown plugin: ", "Unknown mod: ") + clean(name), "", List.of());
             }
             if (row.status() == Status.SELF) {
                 return new StartResult(false, "The panel is never updated through this path.", "", List.of());
             }
             if (row.status() != Status.UPDATE || row.latest() == null) {
-                return new StartResult(false, row.plugin().name() + " has no update to test.", "", List.of());
+                return new StartResult(false, row.plugin().name() + (backend.trialAvailable() ? " has no update to test." : " has no update to install."), "", List.of());
             }
             if (!row.compatible()) {
                 return new StartResult(false, row.plugin().name() + ": " + (row.note().isBlank() ? "the update is not compatible." : row.note()), "", List.of());
@@ -354,10 +390,12 @@ public final class UpdateService {
         }
         if (!trialLimiter.allow()) {
             host.audit("PLUGIN_UPDATE_TRIAL_REFUSED", "reason=rate_limit", actor, ip);
-            return new StartResult(false, "Too many trials in a short time. Wait a few minutes.", "", List.of());
+            return new StartResult(false, backend.trialAvailable() ? "Too many trials in a short time. Wait a few minutes."
+                    : "Too many installations in a short time. Wait a few minutes.", "", List.of());
         }
         if (!trialRunning.compareAndSet(false, true)) {
-            return new StartResult(false, "A trial is already running. Wait for it to finish.", "", List.of());
+            return new StartResult(false, backend.trialAvailable() ? "A trial is already running. Wait for it to finish."
+                    : "Another installation is still being prepared. Wait for it to finish.", "", List.of());
         }
         String batch = UUID.randomUUID().toString().substring(0, 8);
         List<UpdateJob> jobs = new ArrayList<>();
@@ -374,16 +412,25 @@ public final class UpdateService {
             persist();
         } catch (RuntimeException ex) {
             trialRunning.set(false);
-            return new StartResult(false, "The trial could not be started: " + friendly(ex), "", List.of());
+            return new StartResult(false, (backend.trialAvailable() ? "The trial could not be started: " : "The installation could not be started: ") + friendly(ex), "", List.of());
         }
-        host.audit("PLUGIN_UPDATE_TRIAL_STARTED", "batch=" + batch + " plugins=" + names(jobs), actor, ip);
-        Thread t = new Thread(() -> runTrial(batch, jobs, rows, settings, actor), "Dash-Update-Trial");
+        host.audit(direct ? "PLUGIN_UPDATE_DIRECT_STARTED" : "PLUGIN_UPDATE_TRIAL_STARTED", "batch=" + batch + " plugins=" + names(jobs)
+                + (direct ? " trial=skipped restart=" + restartNow : ""), actor, ip);
+        Thread t = new Thread(() -> runTrial(batch, jobs, rows, settings, actor, direct, restartNow), "Dash-Update-Trial");
         t.setDaemon(true);
         trialThread = t;
         t.start();
         List<String> ids = new ArrayList<>();
         for (UpdateJob j : jobs) {
             ids.add(j.id());
+        }
+        if (direct && !backend.trialAvailable()) {
+            return new StartResult(true, "Downloading " + names(jobs) + ". It is verified and then installed "
+                    + (restartNow ? "with a restart" : "when the server stops next time") + ". It was not tested; you can roll it back.", batch, ids);
+        }
+        if (direct) {
+            return new StartResult(true, "Downloading " + names(jobs) + ". The update is verified and installed " + (restartNow ? "with a restart" : "at the next restart")
+                    + " without a test boot.", batch, ids);
         }
         return new StartResult(true, "Trial started for " + names(jobs) + ". The isolated test boot takes a minute or two.", batch, ids);
     }
@@ -427,7 +474,7 @@ public final class UpdateService {
         return dir.resolve("staging").resolve(job.id());
     }
 
-    private void runTrial(String batch, List<UpdateJob> jobs, List<Row> rows, UpdateSettings settings, String actor) {
+    private void runTrial(String batch, List<UpdateJob> jobs, List<Row> rows, UpdateSettings settings, String actor, boolean direct, boolean restartNow) {
         UpdateBackend backend = backend();
         List<UpdateJob> ready = new ArrayList<>();
         Map<String, Path> add = new LinkedHashMap<>();
@@ -452,10 +499,10 @@ public final class UpdateService {
                     move(part, staged);
                     JarInspector.Info info = JarInspector.inspect(staged);
                     if (!info.hasDescriptor()) {
-                        throw new IOException("The download is not a plugin (no plugin.yml).");
+                        throw new IOException(dash.web.Words.pick("The download is not a plugin (no plugin.yml).", "The download is not a mod (it has no mod descriptor)."));
                     }
                     if (!info.name().equalsIgnoreCase(job.plugin())) {
-                        throw new IOException("The download is the plugin \"" + clean(info.name()) + "\", not \"" + job.plugin() + "\".");
+                        throw new IOException(dash.web.Words.pick("The download is the plugin \"", "The download is the mod \"") + clean(info.name()) + "\", not \"" + job.plugin() + "\".");
                     }
                     JarInspector.Info before = row.plugin().jar() == null ? null : JarInspector.inspect(row.plugin().jar());
                     infos.put(job.id(), info);
@@ -474,6 +521,10 @@ public final class UpdateService {
             }
             persist();
             if (ready.isEmpty()) {
+                return;
+            }
+            if (direct) {
+                finishDirect(ready, changes, actor, restartNow);
                 return;
             }
             LabRun lab = backend.runLab(new UpdateBackend.LabRequest("plugin-update-" + batch, actor, add, remove,
@@ -511,12 +562,12 @@ public final class UpdateService {
                 host.audit(passed ? "PLUGIN_UPDATE_TRIAL_PASSED" : "PLUGIN_UPDATE_TRIAL_FAILED",
                         "plugin=" + job.plugin() + " to=" + job.newVersion() + " " + summary, actor, null);
             }
-            host.notifyStaff("Plugin update trial finished", summaryLine(jobs), FeatureHost.Severity.INFO);
+            host.notifyStaff(dash.web.Words.pick("Plugin update trial finished", "Mod update trial finished"), summaryLine(jobs), FeatureHost.Severity.INFO);
         } catch (RuntimeException ex) {
-            host.warn("Plugin update trial failed", ex);
+            host.warn(dash.web.Words.pick("Plugin update trial failed", "Mod update trial failed"), ex);
             for (UpdateJob job : jobs) {
                 if (job.state() == State.TRIAL_RUNNING) {
-                    job.trialFinished(now(), false, "The trial could not run: " + friendly(ex), List.of(), List.of());
+                    job.trialFinished(now(), false, (trialAvailable() ? "The trial could not run: " : "The installation could not be prepared: ") + friendly(ex), List.of(), List.of());
                 }
             }
         } finally {
@@ -526,6 +577,36 @@ public final class UpdateService {
                 trialRunning.set(false);
             }
         }
+    }
+
+    /** The trusted path: no test boot, the verified jars are armed for the swap at the next stop (optionally restarting now). */
+    private void finishDirect(List<UpdateJob> ready, Map<String, List<String>> changes, String actor, boolean restartNow) {
+        boolean tested = trialAvailable();
+        for (UpdateJob job : ready) {
+            job.trialSkipped(now(), !tested ? "Not tested. The download was verified (hash and mod descriptor)." : "Test boot skipped: " + job.plugin() + dash.web.Words.pick(" is marked as trusted. The download was verified (hash and plugin descriptor).", " is marked as trusted. The download was verified (hash and mod descriptor)."),
+                    changes.get(job.id()));
+            host.audit("PLUGIN_UPDATE_TRIAL_SKIPPED", "plugin=" + job.plugin() + " to=" + job.newVersion() + " reason=" + (tested ? "trusted" : "no_trial"), actor, null);
+        }
+        persist();
+        List<String> armed = new ArrayList<>();
+        for (UpdateJob job : ready) {
+            Outcome o = apply(job.id(), false, null, actor, null, false);
+            if (o.ok()) {
+                armed.add(job.plugin() + " " + job.newVersion());
+            } else {
+                job.addNote(now(), "Not installed: " + o.message());
+            }
+        }
+        persist();
+        String text = armed.isEmpty() ? "No update could be installed."
+                : String.join(", ", armed) + (tested ? " installed without a test boot (trusted source)." : " downloaded and verified, not tested.");
+        if (!armed.isEmpty() && restartNow) {
+            String refused = restart(dash.web.Words.pick("Plugin update: ", "Mod update: ") + String.join(", ", armed), actor, false);
+            text += refused == null ? " The server restarts now." : " The restart was not started (" + refused + "); the jars are swapped at the next stop.";
+        } else if (!armed.isEmpty()) {
+            text += " The jars are swapped at the next stop.";
+        }
+        host.notifyStaff(dash.web.Words.pick("Plugin updates installed", "Mod updates installed"), text, FeatureHost.Severity.INFO);
     }
 
     private static String summaryLine(List<UpdateJob> jobs) {
@@ -559,7 +640,7 @@ public final class UpdateService {
         add(out, "Removed permissions", d.permissionsRemoved());
         add(out, "New config keys", d.configKeysAdded());
         add(out, "Config keys no longer in the default config", d.configKeysRemoved());
-        add(out, "New required plugins", d.dependAdded());
+        add(out, dash.web.Words.pick("New required plugins", "New required mods"), d.dependAdded());
         if (d.apiVersionChanged()) {
             out.add("api-version " + (d.oldApi().isEmpty() ? "none" : d.oldApi()) + " to " + (d.newApi().isEmpty() ? "none" : d.newApi()));
         }
@@ -637,6 +718,9 @@ public final class UpdateService {
             return Outcome.fail("The panel is never updated through this path.");
         }
         if (job.state() == State.TRIAL_FAILED) {
+            if (!backend.trialAvailable()) {
+                return Outcome.fail("This download could not be verified. Install the update again.");
+            }
             if (!override || typed == null || !OVERRIDE_WORD.equals(typed.trim())) {
                 return Outcome.fail("The trial failed. To roll out anyway, tick the override and type " + OVERRIDE_WORD + ".");
             }
@@ -657,7 +741,7 @@ public final class UpdateService {
         Path oldJar = backend.pluginsDir().resolve(job.oldFile());
         try {
             if (!Files.isRegularFile(staged)) {
-                return Outcome.fail("The staged update file is gone. Run the trial again.");
+                return Outcome.fail(backend.trialAvailable() ? "The staged update file is gone. Run the trial again." : "The downloaded file is gone. Install the update again.");
             }
             Hashes.verify(staged, job.sha512(), job.sha256());
             if (!Files.isRegularFile(oldJar)) {
@@ -673,9 +757,9 @@ public final class UpdateService {
             return Outcome.fail("The rollout could not be prepared: " + friendly(ex));
         }
         host.audit(override ? "PLUGIN_UPDATE_OVERRIDE" : "PLUGIN_UPDATE_ARMED", "plugin=" + job.plugin() + " from=" + job.oldVersion() + " to=" + job.newVersion()
-                + (override ? " trial=failed override=typed" : " trial=passed") + " archive=" + job.archiveId(), actor, ip);
+                + (override ? " trial=failed override=typed" : backend.trialAvailable() ? " trial=passed" : " trial=unavailable") + " archive=" + job.archiveId(), actor, ip);
         if (restartNow) {
-            String refused = restart("Plugin update: " + job.plugin() + " " + job.newVersion(), actor, false);
+            String refused = restart(dash.web.Words.pick("Plugin update: ", "Mod update: ") + job.plugin() + " " + job.newVersion(), actor, false);
             if (refused != null) {
                 return Outcome.ok("Backup point saved. The restart was not started (" + refused + "), so " + job.plugin() + " " + job.newVersion()
                         + " is installed when the server stops next time.");
@@ -732,7 +816,7 @@ public final class UpdateService {
         }
         host.audit("PLUGIN_UPDATE_ROLLBACK_MANUAL", "plugin=" + job.plugin() + " restore=" + job.oldVersion() + " archive=" + job.archiveId(), actor, ip);
         if (restartNow) {
-            String refused = restart("Plugin update rollback: " + job.plugin(), actor, false);
+            String refused = restart(dash.web.Words.pick("Plugin update rollback: ", "Mod update rollback: ") + job.plugin(), actor, false);
             if (refused != null) {
                 return Outcome.ok("The restart was not started (" + refused + "). " + job.plugin() + " " + job.oldVersion() + " is put back when the server stops next time.");
             }
@@ -823,7 +907,7 @@ public final class UpdateService {
         Path oldJar = plugins.resolve(job.oldFile());
         Path target = plugins.resolve(job.newFile());
         if (!target.normalize().startsWith(plugins.normalize()) || !oldJar.normalize().startsWith(plugins.normalize())) {
-            throw new IOException("The jar path leaves the plugins folder.");
+            throw new IOException(dash.web.Words.pick("The jar path leaves the plugins folder.", "The jar path leaves the mods folder."));
         }
         retry(() -> {
             if (!job.oldFile().equalsIgnoreCase(job.newFile())) {
@@ -834,7 +918,7 @@ public final class UpdateService {
         job.swapped(now());
         deleteQuietly(stagingDir(job));
         persist();
-        host.info("Plugin update: " + job.plugin() + " " + job.oldVersion() + " replaced by " + job.newVersion() + " (loads at the next start).");
+        host.info(dash.web.Words.pick("Plugin update: ", "Mod update: ") + job.plugin() + " " + job.oldVersion() + " replaced by " + job.newVersion() + " (loads at the next start).");
     }
 
     private void swapBack(UpdateBackend backend, UpdateJob job) throws IOException {
@@ -852,7 +936,7 @@ public final class UpdateService {
         boolean config = archive.restoreConfig(job.archiveId(), backend.dataFolder(job.plugin()));
         job.rolledBack(now());
         persist();
-        host.info("Plugin update: " + job.plugin() + " rolled back to " + job.oldVersion() + (config ? " (config restored)" : "") + ".");
+        host.info(dash.web.Words.pick("Plugin update: ", "Mod update: ") + job.plugin() + " rolled back to " + job.oldVersion() + (config ? " (config restored)" : "") + ".");
     }
 
     private interface IoAction {
@@ -887,6 +971,102 @@ public final class UpdateService {
         }
     }
 
+    /** A short fingerprint of everything the page shows about running work (the page polls it instead of reloading itself). */
+    public String stateSignature() {
+        StringBuilder b = new StringBuilder(trialRunning.get() ? "T" : "-");
+        for (UpdateJob j : store.list()) {
+            b.append('|').append(j.id()).append(':').append(j.state().name()).append(':').append(j.updatedAt()).append(':').append(j.swapDone() ? 1 : 0);
+        }
+        return Integer.toHexString(b.toString().hashCode()) + "-" + b.length();
+    }
+
+    /** Whether anything is running that changes on its own (a trial or download, or a watch after a rollout). */
+    public boolean busy() {
+        return trialRunning.get() || store.list().stream().anyMatch(j -> j.state() == State.TRIAL_RUNNING || j.state() == State.WATCHING);
+    }
+
+    /** Files and bytes below {@code sub} of the update folder (trial logs: "trials", downloads: "staging"). */
+    public long[] usage(String sub) {
+        long[] out = new long[2];
+        Path root = dir.resolve(sub);
+        if (!Files.isDirectory(root)) {
+            return out;
+        }
+        try (java.util.stream.Stream<Path> walk = Files.walk(root)) {
+            walk.filter(Files::isRegularFile).forEach(f -> {
+                out[0]++;
+                try {
+                    out[1] += Files.size(f);
+                } catch (IOException ignored) {
+                    // skip
+                }
+            });
+        } catch (IOException | RuntimeException ignored) {
+            // partial numbers
+        }
+        return out;
+    }
+
+    /** Deletes the saved consoles of past test boots (never while a trial runs). Returns the number of files removed, -1 when busy. */
+    public int clearTrialLogs(String actor, String ip) {
+        if (trialRunning.get()) {
+            return -1;
+        }
+        int n = 0;
+        Path logs = dir.resolve("trials");
+        if (Files.isDirectory(logs)) {
+            try (java.util.stream.Stream<Path> list = Files.list(logs)) {
+                for (Path f : list.toList()) {
+                    if (Files.isRegularFile(f) && f.getFileName().toString().endsWith(".log")) {
+                        try {
+                            Files.delete(f);
+                            n++;
+                        } catch (IOException ignored) {
+                            // try again next time
+                        }
+                    }
+                }
+            } catch (IOException ignored) {
+                // nothing to list
+            }
+        }
+        host.audit("PLUGIN_UPDATE_LOGS_CLEARED", "files=" + n, actor, ip);
+        return n;
+    }
+
+    /**
+     * Deletes downloaded update jars that no update needs any more. Downloads of a passed test, an armed rollout or a running
+     * trial are kept (the swap needs them); a failed test loses its staged jar (an override then needs a new test). The
+     * rollback archive is never touched here. Returns the number of folders removed, -1 while a trial runs.
+     */
+    public int clearStaging(String actor, String ip) {
+        if (trialRunning.get()) {
+            return -1;
+        }
+        Set<String> keep = new HashSet<>();
+        for (UpdateJob j : store.list()) {
+            if (j.state() == State.TRIAL_RUNNING || j.state() == State.TRIAL_PASSED || j.state() == State.APPLY_ARMED) {
+                keep.add(j.id());
+            }
+        }
+        int n = 0;
+        Path staging = dir.resolve("staging");
+        if (Files.isDirectory(staging)) {
+            try (java.util.stream.Stream<Path> list = Files.list(staging)) {
+                for (Path f : list.toList()) {
+                    if (!keep.contains(f.getFileName().toString())) {
+                        deleteQuietly(f);
+                        n++;
+                    }
+                }
+            } catch (IOException ignored) {
+                // nothing to list
+            }
+        }
+        host.audit("PLUGIN_UPDATE_DOWNLOADS_CLEARED", "folders=" + n + " kept=" + keep.size(), actor, ip);
+        return n;
+    }
+
     private static void deleteQuietly(Path path) {
         try {
             UpdateArchive.deleteTree(path);
@@ -919,10 +1099,10 @@ public final class UpdateService {
                             autoRollback(job, d.reason());
                         }
                     }
-                    case TRIAL_RUNNING -> job.trialFinished(now(), false, "The trial was interrupted by a server restart.", List.of(), List.of());
+                    case TRIAL_RUNNING -> job.trialFinished(now(), false, trialAvailable() ? "The trial was interrupted by a server restart." : "The installation was interrupted by a server restart.", List.of(), List.of());
                     case ROLLED_BACK -> {
                         if (store.firstAnnouncement(job.id() + ":rolledback")) {
-                            host.notifyStaff("Plugin update rolled back", job.plugin() + " is back on " + job.oldVersion() + ". Reason: "
+                            host.notifyStaff(dash.web.Words.pick("Plugin update rolled back", "Mod update rolled back"), job.plugin() + " is back on " + job.oldVersion() + ". Reason: "
                                     + (job.rollbackReason().isBlank() ? "rollback" : job.rollbackReason()), job.rollbackKind().equals("AUTO")
                                     ? FeatureHost.Severity.CRITICAL : FeatureHost.Severity.WARNING);
                         }
@@ -949,11 +1129,11 @@ public final class UpdateService {
         if (settings.checkIntervalHours() > 0 && now() - store.lastCheckAt() >= settings.checkIntervalHours() * 3_600_000L && now() - lastCheckTry >= 600_000L) {
             lastCheckTry = now();
             Discovery d = discover("auto", null, true);
-            if (settings.autoApplyPatch() && UpdateSettings.inWindow(settings.window(), now(), ZoneId.systemDefault()) && d != null) {
+            if (settings.autoApplyPatch() && backend.trialAvailable() && UpdateSettings.inWindow(settings.window(), now(), ZoneId.systemDefault()) && d != null) {
                 autoTrial(d);
             }
         }
-        if (settings.autoApplyPatch()) {
+        if (settings.autoApplyPatch() && backend.trialAvailable()) {
             autoApply(settings);
         }
         if (now() - lastPurge > 3_600_000L) {
@@ -988,7 +1168,7 @@ public final class UpdateService {
                 if (d.verdict() == Verdict.CONFIRM) {
                     job.confirm(now());
                     host.audit("PLUGIN_UPDATE_CONFIRMED", "plugin=" + job.plugin() + " version=" + job.newVersion(), "", null);
-                    host.notifyStaff("Plugin update confirmed", job.plugin() + " " + job.newVersion() + " ran cleanly for the whole watch. "
+                    host.notifyStaff(dash.web.Words.pick("Plugin update confirmed", "Mod update confirmed"), job.plugin() + " " + job.newVersion() + " ran cleanly for the whole watch. "
                             + "The old version stays archived for one-click rollback.", FeatureHost.Severity.INFO);
                     try {
                         deleteQuietly(stagingDir(job));
@@ -1008,7 +1188,7 @@ public final class UpdateService {
     private void autoRollback(UpdateJob job, String reason) {
         job.armRollback(now(), true, reason);
         host.audit("PLUGIN_UPDATE_ROLLBACK_AUTO", "plugin=" + job.plugin() + " from=" + job.newVersion() + " to=" + job.oldVersion() + " reason=\"" + reason + "\"", "", null);
-        host.notifyStaff("Plugin update is being rolled back", job.plugin() + " " + job.newVersion() + " failed its watch: " + reason
+        host.notifyStaff(dash.web.Words.pick("Plugin update is being rolled back", "Mod update is being rolled back"), job.plugin() + " " + job.newVersion() + " failed its watch: " + reason
                 + " The old version " + job.oldVersion() + " is restored and the server restarts.", FeatureHost.Severity.CRITICAL);
         restart("Automatic rollback of " + job.plugin(), "update-manager", true);
     }

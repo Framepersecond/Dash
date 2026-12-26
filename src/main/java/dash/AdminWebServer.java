@@ -325,6 +325,8 @@ public class AdminWebServer {
                     "text/javascript; charset=utf-8", "Design runtime unavailable"));
         server.createContext(dash.web.I18n.runtimePath(), t -> serveBundledAsset(t, dash.web.I18n.runtime(), "text/javascript; charset=utf-8", "Language runtime unavailable"));
         server.createContext(dash.web.I18n.ASSET_PREFIX, t -> serveBundledAsset(t, dash.web.I18n.dictionaryForPath(t.getRequestURI().getPath()), "text/javascript; charset=utf-8", "Language pack unavailable"));
+            server.createContext(BundledPublic.ASSET_PREFIX, t -> serveBundledAsset(t, BundledPublic.bytes(t.getRequestURI().getPath()),
+                    BundledPublic.contentType(t.getRequestURI().getPath()), "Page asset unavailable"));
             registerReadApi();
             server.createContext("/", new PageHandler());
             server.createContext("/login", new PageHandler());
@@ -460,10 +462,35 @@ public class AdminWebServer {
             PaperOperations.install(plugin, intelligenceManager, (name, uuid) -> auth.findLinkedUser(name, uuid) != null,
                     () -> autopilot == null ? null : autopilot.engine());
             FeatureRegistry.install(features);
+            installInGameCommands();
             features.start(featureHost);
         } catch (RuntimeException | LinkageError ex) {
             plugin.getLogger().log(java.util.logging.Level.WARNING, "Feature modules could not start: " + ex.getMessage(), ex);
         }
+    }
+
+    /**
+     * Gives the in-game {@code /dash} commands what only this server owns: the permission and audit host, the link between a
+     * player and a panel account, and the number of active Autopilot alerts.
+     */
+    private void installInGameCommands() {
+        dash.cmd.PanelBridge.install(featureHost, new dash.cmd.PanelBridge.Link() {
+            @Override
+            public String linkedUser(String playerName, String playerUuid) {
+                WebAuth.UserInfo user = auth.findLinkedUser(playerName, playerUuid);
+                return user == null ? "" : user.username();
+            }
+
+            @Override
+            public String roleOf(String panelUser) {
+                WebAuth.UserInfo user = auth.getUsers().get(panelUser);
+                return user == null ? "" : user.role();
+            }
+        });
+        dash.cmd.PanelBridge.alerts(() -> {
+            AutopilotHost host = autopilot;
+            return host == null || host.engine() == null ? -1 : host.engine().status().openDiagnoses();
+        });
     }
 
     /** Stops the module jobs and calls onDisable (reverse order); first step of the shutdown. Safe to call twice. */
@@ -474,6 +501,7 @@ public class AdminWebServer {
             plugin.getLogger().log(java.util.logging.Level.WARNING, "Feature modules did not stop cleanly: " + ex.getMessage(), ex);
         } finally {
             PaperOperations.uninstall();
+            dash.cmd.PanelBridge.uninstall(featureHost);
             FeatureRegistry.uninstall(features);
             dash.update.UpdateTools.unregister();
             dash.update.UpdateBackend.Holder.uninstall(dash.update.UpdateBackend.Holder.current());
@@ -551,6 +579,9 @@ public class AdminWebServer {
 
     private SessionInfo resolveSession(HttpExchange t) {
         SessionInfo session = resolveSessionRaw(t);
+        if (session != null && auth.isSetupRequired()) {
+            return null; // no session counts while the panel has no owner
+        }
         return session != null && twoFactorBlocked(t, session.username) ? null : session;
     }
 
@@ -754,6 +785,12 @@ public class AdminWebServer {
                         + HttpSecurity.secureCookieSuffix(t, configuredHttps()));
     }
 
+    /** Answer to a valid NeoDash sign-on while nobody owns this panel: the setup page, no account and no session. */
+    public void sendUnclaimedPage(HttpExchange t, String user, String neoDashUrl) throws IOException {
+        WebActionLogger.log("SSO_REJECTED", "user=" + user + " reason=panel_not_claimed");
+        sendResponse(t, SetupPage.renderUnclaimed(neoDashUrl));
+    }
+
     private boolean bootstrapBridgeSessionFromSignedQuery(HttpExchange t, String path) throws IOException {
         if (isAuthenticated(t)) {
             return false;
@@ -811,6 +848,10 @@ public class AdminWebServer {
             return true;
         }
 
+        if (auth.isSetupRequired()) {
+            sendUnclaimedPage(t, normalizedUser, getQueryParam(rawQuery, "master_url"));
+            return true;
+        }
         WebAuth.BridgeSsoResult result = auth.getOrCreateBridgeUserForSso(normalizedUser);
         String sessionUser = result.username() == null ? normalizedUser : result.username();
         WebAuth.UserInfo bridgeUserInfo = auth.getUsers().get(sessionUser);
@@ -956,6 +997,21 @@ public class AdminWebServer {
         int queryIndex = target.indexOf('?');
         String path = queryIndex < 0 ? target : target.substring(0, queryIndex);
         return path + "?msg=" + encodeForQuery(message == null ? "" : message);
+    }
+
+    /**
+     * The main admin's own browser tells which address players can use (see {@link PublicAddress}). Only requests with a valid session
+     * of the main admin get here; forwarded headers count only when the request came through a trusted proxy.
+     */
+    private void learnPublicAddress(HttpExchange t, boolean mainAdmin) {
+        try {
+            String remote = t.getRemoteAddress() == null || t.getRemoteAddress().getAddress() == null ? "" : t.getRemoteAddress().getAddress().getHostAddress();
+            boolean viaProxy = !remote.isEmpty() && !remote.equals(getClientIp(t));
+            dash.feature.PublicAddress.learn(featureHost, t instanceof com.sun.net.httpserver.HttpsExchange, t.getRequestHeaders().getFirst("Host"),
+                    t.getRequestHeaders().getFirst("X-Forwarded-Proto"), t.getRequestHeaders().getFirst("X-Forwarded-Host"), viaProxy, mainAdmin);
+        } catch (RuntimeException ex) {
+            // a failed guess must never break a page
+        }
     }
 
     private String getClientIp(HttpExchange t) {
@@ -1157,6 +1213,11 @@ public class AdminWebServer {
                 return;
             }
 
+            if (rawSession != null && "GET".equals(t.getRequestMethod())
+                    && (auth.isMainAdmin(rawSession.username) || auth.getActorRoleValue(rawSession.username) >= auth.roleValueOf("ADMIN"))) {
+                learnPublicAddress(t, auth.isMainAdmin(rawSession.username));
+            }
+
             if (bootstrapBridgeSessionFromSignedQuery(t, path)) {
                 return;
             }
@@ -1191,6 +1252,8 @@ public class AdminWebServer {
                 }
                 String token = getQueryParam(query, "token");
                 String message = null;
+                PublicReportLinks.Outcome outcome = null;
+                Map<String, String> reportForm = Map.of();
                 String reportClient = getClientIp(t);
                 if (!publicPageLimiter.allow("report|" + reportClient)
                         || ("POST".equalsIgnoreCase(t.getRequestMethod()) && !reportSubmitLimiter.allow("submit|" + reportClient))
@@ -1201,12 +1264,16 @@ public class AdminWebServer {
                 }
                 if ("POST".equalsIgnoreCase(t.getRequestMethod())) {
                     Map<String, String> params = parseFormData(new String(readRequestBodyStrict(t, 24L * 1024L), StandardCharsets.UTF_8));
+                    reportForm = params;
                     token = params.get("token");
-                    message = PublicReportLinks.submit(plugin.getDataFolder().toPath(), token,
+                    outcome = PublicReportLinks.submitOutcome(plugin.getDataFolder().toPath(), token,
                             params.get("title"), params.get("body"), params.get("category"),
-                            params.get("target_player"), params.get("reporter"), params.get("contact"), params.get("website"));
-                    if (message.startsWith("Report submitted")) {
-                        notifyIngameTicket(params.get("reporter"), params.get("target_player"));
+                            params.get("target_player"), params.get("reporter"), params.get("contact"), params.get("website"),
+                            params.get("evidence"));
+                    message = outcome.message();
+                    if (outcome.submitted()) {
+                        // the reporter is the one the link names, never the value of the form field
+                        notifyIngameTicket(outcome.reporter(), outcome.target());
                     }
                     WebActionLogger.log("PUBLIC_REPORT_SUBMIT", "result=" + message.replaceAll("[^A-Za-z ]", ""));
                 } else if (!"GET".equalsIgnoreCase(t.getRequestMethod())) {
@@ -1215,11 +1282,11 @@ public class AdminWebServer {
                 }
                 if (token != null && !token.isBlank()
                         && PublicReportLinks.inspect(plugin.getDataFolder().toPath(), token) == null
-                        && (message == null || !message.startsWith("Report submitted"))) {
+                        && (outcome == null || !outcome.submitted())) {
                     // Wrong, expired or used token: counts toward the lock so tokens cannot be probed in bulk.
                     reportTokenLimiter.recordFailure(reportClient);
                 }
-                sendResponse(t, PublicReportLinks.render(plugin.getDataFolder().toPath(), token, message));
+                sendResponse(t, PublicReportLinks.render(plugin.getDataFolder().toPath(), token, outcome, "/report", reportForm));
                 return;
             }
 
@@ -1391,7 +1458,8 @@ public class AdminWebServer {
                         return;
                     String msg = getQueryParam(query, "msg");
                     try {
-                        html = SettingsPage.render(sessionUser, auth.isMainAdmin(sessionUser), msg);
+                        html = SettingsPage.render(sessionUser, auth.isMainAdmin(sessionUser), msg,
+                                getQueryParam(query, dash.web.GameRulesSection.WORLD_PARAM));
                     } catch (Exception ex) {
                         plugin.getLogger().warning("Failed to render settings page: " + ex.getMessage());
                         html = HtmlTemplate.page("Settings", "/settings",
@@ -1596,7 +1664,7 @@ public class AdminWebServer {
 
                 double currentTps = 20.0;
                 try {
-                    double[] tps = Bukkit.getTPS();
+                    double[] tps = Compat.tps();
                     currentTps = (tps != null && tps.length > 0) ? tps[0] : 20.0;
                     if (currentTps > 20.0)
                         currentTps = 20.0;
@@ -3038,12 +3106,13 @@ public class AdminWebServer {
             }
 
             if ("gamerule".equals(action)) {
-                String rulePermission = requiredPermissionForGamerule(params.get("rule"));
-                if (rulePermission == null) {
+                // Any rule the server reports: the old per-rule right, the "all gamerules" right or settings.write.
+                String ruleKey = params.get("rule");
+                if (!dash.gamerules.GameRuleCatalog.validKey(ruleKey)) {
                     sendResponseWithStatus(t, 400, "<html><body>Invalid gamerule.</body></html>");
                     return;
                 }
-                if (!ensureAnyPermission(t, false, rulePermission, "dash.web.settings.write")) {
+                if (!ensureAnyPermission(t, false, dash.gamerules.GameRuleCatalog.permissionsFor(ruleKey))) {
                     return;
                 }
             }
@@ -3077,6 +3146,18 @@ public class AdminWebServer {
                     sendResponseWithStatus(t, 400, "<html><body>Missing distance values.</body></html>");
                     return;
                 }
+            }
+
+            if ("apply_page_setup".equals(action)) {
+                String profile = params.get("setup_profile");
+                if (profile == null || !java.util.Set.of("minimal", "normal", "full").contains(profile)) {
+                    redirect(t, "/settings?hl=page-setup&msg=" + encodeForQuery("Choose one of the page selections first."));
+                    return;
+                }
+                FeatureFlags.applySetupPreset(profile);
+                WebActionLogger.log("PAGE_SETUP", "profile=" + profile + " by " + getSessionUser(t));
+                redirect(t, "/settings?hl=page-setup&msg=" + encodeForQuery("The pages were set up again."));
+                return;
             }
 
             if ("save_feature_settings".equals(action)) {
@@ -3179,14 +3260,14 @@ public class AdminWebServer {
                     Player onlineTarget = Bukkit.getPlayerExact(targetName);
                     if (onlineTarget != null) {
                         String setupUrl = SetupNotifier.buildSetupUrl(plugin, onlineTarget, generatedCode);
-                        onlineTarget.sendMessage(Component.empty());
-                        onlineTarget.sendMessage(Component.text("[Dash] ", NamedTextColor.AQUA)
+                        Compat.send(onlineTarget, Component.empty());
+                        Compat.send(onlineTarget, Component.text("[Dash] ", NamedTextColor.AQUA)
                                 .append(Component.text("Du wurdest von " + getSessionUser(t)
                                         + " in das Dash-Panel eingeladen! Dein Rang: " + inviteRole
                                         + ". Klicke hier, um dich zu registrieren.", NamedTextColor.YELLOW)
                                         .decorate(net.kyori.adventure.text.format.TextDecoration.BOLD)
                                         .clickEvent(net.kyori.adventure.text.event.ClickEvent.openUrl(setupUrl))));
-                        onlineTarget.sendMessage(Component.text("Setup URL: " + setupUrl, NamedTextColor.GRAY));
+                        Compat.send(onlineTarget, Component.text("Setup URL: " + setupUrl, NamedTextColor.GRAY));
                     }
                 }
                 WebActionLogger.log("INVITE_CODE_GENERATED",
@@ -3318,10 +3399,10 @@ public class AdminWebServer {
 
                 String error = applyPluginSettings(params, clientIp);
                 if (error != null) {
-                    redirect(t, "/plugin-settings?msg=" + encodeForQuery(error));
+                    redirect(t, "/plugin-settings?msg=" + encodeForQuery(error) + settingsTabFragment(params));
                     return;
                 }
-                redirect(t, "/plugin-settings?msg=Settings%20saved%20successfully");
+                redirect(t, "/plugin-settings?msg=Settings%20saved%20successfully" + settingsTabFragment(params));
                 return;
             }
 
@@ -3774,8 +3855,15 @@ public class AdminWebServer {
 
             if ("staff_ticket_reply".equals(action)) {
                 String msg = StaffPage.appendReply(plugin.getDataFolder().toPath(), params.get("ticket_id"),
-                        getSessionUser(t), params.get("reply"));
+                        getSessionUser(t), params.get("reply"), params.get("after_status"));
                 WebActionLogger.log("STAFF_WORKFLOW_REPLY", "ticket=" + params.get("ticket_id") + " from " + clientIp);
+                redirect(t, "/staff?msg=" + encodeForQuery(msg));
+                return;
+            }
+
+            if ("staff_ticket_category".equals(action)) {
+                String msg = StaffPage.setCategory(plugin.getDataFolder().toPath(), params.get("ticket_id"), params.get("category"));
+                WebActionLogger.log("STAFF_WORKFLOW_CATEGORY", "ticket=" + params.get("ticket_id") + " from " + clientIp);
                 redirect(t, "/staff?msg=" + encodeForQuery(msg));
                 return;
             }
@@ -3906,7 +3994,7 @@ public class AdminWebServer {
                         break;
                     case "restart":
                         WebActionLogger.log("RESTART", "Server restart initiated from " + clientIp);
-                        Bukkit.spigot().restart();
+                        Compat.restart();
                         break;
                     case "stop":
                         WebActionLogger.log("STOP", "Server stop initiated from " + clientIp);
@@ -3915,7 +4003,7 @@ public class AdminWebServer {
                     case "kick":
                         Player kickTarget = Bukkit.getPlayerExact(params.get("player"));
                         if (kickTarget != null) {
-                            kickTarget.kick(Component.text("Kicked by admin"));
+                            Compat.kick(kickTarget, Component.text("Kicked by admin"));
                             WebActionLogger.logPlayerAction("KICK", params.get("player"), clientIp);
                         } else {
                             actionNote.set("Player is not online.");
@@ -3926,7 +4014,7 @@ public class AdminWebServer {
                         Bukkit.getBanList(BanList.Type.NAME).addBan(banName, "Banned by admin", null, "WebConsole");
                         Player banTarget = Bukkit.getPlayerExact(banName);
                         if (banTarget != null)
-                            banTarget.kick(Component.text("Banned by admin"));
+                            Compat.kick(banTarget, Component.text("Banned by admin"));
                         WebActionLogger.logPlayerAction("BAN", banName, clientIp);
                         break;
                     case "unban":
@@ -3943,11 +4031,11 @@ public class AdminWebServer {
                         if (freezeTarget != null) {
                             UUID uuid = freezeTarget.getUniqueId();
                             if (FreezeManager.toggleFreeze(uuid)) {
-                                freezeTarget.sendMessage(
+                                Compat.send(freezeTarget, 
                                         net.kyori.adventure.text.Component.text("§cYou have been frozen by an admin."));
                                 WebActionLogger.logPlayerAction("FREEZE", params.get("player"), clientIp);
                             } else {
-                                freezeTarget.sendMessage(net.kyori.adventure.text.Component
+                                Compat.send(freezeTarget, net.kyori.adventure.text.Component
                                         .text("§aYou have been unfrozen by an admin."));
                                 WebActionLogger.logPlayerAction("UNFREEZE", params.get("player"), clientIp);
                             }
@@ -4004,39 +4092,16 @@ public class AdminWebServer {
                             }
                         }
                         break;
-                    case "gamerule":
-                        String rule = params.get("rule");
-                        String value = params.get("value");
-                        if (rule != null && value != null) {
-                            boolean boolValue = Boolean.parseBoolean(value);
-                            for (World world : Bukkit.getWorlds()) {
-                                switch (rule) {
-                                    case "keepInventory":
-                                        world.setGameRule(GameRule.KEEP_INVENTORY, boolValue);
-                                        break;
-                                    case "doMobSpawning":
-                                        world.setGameRule(GameRule.DO_MOB_SPAWNING, boolValue);
-                                        break;
-                                    case "doDaylightCycle":
-                                        world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, boolValue);
-                                        break;
-                                    case "doWeatherCycle":
-                                        world.setGameRule(GameRule.DO_WEATHER_CYCLE, boolValue);
-                                        break;
-                                    case "mobGriefing":
-                                        world.setGameRule(GameRule.MOB_GRIEFING, boolValue);
-                                        break;
-                                    case "doFireTick":
-                                        world.setGameRule(GameRule.DO_FIRE_TICK, boolValue);
-                                        break;
-                                    case "naturalRegeneration":
-                                        world.setGameRule(GameRule.NATURAL_REGENERATION, boolValue);
-                                        break;
-                                }
-                            }
-                            WebActionLogger.logSettingChange("gamerule." + rule, value, clientIp);
+                    case "gamerule": {
+                        dash.gamerules.GameRuleCatalog.Change change = dash.gamerules.GameRuleCatalog.change(
+                                dash.gamerules.PlatformGameRules.get(), params.get("world"), params.get("rule"), params.get("value"));
+                        if (change.ok()) {
+                            WebActionLogger.logSettingChange("gamerule", change.auditDetail(), clientIp);
+                        } else {
+                            actionNote.set(change.message());
                         }
                         break;
+                    }
                     case "whitelist_add":
                         String addPlayer = params.get("player");
                         if (addPlayer != null) {
@@ -4092,7 +4157,7 @@ public class AdminWebServer {
                         }
                         if (chatMsg != null && !chatMsg.isEmpty()) {
                             String prefix = "as".equals(chatAs) ? "[ADMIN]" : "[SERVER]";
-                            Bukkit.broadcast(Component.text(prefix + " " + chatMsg));
+                            Compat.broadcast(Component.text(prefix + " " + chatMsg));
                             WebActionLogger.log("BROADCAST", prefix + " " + chatMsg + " from " + clientIp);
                         }
                         break;
@@ -4723,12 +4788,12 @@ public class AdminWebServer {
             case "registration_approve", "registration_deny" -> "dash.web.users.manage";
             case "file_delete", "file_rename" -> "dash.web.files.write";
             case "owner_2fa_regen" -> "dash.web.settings.write";
-            case "save_feature_settings" -> "dash.web.settings.write";
+            case "save_feature_settings", "apply_page_setup" -> "dash.web.settings.write";
             case "save_plugin_settings" -> "dash.web.pluginsettings.write";
             case "save_notification_settings", "test_notification" -> "dash.web.pluginsettings.write";
             case "doctor_delete_crash", "doctor_mark_reviewed" -> "dash.web.settings.write";
             case "staff_ticket_create" -> null;
-            case "staff_note_create", "staff_ticket_status", "staff_ticket_reply", "staff_ticket_delete", "staff_report_link_create",
+            case "staff_note_create", "staff_ticket_status", "staff_ticket_category", "staff_ticket_reply", "staff_ticket_delete", "staff_report_link_create",
                     "staff_report_link_revoke" -> "dash.web.players.moderate";
             case "task_add", "task_toggle", "task_delete" -> "dash.web.tasks.write";
             case "operations_plan_create", "operations_plan_prepare", "operations_plan_status",
@@ -4871,6 +4936,8 @@ public class AdminWebServer {
                 serveBundledAsset(exchange, dash.web.I18n.runtime(), "text/javascript; charset=utf-8", "Language runtime unavailable");
             } else if (path.startsWith(dash.web.I18n.ASSET_PREFIX)) {
                 serveBundledAsset(exchange, dash.web.I18n.dictionaryForPath(path), "text/javascript; charset=utf-8", "Language pack unavailable");
+            } else if (BundledPublic.isAsset(path)) {
+                serveBundledAsset(exchange, BundledPublic.bytes(path), BundledPublic.contentType(path), "Page asset unavailable");
             } else {
                 return false;
             }
@@ -5338,6 +5405,10 @@ public class AdminWebServer {
         if ("ingame".equals(params.get("settings_scope"))) {
             plugin.getConfig().set("notifications.ingame.enabled", params.containsKey("notifications.ingame.enabled"));
             plugin.getConfig().set("notifications.ingame.tickets", params.containsKey("notifications.ingame.tickets"));
+            plugin.getConfig().set("notifications.ingame.applications", params.containsKey("notifications.ingame.applications"));
+            plugin.getConfig().set("notifications.ingame.appeals", params.containsKey("notifications.ingame.appeals"));
+            plugin.getConfig().set("notifications.ingame.updates", params.containsKey("notifications.ingame.updates"));
+            plugin.getConfig().set("notifications.ingame.join-summary", params.containsKey("notifications.ingame.join-summary"));
             plugin.getConfig().set("notifications.ingame.security", params.containsKey("notifications.ingame.security"));
             plugin.getConfig().set("notifications.ingame.autopilot", params.containsKey("notifications.ingame.autopilot"));
             plugin.getConfig().set("notifications.ingame.users",
@@ -5409,34 +5480,10 @@ public class AdminWebServer {
     }
 
     private void notifyIngameTicket(String author, String target) {
-        if (!plugin.getConfig().getBoolean("notifications.ingame.enabled", true)
-                || !plugin.getConfig().getBoolean("notifications.ingame.tickets", true)) return;
-        List<String> recipients = plugin.getConfig().getStringList("notifications.ingame.users");
-        for (Player online : Bukkit.getOnlinePlayers()) {
-            if (!recipients.isEmpty()
-                    && recipients.stream().noneMatch(name -> name.equalsIgnoreCase(online.getName()))) continue;
-            if (recipients.isEmpty() && !online.isOp() && !online.hasPermission("dash.ticket.notify")) continue;
-            online.sendMessage(Component.text("[Dash] ", NamedTextColor.AQUA)
-                    .append(Component.text("New ticket from " + (author == null ? "web" : author)
-                            + (target == null || target.isBlank() ? "." : " about " + target + "."),
-                            NamedTextColor.YELLOW)));
-        }
-    }
-
-    private String requiredPermissionForGamerule(String rule) {
-        if (rule == null || rule.isBlank()) {
-            return null;
-        }
-        return switch (rule) {
-            case "keepInventory" -> "dash.web.settings.gamerule.keep_inventory";
-            case "doMobSpawning" -> "dash.web.settings.gamerule.mob_spawning";
-            case "doDaylightCycle" -> "dash.web.settings.gamerule.daylight_cycle";
-            case "doWeatherCycle" -> "dash.web.settings.gamerule.weather_cycle";
-            case "mobGriefing" -> "dash.web.settings.gamerule.mob_griefing";
-            case "doFireTick" -> "dash.web.settings.gamerule.fire_tick";
-            case "naturalRegeneration" -> "dash.web.settings.gamerule.natural_regeneration";
-            default -> null;
-        };
+        // The one notifier decides who is told (switches, panel permission, list) and adds the open button.
+        dash.cmd.StaffNotifier.live(dash.cmd.StaffNotifier.TICKETS, "New ticket",
+                (author == null || author.isBlank() ? "web" : author) + (target == null || target.isBlank() ? "" : " \u2192 " + target),
+                dash.feature.FeatureHost.Severity.INFO);
     }
 
     private String getQueryParam(String query, String key) {
@@ -5607,6 +5654,12 @@ public class AdminWebServer {
             sendResponseWithStatus(t, 413, "Request body too large.");
             throw new IOException("Request rejected after exceeding the body limit.");
         }
+    }
+
+    /** "#tab" of the settings tab the browser was on (the full-page fallback of the settings save keeps it), or "". */
+    static String settingsTabFragment(Map<String, String> params) {
+        String tab = params == null ? null : params.get("ps_tab");
+        return tab != null && tab.matches("[a-z0-9-]{1,80}") ? "#" + tab : "";
     }
 
     private void redirect(HttpExchange t, String location) throws IOException {

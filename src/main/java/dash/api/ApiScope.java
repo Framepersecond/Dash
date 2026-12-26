@@ -31,12 +31,12 @@ public enum ApiScope {
             List.of("dash.web.players.read")),
     WORLDS("worlds:read", Kind.READ, true, "Legacy: worlds.", false,
             List.of("dash.web.stats.read")),
-    EXTENSIONS("extensions:read", Kind.READ, true, "Legacy: installed plugins or mods.", false,
+    EXTENSIONS("extensions:read", Kind.READ, true, dash.web.Words.pick("Legacy: installed plugins or mods.", "Legacy: installed mods."), false,
             List.of("dash.web.plugins.read")),
 
     // ---------------------------------------------------------------- token scopes (dash_pat_ tokens)
     READ_STATUS("read:status", Kind.READ, false,
-            "See the server status, performance numbers, worlds and the installed plugins or mods.", true,
+            dash.web.Words.pick("See the server status, performance numbers, worlds and the installed plugins or mods.", "See the server status, performance numbers, worlds and the installed mods."), true,
             List.of("dash.web.stats.read", "dash.web.plugins.read")),
     READ_CONSOLE("read:console", Kind.READ, false,
             "Read the live console output. Passwords, tokens and addresses are masked.", true,

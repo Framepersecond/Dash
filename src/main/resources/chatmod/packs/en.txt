@@ -1,0 +1,621 @@
+# Dash chat moderation word pack: English. Whole words unless marked: stem* = any ending, *root* = hidden inside words (strict mode only).
+version: 1
+lang: en
+name: English
+
+[mild:1]
+damn
+damned
+dammit
+goddamn
+goddamnit
+crap
+crappy
+sucks
+sucked
+sucker
+stupid
+idiot
+idiots
+moron
+morons
+dumbass
+jerk
+loser
+losers
+wtf
+stfu
+screw you
+shut up
+piss
+pissed
+bloody hell
+bugger
+bollocks
+arse
+arsehole
+
+[mild:2]
+ass
+asses
+jackass
+dipshit
+dumbfuck
+bastard
+bastards
+scumbag
+dirtbag
+trash talk
+you suck
+piss off
+bugger off
+get lost
+go away
+retard
+retards
+retarded
+imbecile
+
+[strong:1]
+shit
+shits
+shitty
+shithead
+shitheads
+bullshit
+horseshit
+asshole
+assholes
+bitch
+biatch
+biotch
+bitches
+bitchy
+son of a bitch
+dick
+dickhead
+dickheads
+douche
+douchebag
+prick
+twat
+wanker
+wankers
+tosser
+slut
+sluts
+slutty
+whore
+whores
+skank
+cock
+cocks
+bellend
+asshat
+
+[strong:2]
+fuck
+fck
+fuk
+phuck
+fcking
+fukin
+fucks
+fucked
+fucking
+fucker
+fuckers
+fuckface
+fuckhead
+fuckwit
+fuckboy
+motherfucker
+motherfuckers
+mofo
+fuck you
+fuck off
+fuck this
+go fuck yourself
+eat shit
+piece of shit
+cocksucker
+cunt
+cunts
+dumbfucks
+shitbag
+shitstain
+
+[strong:3]
+fuck your mother
+fuck your mom
+you fucking cunt
+cunt bitch
+fucking cunt
+motherfucking cunt
+suck my dick
+suck my cock
+suck a dick
+eat my ass
+
+[sexual:1]
+sex
+porn
+porno
+nude
+nudes
+naked
+boobs
+tits
+titties
+vagina
+penis
+pussy
+dildo
+erection
+orgasm
+horny
+masturbate
+masturbating
+blowjob
+handjob
+cumshot
+anal
+bdsm
+
+[sexual:2]
+send nudes
+send me nudes
+show me your tits
+show me your boobs
+show me your pussy
+show me your dick
+wanna fuck
+want to fuck
+lets fuck
+let's fuck
+sext
+sexting
+gangbang
+cumslut
+camgirl
+onlyfans
+sex chat
+sex with me
+dick head
+big dick
+your dick
+his dick
+my dick
+small dick
+
+[sexual:3]
+rape
+raped
+raping
+rapist
+rapists
+i will rape you
+ill rape you
+child porn
+childporn
+cp links
+pedo
+pedos
+pedophile
+pedophiles
+paedophile
+paedophiles
+molest
+molester
+lolicon
+shota
+
+[hate:2]
+fag
+fags
+faggot
+faggots
+fagot
+dyke
+dykes
+tranny
+trannies
+shemale
+retard
+spic
+spics
+chink
+chinks
+gook
+gooks
+kike
+kikes
+wetback
+wetbacks
+towelhead
+raghead
+sand nigger
+paki
+coons
+gypsy
+gypsies
+white power
+gas the jews
+go back to your country
+go back to africa
+
+[hate:3]
+nigger
+niggers
+nigga
+niggas
+negro
+n1gger
+nigguh
+niggaz
+faggot
+heil hitler
+sieg heil
+kill all jews
+gas the jews
+hitler was right
+death to all
+white supremacy
+white pride
+sandnigger
+k k k
+kkk
+nazi scum
+
+[threat:2]
+i know where you live
+im going to shoot up
+i will shoot up the school
+shoot up the school
+i will dox you
+ill dox you
+dox you
+i will swat you
+ill swat you
+swat you
+i will ddos you
+ill ddos you
+ddos you
+i will burn your house
+i will burn down your house
+i will kill your family
+school shooting
+bomb threat
+i will stab you to death
+
+[threat:3]
+kys
+kill yourself
+kill your self
+go kill yourself
+you should die
+you should kill yourself
+neck yourself
+go hang yourself
+hang yourself
+slit your wrists
+cut your wrists
+end yourself
+off yourself
+nobody would miss you
+nobody will miss you
+no one would miss you
+the world is better without you
+kill urself
+kill ur self
+kill yourselves
+
+[drugs:1]
+weed
+marijuana
+cannabis
+joint
+joints
+bong
+vaping
+ganja
+
+[drugs:2]
+cocaine
+heroin
+meth
+methamphetamine
+crystal meth
+lsd
+ecstasy
+mdma
+shrooms
+ketamine
+fentanyl
+opium
+xanax
+adderall
+oxycontin
+percocet
+buy drugs
+sell drugs
+selling drugs
+dealing drugs
+drug dealer
+buy weed
+sell weed
+buy coke
+buy meth
+buy cocaine
+selling weed
+selling coke
+
+[scam:1]
+free nitro
+free robux
+free vbucks
+free v bucks
+free minecraft
+free minecraft account
+free minecraft accounts
+free rank
+free ranks
+free op
+free admin
+free gift card
+free gift cards
+robux generator
+vbucks generator
+nitro generator
+minecraft generator
+account generator
+
+[scam:2]
+buy accounts
+sell accounts
+selling accounts
+buying accounts
+selling account
+buying account
+account for sale
+accounts for sale
+selling ranks
+selling cheats
+buy cheats
+buying cheats
+cheats for sale
+hacks for sale
+discord gg
+crypto giveaway
+claim your prize
+click here to claim
+click my link
+visit this link
+password reset link
+reset your password here
+get free robux
+get free nitro
+get free vbucks
+earn robux
+earn nitro
+ill ddos the server
+i will ddos the server
+what is your password
+whats your password
+give me op
+give me admin
+give me your items
+give me your inventory
+give me your account
+send me your card details
+send btc
+send bitcoin
+send ethereum
+send crypto
+send me crypto
+i am from mojang
+i am from microsoft
+i work for mojang
+i work for microsoft
+i work for hypixel
+mojang support
+microsoft support
+minecraft support
+mojang staff
+mojang employee
+microsoft employee
+
+[scam:3]
+give me your password
+send me your password
+tell me your password
+gimme your password
+give me ur password
+send me ur password
+give me your credit card
+send me your credit card
+send me your bank details
+send your bank details
+give me your 2fa code
+send me your 2fa code
+give me your seed phrase
+send me your seed phrase
+give me your private key
+send me your recovery phrase
+send me your verification code
+
+[selfharm:1]
+i will kill myself
+i want to die
+i wanna die
+i want to kill myself
+i am going to kill myself
+i'm going to kill myself
+im going to kill myself
+i dont want to live
+i don't want to live
+suicide note
+
+[watch:1]
+aristois
+free money
+free skins
+free giveaway
+hacked client
+hack client
+wurst client
+impact client
+meteor client
+lunar client free
+join my server
+join our server
+come to my server
+come to our server
+check out my server
+check my server
+my server is better
+play on my server
+play on our server
+earn money fast
+make money fast
+easy money
+go die
+go and die
+
+[safe]
+assistant
+assistants
+assist
+assistance
+associate
+associated
+association
+assume
+assumed
+assumption
+assess
+assessment
+assassin
+assassins
+assault
+assembly
+assemble
+assert
+asset
+assets
+assign
+assigned
+assignment
+class
+classes
+classic
+classical
+glass
+grass
+bass
+mass
+massive
+pass
+passes
+passed
+passing
+passage
+passenger
+cass
+brass
+compass
+embassy
+harass
+harassment
+hello
+hellfire
+shell
+shelled
+shellfish
+michelle
+helmet
+helm
+help
+helped
+helping
+helper
+helpers
+hellhound
+nether
+dickens
+dickinson
+cocktail
+cocktails
+peacock
+cockatoo
+cockpit
+cockroach
+scunthorpe
+penistone
+essex
+sussex
+middlesex
+sextant
+sextet
+sexton
+analysis
+analyst
+analyze
+analog
+analogue
+analytical
+shiitake
+shitake
+therapist
+therapists
+grape
+grapes
+drape
+scrape
+escape
+landscape
+cumulative
+cucumber
+document
+documents
+circumstance
+circumcision
+cum laude
+hancock
+dickson
+dixon
+spicy
+speedrun
+speedrunning
+speedrunner
+speedrunners
+speed run
+hash
+hashtag
+hashtags
+hashing
+rehash
+crackle
+cracked
+cracker
+crackers
+firecracker
+firecrackers
+nutcracker
+crack
+cracks
+cracking
+coke
+cola
+cocoa
+acid rain
+acid
+mushroom
+mushrooms
+mushroom stew
+molly
+hoe
+hoes
+screw
+screwdriver
+hello

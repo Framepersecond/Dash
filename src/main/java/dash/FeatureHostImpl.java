@@ -3,8 +3,6 @@ package dash;
 import dash.data.IntelligenceManager;
 import dash.feature.FeatureHost;
 import dash.security.ConsoleCommandPolicy;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -31,7 +29,6 @@ import java.util.regex.Pattern;
  */
 public final class FeatureHostImpl implements FeatureHost {
     private static final Pattern MODULE_ID = Pattern.compile("[a-z][a-z0-9-]{1,31}");
-    private static final int INGAME_TEXT_LIMIT = 220;
 
     private final JavaPlugin plugin;
     private final IntelligenceManager intelligence;
@@ -148,6 +145,11 @@ public final class FeatureHostImpl implements FeatureHost {
 
     @Override
     public void notifyStaff(String title, String message, Severity severity) {
+        notifyStaff(null, title, message, severity);
+    }
+
+    @Override
+    public void notifyStaff(String category, String title, String message, Severity severity) {
         Severity level = severity == null ? Severity.INFO : severity;
         String cleanTitle = clean(title, 240);
         String cleanMessage = clean(message, 1_800);
@@ -164,29 +166,13 @@ public final class FeatureHostImpl implements FeatureHost {
         } catch (RuntimeException ex) {
             warn("Feature notification could not be sent to Discord", ex);
         }
-        boolean ingame;
-        List<String> names;
-        synchronized (configLock) {
-            ingame = plugin.getConfig().getBoolean("notifications.ingame.enabled", true);
-            names = plugin.getConfig().getStringList("notifications.ingame.users");
-        }
-        if (!ingame || !plugin.isEnabled()) {
+        if (!plugin.isEnabled()) {
             return;
         }
-        String line = clean(cleanTitle + (cleanMessage.isBlank() ? "" : ": " + cleanMessage), INGAME_TEXT_LIMIT);
-        NamedTextColor tone = level == Severity.CRITICAL ? NamedTextColor.RED
-                : level == Severity.WARNING ? NamedTextColor.YELLOW : NamedTextColor.GREEN;
+        // The chat part follows one rule set for every staff line: the switches of the Notifications page, the panel
+        // permission of the category and the notification list (dash.cmd.StaffNotifier).
         try {
-            Bukkit.getScheduler().runTask(plugin, () -> {
-                for (Player online : Bukkit.getOnlinePlayers()) {
-                    boolean wanted = names.isEmpty()
-                            ? online.isOp() || online.hasPermission("dash.ticket.notify")
-                            : names.stream().anyMatch(name -> name.equalsIgnoreCase(online.getName()));
-                    if (wanted) {
-                        online.sendMessage(Component.text("[Dash] ", NamedTextColor.AQUA).append(Component.text(line, tone)));
-                    }
-                }
-            });
+            dash.cmd.StaffNotifier.live(category, cleanTitle, cleanMessage, level);
         } catch (RuntimeException ex) {
             warn("Feature notification could not be sent in game", ex);
         }

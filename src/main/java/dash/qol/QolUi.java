@@ -58,41 +58,42 @@ public final class QolUi {
 
     // ------------------------------------------------------------------ player list
 
-    /** A selection checkbox for one player card. */
+    /**
+     * The selection mark of one player card: a round check that sits on the player's face (the page style {@code adp-players.css}
+     * draws it; the input stays a real, focusable checkbox so keyboards and screen readers work). The card must be
+     * {@code position:relative} around it.
+     */
     public static String bulkCheckbox(String player) {
         String name = M3.esc(player);
-        return "<label title=\"Select\" style=\"width:40px;height:40px;display:grid;place-items:center;flex:none;cursor:pointer;border-radius:20px\" style-hover=\"background:var(--sch)\">"
-                + "<input type=\"checkbox\" data-qb-player=\"" + name + "\" aria-label=\"Select " + name + "\" style=\"width:20px;height:20px;accent-color:var(--p);cursor:pointer;margin:0\"></label>";
+        return "<label class=\"qb-ck\" title=\"Select\"><input type=\"checkbox\" data-qb-player=\"" + name + "\" aria-label=\"Select " + name + "\">"
+                + "<span class=\"qb-box\" aria-hidden=\"true\"><span class=\"material-symbols-rounded\">check</span></span></label>";
     }
 
     /**
-     * The action bar (shown while players are selected) with the buttons the user may use, and its script. Nothing when
-     * the user may use none of the actions.
+     * The action bar (shown while players are selected or the page is in selection mode) with the buttons the user may use, and
+     * its script. Nothing when the user may use none of the actions. Look: {@code adp-players.css}.
      */
     public static String bulkBar(String scope, boolean canKick, boolean canWhitelist, boolean canMessage) {
         if (!canKick && !canWhitelist && !canMessage) {
             return "";
         }
         StringBuilder html = new StringBuilder(6_000);
-        html.append("<div id=\"qb-bar\" role=\"region\" aria-label=\"Bulk actions\" style=\"display:none;position:sticky;top:8px;z-index:5;background:var(--pc);color:var(--opc);border-radius:28px;padding:10px 12px;gap:8px;align-items:center;flex-wrap:wrap;box-shadow:0 4px 16px rgba(0,0,0,.18)\">")
-                .append("<span class=\"material-symbols-rounded\" aria-hidden=\"true\" style=\"margin-left:6px\">checklist</span>")
-                .append("<span style=\"font-weight:700;font-variant-numeric:tabular-nums\"><span id=\"qb-count\">0</span> <span>selected</span></span>")
-                .append(barButton("qb-all", "select_all", "Select all shown", false))
-                .append(barButton("qb-none", "deselect", "Clear selection", false))
-                .append("<span style=\"flex:1\"></span>");
-        if (canWhitelist) {
-            html.append(barButton("qb-wl-add", "verified_user", "Add to whitelist", true)).append(barButton("qb-wl-remove", "person_remove", "Remove from whitelist", true));
+        html.append("<div id=\"qb-bar\" class=\"qb-bar\" role=\"region\" aria-label=\"Bulk actions\" hidden>")
+                .append("<div class=\"qb-row\"><button type=\"button\" id=\"qb-done\" class=\"qb-ico\" aria-label=\"Leave selection mode\" title=\"Leave selection mode\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">close</span></button>")
+                .append("<span class=\"qb-count\" aria-live=\"polite\"><b id=\"qb-count\">0</b> <span>selected</span></span><span class=\"qb-hint\">Tap players to select them</span>")
+                .append("<span class=\"qb-grow\"></span>")
+                .append(barButton("qb-all", "select_all", "Select all shown", "text"))
+                .append(barButton("qb-none", "deselect", "Clear selection", "text"));
+        if (canMessage) {
+            html.append(barButton("qb-msg", "chat", "Message", "tonal"));
         }
-        if (canKick || canMessage) {
-            html.append("<input id=\"qb-reason\" maxlength=\"" + QolRules.MAX_REASON + "\" autocomplete=\"off\" placeholder=\"Reason (optional)\" aria-label=\"Reason (optional)\" style=\"height:40px;border-radius:20px;border:0;padding:0 14px;background:var(--bg);color:var(--on);min-width:0;flex:0 1 200px;box-shadow:none\">");
+        if (canWhitelist) {
+            html.append(barButton("qb-wl", "verified_user", "Whitelist", "tonal"));
         }
         if (canKick) {
-            html.append(barButton("qb-kick", "logout", "Kick", true));
+            html.append(barButton("qb-kick", "logout", "Kick", "warn"));
         }
-        if (canMessage) {
-            html.append("<input id=\"qb-text\" maxlength=\"" + QolRules.MAX_MESSAGE + "\" autocomplete=\"off\" placeholder=\"Message\" aria-label=\"Message\" style=\"height:40px;border-radius:20px;border:0;padding:0 14px;background:var(--bg);color:var(--on);min-width:0;flex:0 1 220px;box-shadow:none\">")
-                    .append(barButton("qb-msg", "chat", "Send message", true));
-        }
+        html.append("</div>");
         html.append("</div>");
         html.append("<script>(function(){\n")
                 .append("var S=").append(jsString(scope)).append(",bar=document.getElementById('qb-bar'),cnt=document.getElementById('qb-count'),sel={};if(!bar)return;\n")
@@ -100,10 +101,14 @@ public final class QolUi {
                 .append("function boxes(){return [].slice.call(document.querySelectorAll('[data-qb-player]'));}\n")
                 .append("function visible(b){var c=b.closest('article');return !!b.offsetParent&&(!c||c.style.display!=='none');}\n")
                 .append("function names(){return Object.keys(sel);}\n")
-                .append("function sync(){boxes().forEach(function(b){b.checked=!!sel[b.getAttribute('data-qb-player')];});var n=names().length;cnt.textContent=n;bar.style.display=n?'flex':'none';}\n")
+                .append("function ask(o){if(window.m3&&m3.ask)return m3.ask(o);return Promise.resolve(o.input?prompt(o.title):confirm(o.title));}\n")
+                .append("function mode(){var r=document.getElementById('adp-root');return !!(r&&r.classList.contains('adp-selecting'));}\n")
+                .append("function sync(){boxes().forEach(function(b){var on=!!sel[b.getAttribute('data-qb-player')];b.checked=on;var c=b.closest('article');if(c)c.toggleAttribute('data-selected',on);});var n=names().length;cnt.textContent=n;bar.hidden=!(n||mode());bar.setAttribute('data-empty',n?'0':'1');}\n")
                 .append("document.addEventListener('change',function(e){var b=e.target;if(!b||!b.hasAttribute||!b.hasAttribute('data-qb-player'))return;var p=b.getAttribute('data-qb-player');if(b.checked)sel[p]=1;else delete sel[p];sync();});\n")
                 .append("document.getElementById('qb-all').addEventListener('click',function(){boxes().forEach(function(b){if(visible(b)&&names().length<").append(QolRules.MAX_BULK_PLAYERS).append(")sel[b.getAttribute('data-qb-player')]=1;});sync();});\n")
                 .append("document.getElementById('qb-none').addEventListener('click',function(){sel={};sync();});\n")
+                .append("document.addEventListener('qb-refresh',function(){sync();});document.addEventListener('qb-clear',function(){sel={};sync();});\n")
+                .append("var dn=document.getElementById('qb-done');if(dn)dn.addEventListener('click',function(){sel={};var r=document.getElementById('adp-root');if(r)r.classList.remove('adp-selecting');var sb=document.getElementById('adp-select');if(sb)sb.setAttribute('aria-pressed','false');sync();});\n")
                 .append("if(window.m3&&m3.pageOn)m3.pageOn('m3:live',sync);\n")
                 .append("function show(d){var host=document.getElementById('m3-root')||document.body,scrim=document.createElement('div'),wrap=document.createElement('div');\n")
                 .append(" scrim.style.cssText='position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:60';wrap.style.cssText='position:absolute;inset:0;z-index:61;display:flex;align-items:center;justify-content:center;padding:24px;pointer-events:none';\n")
@@ -113,24 +118,39 @@ public final class QolUi {
                 .append(" (d.results||[]).forEach(function(r){var l=document.createElement('div');l.style.cssText='display:flex;gap:8px;align-items:flex-start;font-size:14px';var i=document.createElement('span');i.className='material-symbols-rounded';i.style.cssText='font-size:18px;color:'+(r.ok?'var(--ok)':'var(--e)');i.textContent=r.ok?'check_circle':'error';var x=document.createElement('span');x.textContent=r.player+(r.message?' \\u2013 '+t(r.message):'');l.appendChild(i);l.appendChild(x);box.appendChild(l);});\n")
                 .append(" var c=document.createElement('button');c.type='button';c.textContent=t('Close');c.style.cssText='align-self:flex-end;height:40px;padding:0 18px;border:0;border-radius:20px;background:var(--p);color:var(--op);font-weight:600;cursor:pointer';box.appendChild(c);wrap.appendChild(box);host.appendChild(scrim);host.appendChild(wrap);\n")
                 .append(" function close(){scrim.remove();wrap.remove();if(window.m3&&m3.go)m3.go(location.pathname+location.search);else location.reload();}c.addEventListener('click',close);scrim.addEventListener('click',close);setTimeout(function(){c.focus();},30);}\n")
-                .append("function run(action,reason){var list=names();if(!list.length)return;var txt=document.getElementById('qb-text'),rs=document.getElementById('qb-reason');\n")
-                .append(" if(action==='message'&&(!txt||!txt.value.trim())){if(txt)txt.focus();return;}\n")
-                .append(" if(reason===undefined&&!confirm(t('Apply to the selected players?')+' ('+list.length+')'))return;\n")
-                .append(" var b=new URLSearchParams();b.append('action',action);b.append('players',list.join(','));if(S)b.append('server',S);b.append('reason',reason!==undefined?reason:(rs?rs.value.trim():''));if(txt)b.append('text',txt.value.trim());\n")
+                .append("function esc(x){return String(x).replace(/[&<>\"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c];});}\n")
+                .append("function dlg(o){return new Promise(function(res){var host=document.getElementById('m3-root')||document.body,scrim=document.createElement('div'),wrap=document.createElement('div');scrim.className='qb-scrim';wrap.className='qb-dwrap';\n")
+                .append(" var list=o.names,shown=list.slice(0,8).map(esc).join(', ')+(list.length>8?' '+t('and {0} more').replace('{0}',list.length-8):'');\n")
+                .append(" var h='<div class=\"qb-dlg\" role=\"dialog\" aria-modal=\"true\"><div class=\"qb-dh\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">'+o.icon+'</span><b></b></div><p class=\"qb-dn\"></p><div class=\"qb-names\">'+shown+'</div>';\n")
+                .append(" if(o.choices){h+='<div class=\"qb-seg\" role=\"radiogroup\">'+o.choices.map(function(c,i){return '<label><input type=\"radio\" name=\"qb-ch\" value=\"'+c[0]+'\"'+(i?'':' checked')+'><span>'+esc(t(c[1]))+'</span></label>';}).join('')+'</div>';}\n")
+                .append(" if(o.field){h+='<label class=\"qb-fld\"><span>'+esc(t(o.field.label))+'</span>'+(o.field.multi?'<textarea rows=\"3\"':'<input')+' maxlength=\"'+o.field.max+'\" autocomplete=\"off\">'+(o.field.multi?'</textarea>':'')+'</label>';}\n")
+                .append(" h+='<div class=\"qb-da\"><button type=\"button\" class=\"qb-btn\" data-kind=\"text\" data-x=\"0\"><span>'+esc(t('Cancel'))+'</span></button><button type=\"button\" class=\"qb-btn\" data-kind=\"'+(o.danger?'warn':'primary')+'\" data-x=\"1\"><span>'+esc(t(o.cta))+'</span></button></div></div>';\n")
+                .append(" wrap.innerHTML=h;wrap.querySelector('.qb-dh b').textContent=t(o.title);wrap.querySelector('.qb-dn').textContent=t('{0} players selected').replace('{0}',list.length);\n")
+                .append(" host.appendChild(scrim);host.appendChild(wrap);var f=wrap.querySelector('textarea,input[type=text],input:not([type])'),ok=wrap.querySelector('[data-x=\"1\"]');\n")
+                .append(" function close(v){document.removeEventListener('keydown',key,true);scrim.remove();wrap.remove();res(v);}\n")
+                .append(" function submit(){var v=f?f.value.trim():'';if(o.field&&o.field.required&&!v){f.focus();f.setAttribute('aria-invalid','true');return;}var r=wrap.querySelector('input[name=qb-ch]:checked');close({text:v,choice:r?r.value:''});}\n")
+                .append(" function key(e){if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(null);}else if(e.key==='Enter'&&f&&(f.tagName==='INPUT'||e.ctrlKey||e.metaKey)){e.preventDefault();submit();}}\n")
+                .append(" document.addEventListener('keydown',key,true);scrim.addEventListener('click',function(){close(null);});wrap.querySelector('[data-x=\"0\"]').addEventListener('click',function(){close(null);});ok.addEventListener('click',submit);\n")
+                .append(" setTimeout(function(){(f||ok).focus();},30);});}\n")
+                .append("var DLG={message:{icon:'chat',title:'Message the selected players',cta:'Send',field:{label:'Message',max:").append(QolRules.MAX_MESSAGE).append(",multi:true,required:true}},\n")
+                .append(" whitelist:{icon:'verified_user',title:'Whitelist the selected players',cta:'Apply',choices:[['whitelist_add','Add to whitelist'],['whitelist_remove','Remove from whitelist']]},\n")
+                .append(" kick:{icon:'logout',title:'Kick the selected players',cta:'Kick',danger:true,field:{label:'Reason (optional)',max:").append(QolRules.MAX_REASON).append(",multi:false,required:false}}};\n")
+                .append("function start(kind){var list=names();if(!list.length)return;var o=Object.assign({names:list},DLG[kind]);dlg(o).then(function(v){if(!v)return;var action=kind==='whitelist'?v.choice:kind;go(action,kind==='kick'?v.text:undefined,list,kind==='message'?v.text:'');});}\n")
+                .append("function go(action,reason,list,text){\n")
+                .append(" var b=new URLSearchParams();b.append('action',action);b.append('players',list.join(','));if(S)b.append('server',S);b.append('reason',reason||'');if(text)b.append('text',text);\n")
                 .append(" bar.setAttribute('aria-busy','true');fetch((window.dashBasePath||'')+'/api/player-bulk/run',{method:'POST',credentials:'same-origin',headers:{'X-Requested-With':'dash-bulk-mutation','Content-Type':'application/x-www-form-urlencoded'},body:b.toString()})\n")
                 .append(" .then(function(r){return r.json().then(function(d){return {status:r.status,d:d};});}).then(function(o){bar.removeAttribute('aria-busy');var d=o.d||{};\n")
-                .append("  if(o.status===428&&d.reasonRequired){var why=prompt(t(d.message||'Please enter a reason for this action.'));if(why&&why.trim())run(action,why.trim());return;}\n")
+                .append("  if(o.status===428&&d.reasonRequired){ask({title:t('Why is this action necessary?'),body:t(d.message||'Please enter a reason for this action.'),input:'line',inputLabel:t('Reason'),cta:t('Continue')}).then(function(why){if(why&&String(why).trim())go(action,String(why).trim(),list,text);});return;}\n")
                 .append("  if(!d.ok){if(window.m3&&m3.toast)m3.toast(t(d.message||'Failed'));return;}sel={};sync();show(d);})\n")
                 .append(" .catch(function(){bar.removeAttribute('aria-busy');if(window.m3&&m3.toast)m3.toast(t('Failed'));});}\n")
-                .append("[['qb-wl-add','whitelist_add'],['qb-wl-remove','whitelist_remove'],['qb-kick','kick'],['qb-msg','message']].forEach(function(p){var b=document.getElementById(p[0]);if(b)b.addEventListener('click',function(){run(p[1]);});});\n")
+                .append("[['qb-wl','whitelist'],['qb-kick','kick'],['qb-msg','message']].forEach(function(p){var b=document.getElementById(p[0]);if(b)b.addEventListener('click',function(){start(p[1]);});});\n")
                 .append("sync();})();</script>");
         return html.toString();
     }
 
-    private static String barButton(String id, String icon, String label, boolean filled) {
-        return "<button type=\"button\" id=\"" + id + "\" style=\"height:40px;padding:0 14px;border:0;border-radius:20px;background:" + (filled ? "var(--p)" : "transparent")
-                + ";color:" + (filled ? "var(--op)" : "inherit") + ";font-weight:600;display:flex;align-items:center;gap:6px;cursor:pointer\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\" style=\"font-size:18px\">"
-                + icon + "</span>" + label + "</button>";
+    private static String barButton(String id, String icon, String label, String kind) {
+        return "<button type=\"button\" id=\"" + id + "\" class=\"qb-btn\" data-kind=\"" + kind + "\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">"
+                + icon + "</span><span>" + label + "</span></button>";
     }
 
     /** A JavaScript string literal that is safe inside an HTML script element. */

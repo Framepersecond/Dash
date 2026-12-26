@@ -41,7 +41,7 @@ final class PaperUpdateBackend implements UpdateBackend {
     public List<InstalledPlugin> installed() {
         List<InstalledPlugin> out = new ArrayList<>();
         for (Plugin p : Bukkit.getPluginManager().getPlugins()) {
-            out.add(new InstalledPlugin(p.getName(), p.getPluginMeta().getVersion(), jarOf(p), p.getDataFolder().toPath(), p.isEnabled()));
+            out.add(new InstalledPlugin(p.getName(), Compat.pluginVersion(p), jarOf(p), p.getDataFolder().toPath(), p.isEnabled()));
         }
         return out;
     }
@@ -68,7 +68,7 @@ final class PaperUpdateBackend implements UpdateBackend {
 
     @Override
     public String minecraftVersion() {
-        return Bukkit.getMinecraftVersion();
+        return Compat.minecraftVersion();
     }
 
     @Override
@@ -114,7 +114,7 @@ final class PaperUpdateBackend implements UpdateBackend {
     @Override
     public double tps() {
         try {
-            double[] tps = Bukkit.getTPS();
+            double[] tps = Compat.tps();
             return tps == null || tps.length == 0 ? -1 : Math.min(20.0, tps[0]);
         } catch (RuntimeException ex) {
             return -1;
@@ -204,12 +204,12 @@ final class PaperUpdateBackend implements UpdateBackend {
     public void requestRestart(String reason, String actor) {
         boolean stopOnly = "stop".equalsIgnoreCase(plugin.getConfig().getString("features.plugin-updates.restart-mode", "restart"));
         Bukkit.getScheduler().runTask(plugin, () -> {
-            Bukkit.broadcast(Component.text("[Dash] The server restarts in 10 seconds: " + reason, NamedTextColor.YELLOW));
+            Compat.broadcast(Component.text("[Dash] The server restarts in 10 seconds: " + reason, NamedTextColor.YELLOW));
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (stopOnly) {
                     Bukkit.shutdown();
                 } else {
-                    Bukkit.spigot().restart();
+                    Compat.restart();
                 }
             }, 200L);
         });

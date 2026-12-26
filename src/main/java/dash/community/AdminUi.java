@@ -60,6 +60,11 @@ public final class AdminUi {
         return M3.field(label, "<textarea name=\"" + M3.esc(name) + "\" maxlength=\"" + max + "\" rows=\"" + rows + "\"" + (disabled ? " disabled" : "") + ">" + M3.esc(value) + "</textarea>", "var(--scl)");
     }
 
+    /** A short help line below a field (plain text, escaped here). */
+    public static String hint(String text) {
+        return "<div style=\"font-size:12px;line-height:16px;color:var(--onv);margin-top:-6px;padding:0 16px\">" + M3.esc(text) + "</div>";
+    }
+
     public static String formOpen(String action) {
         return "<form action=\"" + M3.esc(action) + "\" method=\"post\" style=\"display:flex;flex-direction:column;gap:12px;margin:0\">";
     }

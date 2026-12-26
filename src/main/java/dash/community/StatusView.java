@@ -19,8 +19,6 @@ import java.util.Map;
  * a snapshot. Everything a visitor can see passes through {@link M3#esc} or the JSON writer. Platform free.
  */
 public final class StatusView {
-    private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'", Locale.ROOT).withZone(ZoneOffset.UTC);
-
     private StatusView() {
     }
 
@@ -50,6 +48,50 @@ public final class StatusView {
                 case BAD -> "Lagging";
             };
         }
+    }
+
+    /**
+     * The mood of the page: it picks the colour, the shape and the words of the headline band. Worst first: a major open incident is an
+     * outage, maintenance (or a restart in its countdown, or an open maintenance notice) is maintenance, a slow server or an open minor
+     * incident is degraded, everything else is operational. Only what the page may show counts: without the performance widget the
+     * speed is not looked at, and incidents are only there when the incident widget is on.
+     */
+    public enum Mood {
+        OPERATIONAL, DEGRADED, MAINTENANCE, OUTAGE;
+
+        public String key() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    public static Mood mood(Snapshot s, Settings set) {
+        boolean major = false;
+        boolean notice = false;
+        boolean minor = false;
+        if (set.incidents()) {
+            for (Incident i : s.incidents()) {
+                if (!i.status().open()) {
+                    continue;
+                }
+                switch (i.impact()) {
+                    case MAJOR -> major = true;
+                    case MAINTENANCE -> notice = true;
+                    case MINOR -> minor = true;
+                    default -> {
+                    }
+                }
+            }
+        }
+        if (major) {
+            return Mood.OUTAGE;
+        }
+        if (s.state() != State.ONLINE || s.maintenanceActive() || notice) {
+            return Mood.MAINTENANCE;
+        }
+        if (minor || (set.tps() && s.band() != null && s.band() != Band.GOOD)) {
+            return Mood.DEGRADED;
+        }
+        return Mood.OPERATIONAL;
     }
 
     /** The settings; the default of every widget except the basic online state is off or conservative. */
@@ -197,80 +239,9 @@ public final class StatusView {
 
     // ------------------------------------------------------------------ HTML
 
+    /** The public page (see {@link StatusPage}). */
     public static String html(Snapshot s, Settings set, String jsonPath, String badgePath) {
-        StringBuilder body = new StringBuilder();
-        String tone = s.state() == State.ONLINE ? "ok" : "warn";
-        String icon = s.state() == State.ONLINE ? "check_circle" : "construction";
-        body.append(M3.banner(icon, "<b>" + M3.esc(s.state().label()) + "</b>" + (s.state() == State.ONLINE ? " &middot; all systems are running" : s.state() == State.MAINTENANCE
-                ? " &middot; the server is being worked on" : " &middot; a restart is about to happen"), tone));
-        StringBuilder tiles = new StringBuilder();
-        if (set.players() && s.players() >= 0) {
-            tiles.append(tile("group", "Players online", s.players() + (set.maxPlayers() && s.maxPlayers() > 0 ? " / " + s.maxPlayers() : "")));
-        }
-        if (set.tps() && s.band() != null) {
-            tiles.append(tile("speed", "Performance", s.band().label() + (set.tpsNumbers() && !Double.isNaN(s.tpsValue())
-                    ? " (" + String.format(Locale.ROOT, "%.1f", s.tpsValue()) + " TPS)" : "")));
-        }
-        if (set.uptime()) {
-            tiles.append(tile("schedule", "Uptime 24 hours", pct(s.uptime24h())));
-            tiles.append(tile("calendar_view_week", "Uptime 7 days", pct(s.uptime7d())));
-            tiles.append(tile("calendar_month", "Uptime 30 days", pct(s.uptime30d())));
-        }
-        if (tiles.length() > 0) {
-            body.append("<div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px\">").append(tiles).append("</div>");
-        }
-        if (set.uptime() && !s.days().isEmpty() && s.days().stream().anyMatch(d -> d.percent() >= 0 || d.plannedMinutes() > 0)) {
-            body.append(strip(s.days(), s.uptime30d()));
-        } else if (set.uptime() && s.dailyBars() != null && s.dailyBars().stream().anyMatch(v -> v >= 0)) {
-            body.append("<div><div style=\"font-size:13px;color:var(--onv);margin-bottom:6px\">Last 30 days</div>"
-                    + "<div style=\"display:flex;gap:3px;align-items:flex-end;height:40px\">");
-            for (double v : s.dailyBars()) {
-                String color = v < 0 ? "var(--schh)" : v >= 99.0 ? "var(--ok,#2e9e5b)" : v >= 95.0 ? "#d9a21b" : "#cf4a3d";
-                int height = v < 0 ? 10 : Math.max(10, (int) Math.round(v * 0.4));
-                body.append("<div title=\"").append(v < 0 ? "no data" : String.format(Locale.ROOT, "%.2f%%", v)).append("\" style=\"flex:1;height:").append(height)
-                        .append("px;border-radius:3px;background:").append(color).append("\"></div>");
-            }
-            body.append("</div></div>");
-        }
-        if (set.maintenance()) {
-            if (s.maintenanceActive()) {
-                body.append(M3.banner("construction", "Maintenance is in progress.", "warn"));
-            }
-            if (s.nextRestartAt() > 0) {
-                body.append(M3.row("event", "Planned restart", M3.esc(STAMP.format(Instant.ofEpochMilli(s.nextRestartAt()))), null, "20px"));
-            }
-        }
-        if (set.incidents()) {
-            body.append("<div><h2 style=\"margin:0 0 8px;font-size:18px\">Incidents</h2>");
-            if (s.incidents().isEmpty()) {
-                body.append("<div style=\"color:var(--onv)\">No incidents in the last ").append(set.keepDays()).append(" days.</div>");
-            } else {
-                body.append("<div style=\"display:flex;flex-direction:column;gap:10px\">");
-                for (Incident i : s.incidents()) {
-                    String chip = i.status().open() ? M3.chip(statusLabel(i.status()), i.impact() == Incidents.Impact.MAJOR ? "err" : "warn") : M3.chip("Resolved", "ok");
-                    body.append("<div style=\"padding:14px 16px;border-radius:20px;background:var(--sc2);color:var(--osc2);display:flex;flex-direction:column;gap:6px\">")
-                            .append("<div style=\"display:flex;gap:10px;align-items:center;flex-wrap:wrap\"><b style=\"flex:1;min-width:0;overflow-wrap:anywhere\">").append(M3.esc(i.title())).append("</b>")
-                            .append(chip).append("</div>");
-                    if (!i.text().isEmpty()) {
-                        body.append("<div style=\"white-space:pre-wrap;overflow-wrap:anywhere\">").append(M3.esc(i.text())).append("</div>");
-                    }
-                    body.append("<div style=\"font-size:12px;opacity:.8\">Started ").append(M3.esc(STAMP.format(Instant.ofEpochMilli(i.createdAt()))));
-                    if (i.resolvedAt() > 0) {
-                        body.append(" &middot; resolved ").append(M3.esc(STAMP.format(Instant.ofEpochMilli(i.resolvedAt()))));
-                    }
-                    body.append("</div></div>");
-                }
-                body.append("</div>");
-            }
-            body.append("</div>");
-        }
-        body.append("<div style=\"font-size:12px;color:var(--onv)\">Updated ").append(M3.esc(STAMP.format(Instant.ofEpochMilli(s.generatedAt()))))
-                .append(" &middot; <a href=\"").append(M3.esc(jsonPath)).append("\" style=\"color:inherit\">JSON</a>");
-        if (set.badge()) {
-            body.append(" &middot; <a href=\"").append(M3.esc(badgePath)).append("\" style=\"color:inherit\">Badge</a>");
-        }
-        body.append("</div><script>setTimeout(function(){location.reload();},60000);</script>");
-        return PublicUi.page("Status", PublicUi.card("monitor_heart", "Server status", s.name(), "", body.toString(), 760));
+        return StatusPage.html(s, set, jsonPath, badgePath);
     }
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT).withZone(ZoneOffset.UTC);
@@ -318,13 +289,7 @@ public final class StatusView {
                 .append("<span>30 days ago</span><span>Today</span></div></div>").toString();
     }
 
-    private static String tile(String icon, String label, String value) {
-        return "<div style=\"padding:14px 16px;border-radius:20px;background:var(--sc2);color:var(--osc2);display:flex;gap:12px;align-items:center\">"
-                + "<span class=\"material-symbols-rounded\">" + icon + "</span><div style=\"min-width:0\"><div style=\"font-size:12px;opacity:.8\">" + M3.esc(label)
-                + "</div><div style=\"font-size:18px;font-weight:650;overflow-wrap:anywhere\">" + M3.esc(value) + "</div></div></div>";
-    }
-
-    private static String pct(Double value) {
+    static String pct(Double value) {
         return value == null || value < 0 ? "no data yet" : String.format(Locale.ROOT, "%.2f%%", value);
     }
 

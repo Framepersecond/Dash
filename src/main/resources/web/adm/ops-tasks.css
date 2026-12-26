@@ -1,0 +1,29 @@
+/* Scheduled tasks: rhythm ruler and task rows. */
+.tk-rhythm{padding:6px 8px 2px}
+.tk-axis{position:relative;height:64px;margin:6px 18px 40px;border-bottom:2px solid var(--olv)}
+.tk-tick{position:absolute;left:calc(var(--x)*1%);bottom:-2px}
+.tk-tick i{position:absolute;left:-1px;bottom:0;width:2px;height:10px;background:var(--olv)}
+.tk-tick b{position:absolute;top:10px;left:0;transform:translateX(-50%);font-size:11px;font-weight:600;color:var(--onv);white-space:nowrap}
+.tk-dot{position:absolute;left:calc(var(--x)*1%);bottom:8px;width:34px;height:34px;margin-left:-17px;border-radius:50%;display:grid;place-items:center;background:var(--tc);color:var(--otc);box-shadow:0 0 0 3px var(--scl);transition:transform .25s var(--exp,ease),border-radius .25s}
+.tk-dot.cmd{background:var(--warnc);color:var(--onwarnc)}
+.tk-dot.off{opacity:.45;filter:grayscale(.6)}
+.tk-dot:hover{transform:translateY(-4px) scale(1.12);border-radius:12px}
+.tk-dot .material-symbols-rounded{font-size:19px}
+.tk-legend{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:12px;color:var(--onv);padding:0 8px 10px}
+.tk-legend span{display:inline-flex;align-items:center;gap:7px}
+.tk-legend .tk-dot{position:static;width:12px;height:12px;margin:0;box-shadow:none;display:inline-block;transform:none}
+.tk-list{display:flex;flex-direction:column;gap:4px}
+.tk-row{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--bg);border-radius:12px;flex-wrap:wrap;transition:background var(--dur-s,.2s)}
+.tk-row:first-child{border-radius:20px 20px 12px 12px}.tk-row:last-child{border-radius:12px 12px 20px 20px}.tk-row:only-child{border-radius:20px}
+.tk-row:hover{background:var(--schh)}
+.tk-row.off .tk-main{opacity:.6}
+.tk-ico{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:var(--tc);color:var(--otc);flex:none}
+.tk-ico.cmd{background:var(--warnc);color:var(--onwarnc)}
+.tk-main{flex:1 1 220px;min-width:0}
+.tk-pay{font:500 14px/20px 'JetBrains Mono',ui-monospace,monospace;overflow-wrap:anywhere}
+.tk-prompt{color:var(--p);margin-right:2px}
+.tk-meta{font-size:12px;color:var(--onv)}
+.tk-x{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-left:auto}
+.tk-chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;min-width:0}
+.tk-act{display:flex;align-items:center;gap:4px;flex:none}
+@media (max-width:520px){.tk-x{width:100%;justify-content:space-between}.tk-chips{justify-content:flex-start}}

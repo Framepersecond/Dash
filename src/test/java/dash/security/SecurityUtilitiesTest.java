@@ -42,6 +42,7 @@ public final class SecurityUtilitiesTest {
         testBackupArchiveExcludesItself();
         testReloadDoesNotLogOut();
         testEnglishAndSpanishInterfaces();
+        dash.CompatTest.main(new String[0]);
         OperationsWorkflowTest.run();
         IntelligenceWorkflowTest.run();
         AutopilotEngineTest.run();
@@ -59,11 +60,15 @@ public final class SecurityUtilitiesTest {
         SecretRotationTest.run();
         PluginUpdatesTest.run();
         RestartTest.run();
+        OpsViewTest.run();
         MaintenanceTest.run();
         LagDetectiveTest.run();
         OffsiteTest.run();
         OffsiteServiceTest.run();
         CommunityTest.run();
+        PublicPagesTest.run();
+GuideTest.run();
+        ReportIdentityTest.run(); PanelClaimTest.run(); AdpViewsTest.run(); SessionRepairTest.run(); ChatPresetsTest.run(); EntityToolsTest.run();
         UptimeStripTest.run();
         BackupDiffTest.run();
         PublicSiteTest.run();
@@ -73,6 +78,15 @@ public final class SecurityUtilitiesTest {
         LoginAlertsTest.run();
         SecurityCheckTest.run();
         QolFeaturesTest.run();
+        PlayerEditTest.run();
+        EntitiesTest.run();
+        W8FixesTest.run();
+        AdmSecTest.run();
+        GameRulesTest.run();
+        CustomSwitchesTest.run();
+        UiPrefsModuleTest.run();
+        SkinModuleTest.run();
+        InGameCmdTest.run();
         System.out.println("Dash security utility tests passed.");
     }
 

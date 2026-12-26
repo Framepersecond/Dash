@@ -60,7 +60,7 @@ public final class FileUploadPolicy {
                 String relative = canonicalRoot.relativize(parent).toString().replace('\\', '/').toLowerCase(Locale.ROOT);
                 for (String folder : jarFreeFolders) {
                     if (relative.equals(folder.toLowerCase(Locale.ROOT))) {
-                        return "Plugin jars must be installed with the plugin upload, which validates them.";
+                        return dash.web.Words.pick("Plugin jars must be installed with the plugin upload, which validates them.", "Mod jars must be installed with the mod upload, which validates them.");
                     }
                 }
             }

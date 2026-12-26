@@ -81,6 +81,36 @@ public final class NameRules {
         return out.toString().trim();
     }
 
+    /**
+     * Text of a few lines (for in-game messages and kick screens): every line cleaned like {@link #line}, empty lines in the
+     * middle kept once, at most {@code maxLines} lines and {@code max} characters in total. Never returns null.
+     */
+    public static String lines(String raw, int max, int maxLines) {
+        String[] parts = text(raw, max * 2).split("\n", -1);
+        StringBuilder out = new StringBuilder();
+        int n = 0;
+        boolean blank = false;
+        for (String part : parts) {
+            String l = part.replace('\t', ' ').replaceAll(" {2,}", " ").trim();
+            if (l.isEmpty()) {
+                blank = out.length() > 0;
+                continue;
+            }
+            if (n >= Math.max(1, maxLines)) {
+                break;
+            }
+            if (out.length() > 0) {
+                out.append(blank && n + 1 < maxLines ? "\n\n" : "\n");
+                n += blank && n + 1 < maxLines ? 1 : 0;
+            }
+            blank = false;
+            out.append(l);
+            n++;
+        }
+        String s = out.toString();
+        return s.length() <= max ? s : s.substring(0, max).trim();
+    }
+
     /** One line of text (line breaks and tabs become spaces, repeated spaces collapse). */
     public static String line(String raw, int max) {
         String flat = text(raw, max * 2).replace('\n', ' ').replace('\t', ' ').replaceAll(" {2,}", " ").trim();

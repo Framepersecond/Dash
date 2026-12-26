@@ -5,6 +5,7 @@ import dash.community.NameRules;
 import dash.community.PublicUi;
 import dash.web.BundledM3;
 import dash.web.BundledMotion;
+import dash.web.BundledPublic;
 import dash.web.I18n;
 
 import java.io.IOException;
@@ -90,6 +91,11 @@ public final class PublicSite {
                 cleanBaseUrl(host.configString(K + "base-url", "")));
     }
 
+    /** The public address in use and where it comes from (see {@link PublicAddress}). */
+    public PublicAddress.Info addressInfo() {
+        return PublicAddress.info(host);
+    }
+
     /** True when the panel port answers the public pages (site off = the old behaviour, or the explicit also-on-panel switch). */
     public boolean servedOnPanel() {
         Settings s = settings();
@@ -115,10 +121,12 @@ public final class PublicSite {
         return BIND.matcher(value).matches() ? value : "127.0.0.1";
     }
 
-    /** {@code path} below the configured public base URL, or {@code path} itself (a relative link) when no base URL is set. */
+    /**
+     * {@code path} below the public address of this server (what the main admin typed, else the address learned from the main admin's
+     * browser, see {@link PublicAddress}), or {@code path} itself (a relative link) when no address is known yet.
+     */
     public static String absolute(FeatureHost host, String path) {
-        PublicSite site = of(host);
-        String base = site == null ? "" : site.settings().baseUrl();
+        String base = PublicAddress.base(host);
         return base.isEmpty() || path == null || !path.startsWith("/") ? path : base + path;
     }
 
@@ -253,7 +261,7 @@ public final class PublicSite {
         }
         return path.equals(BundledM3.STYLE_PATH) || path.equals(BundledM3.ELEMENTS_PATH) || path.equals(BundledM3.RUNTIME_PATH)
                 || path.equals(BundledMotion.SCRIPT_PATH) || path.equals(BundledMotion.STYLE_PATH) || path.equals(I18n.runtimePath())
-                || DICTIONARY.matcher(path).matches();
+                || BundledPublic.isAsset(path) || DICTIONARY.matcher(path).matches();
     }
 
     /**

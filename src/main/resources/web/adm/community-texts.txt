@@ -1,0 +1,18 @@
+# English texts the shared community script shows (one per line); the panel's language runtime translates them.
+just now
+{0} min ago
+{0} h ago
+{0} d ago
+Add
+Remove
+You have unsaved changes
+All changes saved
+Undo
+Write a reason or pick one of the presets.
+Confirm
+{0}: decision saved
+They can send a new appeal right away.
+A new appeal is possible from {0}.
+Request failed. Please try again.
+New: {0}
+{0} new in the queue

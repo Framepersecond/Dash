@@ -332,7 +332,7 @@ public final class IntelligencePage {
                         "<div class='intel-verdict verdict-" + cssToken(rootCause.severity()) + "'><strong>"
                                 + esc(rootCause.summary()) + "</strong><span>" + esc(human(rootCause.severity())) + "</span></div>"
                                 + evidence(rootCause.evidence(), "Evidence") + evidence(rootCause.recommendations(), "Recommended next steps"))
-                + card("Guided Safe Mode", "health_and_safety", "Quarantine one plugin or mod, test safely, then restore it without path ambiguity.",
+                + card("Guided Safe Mode", "health_and_safety", dash.web.Words.pick("Quarantine one plugin or mod, test safely, then restore it without path ambiguity.", "Quarantine one mod, test safely, then restore it without path ambiguity."),
                         quarantined == 0 ? "Ready" : quarantined + " quarantined",
                         safeModeForm(artifacts, canWrite, serverId) + quarantineRows(safeMode, canWrite, serverId))
                 + card("Backup Content Explorer", "folder_zip", "Inspect archive contents and restore only the selected verified file.",
@@ -449,7 +449,7 @@ public final class IntelligencePage {
                 + card("Supply Chain Center", "verified", "Fingerprints every JAR, verifies readable content and flags native or executable payloads.",
                         risky + (risky == 1 ? " risk" : " risks"),
                         supplyChain(supply))
-                + card("Plugin Resource Attribution", "pie_chart", "Ranks likely resource impact using artifact inventory and recent warning evidence.",
+                + card(dash.web.Words.pick("Plugin Resource Attribution", "Mod Resource Attribution"), "pie_chart", "Ranks likely resource impact using artifact inventory and recent warning evidence.",
                         attribution.size() + " " + HtmlTemplate.PLUGINS_WORD.toLowerCase(Locale.ROOT),
                         attribution(attribution))
                 + card("Fleet Universal Search", "search", "Search players, support, logs, configuration and runtime artifacts from one query.",
@@ -513,7 +513,7 @@ public final class IntelligencePage {
         }
         if (options.isEmpty()) options.append("<option value=''>No active artifacts</option>");
         return formStart("intel_safe_quarantine", "lab", serverId, "intel-inline-form")
-                + "<label><span>Plugin or mod</span><select name='artifact' required>" + options + "</select></label>"
+                + dash.web.Words.pick("<label><span>Plugin or mod</span><select name='artifact' required>", "<label><span>Mod</span><select name='artifact' required>") + options + "</select></label>"
                 + submit("shield_lock", "Quarantine for next restart", "danger") + "</form>";
     }
 
@@ -614,7 +614,7 @@ public final class IntelligencePage {
     }
 
     private static String dependencyMap(IntelligenceManager.DependencyGraph graph) {
-        if (graph.nodes().isEmpty()) return empty("No plugin or mod metadata was found.");
+        if (graph.nodes().isEmpty()) return empty(dash.web.Words.pick("No plugin or mod metadata was found.", "No mod metadata was found."));
         StringBuilder out = new StringBuilder("<div class='intel-list'>");
         for (IntelligenceManager.DependencyNode node : graph.nodes()) {
             long required = graph.edges().stream().filter(edge -> edge.source().equals(node.id()) && "requires".equals(edge.kind())).count();
@@ -815,7 +815,7 @@ public final class IntelligencePage {
     private static String universalSearch(String search, List<IntelligenceManager.SearchHit> hits, long serverId) {
         String form = "<form method='get' action='/intelligence' class='intel-search'>" + hidden("tab", "supply")
                 + serverHidden(serverId) + "<span class='material-symbols-outlined'>search</span><input name='q' value='"
-                + esc(search) + "' maxlength='160' placeholder='Player, incident, config or plugin' required><button>Search fleet</button></form>";
+                + esc(search) + dash.web.Words.pick("' maxlength='160' placeholder='Player, incident, config or plugin' required><button>Search fleet</button></form>", "' maxlength='160' placeholder='Player, incident, config or mod' required><button>Search fleet</button></form>");
         StringBuilder rows = new StringBuilder("<div class='intel-table'><div class='intel-table-head search-head'><span>Result</span><span>Type</span><span>Server</span><span>Score</span></div>");
         for (IntelligenceManager.SearchHit hit : hits) {
             rows.append("<div class='intel-table-row search-row'><span><strong>").append(esc(hit.title()))

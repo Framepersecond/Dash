@@ -29,10 +29,10 @@ final class FollowupTest {
         check(JoinHints.line(true, "", JoinHints.DEFAULT_WHITELIST, "") == null, "no url known");
         check(JoinHints.line(true, "", JoinHints.DEFAULT_WHITELIST, "/whitelist") == null, "relative url is not enough");
         check(JoinHints.line(true, "", JoinHints.DEFAULT_WHITELIST, "javascript:alert(1)") == null, "no other scheme");
-        String dirty = JoinHints.line(true, "A§cB\nC {url}", JoinHints.DEFAULT_APPEAL, url);
-        check(dirty != null && dirty.indexOf('§') < 0 && dirty.indexOf('\n') < 0, "colour and control characters removed");
+        String dirty = JoinHints.line(true, "A§cB\nC\u0007 {url}", JoinHints.DEFAULT_APPEAL, url);
+        check(dirty != null && dirty.indexOf('§') < 0 && dirty.indexOf('\u0007') < 0 && dirty.startsWith("A cB\nC"), "colour and control characters removed, line breaks kept");
         String longText = JoinHints.line(true, "x".repeat(2000), JoinHints.DEFAULT_APPEAL, url);
-        check(longText != null && longText.length() <= 240, "length limited");
+        check(longText != null && longText.length() <= 480, "length limited");
         check(JoinHints.line(true, "", JoinHints.DEFAULT_APPEAL, "https://a.de/appeal").startsWith("Appeal this ban at "), "appeal default");
 
         Path dir = Files.createTempDirectory("restartmode");

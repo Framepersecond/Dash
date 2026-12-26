@@ -2,7 +2,6 @@ package dash;
 
 import dash.chatmod.ChatEngine;
 import dash.chatmod.ChatPlatform;
-import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.BanList;
@@ -32,6 +31,7 @@ final class PaperChatModeration implements ChatPlatform, Listener {
     static final String BYPASS = "dash.chat.bypass";
 
     private final JavaPlugin plugin;
+    private Listener chatListener;
 
     PaperChatModeration(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -39,27 +39,56 @@ final class PaperChatModeration implements ChatPlatform, Listener {
 
     void register() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
+        chatListener = Compat.PAPER ? new PaperListener() : new SpigotListener();
+        Bukkit.getPluginManager().registerEvents(chatListener, plugin);
     }
 
     void unregister() {
         org.bukkit.event.HandlerList.unregisterAll(this);
+        if (chatListener != null) {
+            org.bukkit.event.HandlerList.unregisterAll(chatListener);
+        }
     }
 
     // ------------------------------------------------------------------ events
 
-    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
-    public void onChat(AsyncChatEvent event) {
-        if (!Hooks.active()) {
-            return;
+    /** Paper's chat event works on components. */
+    private static final class PaperListener implements Listener {
+        @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+        public void onChat(io.papermc.paper.event.player.AsyncChatEvent event) {
+            if (!Hooks.active()) {
+                return;
+            }
+            String text = PlainTextComponentSerializer.plainText().serialize(event.message());
+            ChatEngine.Verdict verdict = check(event.getPlayer(), text);
+            if (!verdict.allowed()) {
+                event.setCancelled(true);
+            } else if (verdict.changed(text)) {
+                event.message(Component.text(verdict.text()));
+            }
         }
-        Player player = event.getPlayer();
-        String text = PlainTextComponentSerializer.plainText().serialize(event.message());
-        ChatEngine.Verdict verdict = Hooks.check(new ChatEngine.Msg(player.getUniqueId(), player.getName(), text, address(player), exempt(player), false));
-        if (!verdict.allowed()) {
-            event.setCancelled(true);
-        } else if (verdict.changed(text)) {
-            event.message(Component.text(verdict.text()));
+    }
+
+    /** Spigot and CraftBukkit only have the event with plain text. */
+    @SuppressWarnings("deprecation")
+    private static final class SpigotListener implements Listener {
+        @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+        public void onChat(org.bukkit.event.player.AsyncPlayerChatEvent event) {
+            if (!Hooks.active()) {
+                return;
+            }
+            String text = event.getMessage();
+            ChatEngine.Verdict verdict = check(event.getPlayer(), text);
+            if (!verdict.allowed()) {
+                event.setCancelled(true);
+            } else if (verdict.changed(text)) {
+                event.setMessage(verdict.text());
+            }
         }
+    }
+
+    private static ChatEngine.Verdict check(Player player, String text) {
+        return Hooks.check(new ChatEngine.Msg(player.getUniqueId(), player.getName(), text, address(player), exempt(player), false));
     }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
@@ -109,7 +138,7 @@ final class PaperChatModeration implements ChatPlatform, Listener {
             Bukkit.getScheduler().runTask(plugin, () -> {
                 Player player = Bukkit.getPlayerExact(playerName);
                 if (player != null) {
-                    player.sendMessage(Component.text(line, net.kyori.adventure.text.format.NamedTextColor.YELLOW));
+                    Compat.send(player, Component.text(line, net.kyori.adventure.text.format.NamedTextColor.YELLOW));
                 }
             });
         } catch (RuntimeException ex) {
@@ -124,7 +153,7 @@ final class PaperChatModeration implements ChatPlatform, Listener {
             if (player == null) {
                 return false;
             }
-            player.kick(Component.text(message));
+            Compat.kick(player, Component.text(message));
             return true;
         });
     }
@@ -135,7 +164,7 @@ final class PaperChatModeration implements ChatPlatform, Listener {
             Bukkit.getBanList(BanList.Type.NAME).addBan(playerName, reason, null, "Dash chat moderation (" + by + ")");
             Player player = Bukkit.getPlayerExact(playerName);
             if (player != null) {
-                player.kick(Component.text("Banned: " + reason));
+                Compat.kick(player, Component.text("Banned: " + reason));
             }
             return true;
         });
@@ -156,7 +185,7 @@ final class PaperChatModeration implements ChatPlatform, Listener {
         if (online != null) {
             return online.getUniqueId();
         }
-        OfflinePlayer cached = Bukkit.getOfflinePlayerIfCached(playerName);
+        OfflinePlayer cached = Compat.knownPlayer(playerName);
         return cached == null ? null : cached.getUniqueId();
     }
 

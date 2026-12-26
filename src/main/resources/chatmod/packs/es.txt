@@ -1,0 +1,711 @@
+# Dash chat moderation word pack: Spanish. Accents are folded automatically.
+version: 1
+lang: es
+name: Español
+
+[mild:1]
+mierda
+mierdas
+mierdoso
+caca
+jodete
+carajo
+idiota
+idiotas
+imbécil
+imbecil
+imbéciles
+imbeciles
+estúpido
+estupido
+estúpida
+estupida
+capullo
+capullos
+gilipollas
+cabrón
+cabron
+cabrones
+pendejo
+pendeja
+pendejos
+cállate
+callate
+cierra la boca
+lárgate
+largate
+asqueroso
+asquerosa
+
+[mild:2]
+hijo de puta
+hijos de puta
+hijueputa
+hijoputa
+hdp
+puta
+putas
+puto
+putos
+putada
+zorra
+zorras
+cabronazo
+mamón
+mamon
+mamones
+chingada
+chingar
+chingado
+chingón
+a la mierda
+vete a la mierda
+vete a la chingada
+vete al diablo
+que te jodan
+anda a cagar
+mal parido
+malparido
+malparida
+gonorrea
+joder
+coño
+culo
+boludo
+pelotudo
+
+[strong:1]
+puta madre
+tu puta madre
+hijo de la gran puta
+hijo de la puta
+hijo de tu puta madre
+la puta que te parió
+la puta que te pario
+la concha de tu madre
+la concha de tu hermana
+concha de tu madre
+chinga tu madre
+chingas a tu madre
+vete a la verga
+verga
+vergas
+pija
+pijas
+polla
+pollas
+pichula
+chupapollas
+chupa pollas
+mamaverga
+comemierda
+comemierdas
+hijo de perra
+maricón
+maricon
+maricones
+marica
+maricas
+joto
+jotos
+sudaca
+sudacas
+perra
+
+[strong:2]
+chúpame la polla
+chupame la polla
+chúpamela
+chupamela
+chupa mi verga
+chúpame la verga
+chupame la verga
+mamame la verga
+mámame la verga
+come mi verga
+cómete mi verga
+comete mi verga
+come mierda
+cómete la mierda
+comete la mierda
+métetela por el culo
+metetela por el culo
+que te folle un pez
+follate
+fóllate
+vete a follar
+vete a coger
+vete a chingar
+vete a la chingada
+anda a la concha de tu madre
+andate a la concha de tu madre
+andate a la mierda
+anda a la mierda
+la reputa madre que te parió
+la reputa madre que te pario
+
+[strong:3]
+hijo de la grandísima puta
+hijo de la grandisima puta
+hijo de mil putas
+puta madre que te parió
+puta madre que te pario
+tu puta madre muerta
+tu madre es una puta
+tu madre es puta
+tu hermana es puta
+tu hermana es una puta
+
+[sexual:1]
+sexo
+sexy
+pene
+porno
+pornos
+desnudo
+desnuda
+desnudos
+desnudas
+desnudarse
+tetas
+teta
+senos
+pechos
+vagina
+erección
+erección
+orgasmo
+masturbarse
+masturbación
+masturbacion
+pajero
+pajera
+follar
+follando
+folla
+cachonda
+cachondo
+nudes
+semen
+esperma
+
+[sexual:2]
+manda nudes
+manda tus nudes
+mándame nudes
+mandame nudes
+envía nudes
+envia nudes
+envíame nudes
+enviame nudes
+muestra tus tetas
+muéstrame tus tetas
+muestrame tus tetas
+enséñame las tetas
+ensename las tetas
+enseña las tetas
+enseña tetas
+enséñame el culo
+ensename el culo
+enseña el culo
+quiero follarte
+quiero cogerte
+quiero coger contigo
+quiero follar contigo
+vamos a follar
+vamos a coger
+te voy a follar
+te voy a coger
+te quiero coger
+te quiero follar
+chúpamela
+chupamela
+chúpamelo
+chupamelo
+mamada
+mamadas
+gangbang
+bdsm
+sexting
+sextape
+cam girl
+camgirl
+onlyfans
+videochat sexual
+sexo conmigo
+sexo contigo
+
+[sexual:3]
+violación
+violacion
+violar
+violador
+violadores
+violada
+violé
+te voy a violar
+voy a violarte
+te violo
+pedófilo
+pedofilo
+pedófila
+pedofila
+pedófilos
+pedofilos
+pedofilia
+pederasta
+pederastas
+porno infantil
+pornografía infantil
+pornografia infantil
+niños desnudos
+ninos desnudos
+niñas desnudas
+ninas desnudas
+
+[hate:2]
+negro de mierda
+negros de mierda
+negrata
+negratas
+sudaca de mierda
+sudacas de mierda
+moro de mierda
+moros de mierda
+gitano de mierda
+gitanos de mierda
+gitana de mierda
+gitanas de mierda
+judío de mierda
+judio de mierda
+judíos de mierda
+judios de mierda
+chino de mierda
+chinos de mierda
+indio de mierda
+indios de mierda
+machupichu
+paki
+mongolo
+mongola
+mongolos
+mongolas
+retrasado
+retrasada
+retrasados
+retrasadas
+subnormal
+subnormales
+tarado mental
+tarada mental
+maricón de mierda
+maricon de mierda
+maricones de mierda
+marica de mierda
+maricas de mierda
+bollera
+bolleras
+travelo
+travelos
+travesti
+travestis
+sidoso
+sidosos
+sidosa
+sidosas
+
+[hate:3]
+negro de mierda
+negros de mierda
+negrata de mierda
+negratas de mierda
+sieg heil
+heil hitler
+viva hitler
+hitler tenía razón
+hitler tenia razon
+muerte a los judíos
+muerte a los judios
+muerte a los negros
+muerte a los moros
+muerte a los maricones
+muerte a los gays
+muerte a los homosexuales
+muerte a los inmigrantes
+quemen a los judíos
+quemen a los judios
+gasear a los judíos
+gasear a los judios
+a las cámaras de gas
+a las camaras de gas
+cámara de gas
+camara de gas
+cámaras de gas
+camaras de gas
+vuelve a tu país
+vuelve a tu pais
+vuélvete a tu país
+vuelvete a tu pais
+vuelve a áfrica
+vuelve a africa
+white power
+supremacía blanca
+supremacia blanca
+
+[threat:2]
+sé dónde vives
+se donde vives
+sé donde vives
+se dónde vives
+sé dónde vivís
+se donde vivis
+conozco tu dirección
+conozco tu direccion
+conozco tu casa
+voy a matar a tu familia
+voy a matar a tu madre
+voy a matar a tu padre
+voy a matar a tu hermana
+voy a matar a tu hermano
+voy a quemar tu casa
+voy a quemar la casa
+te voy a doxear
+te voy a ddosear
+te voy a hacer swat
+tiroteo en la escuela
+tiroteo en el colegio
+amenaza de bomba
+te voy a apuñalar
+te voy a apunalar
+
+[threat:3]
+suicídate
+suicidate
+suicidate ya
+suicídate ya
+mátate
+matate
+mátate ya
+matate ya
+mátate de una vez
+matate de una vez
+ahórcate
+ahorcate
+ahórcate ya
+ahorcate ya
+córtate las venas
+cortate las venas
+córtate las muñecas
+cortate las munecas
+tírate de un puente
+tirate de un puente
+tírate por la ventana
+tirate por la ventana
+tírate al tren
+tirate al tren
+ojalá te mueras
+ojala te mueras
+ojalá te suicides
+ojala te suicides
+nadie te va a extrañar
+nadie te extrañará
+nadie te extranara
+el mundo estaría mejor sin ti
+el mundo estaria mejor sin ti
+kys
+kill yourself
+
+[drugs:1]
+marihuana
+cannabis
+hachís
+hachis
+fumar porros
+fumar marihuana
+fumar hierba
+fumar weed
+weed
+bong
+bongs
+
+[drugs:2]
+cocaína
+cocaina
+farlopa
+perico
+crack
+heroína
+heroina
+metanfetamina
+metanfetaminas
+cristal meth
+meth
+lsd
+ácido
+acido
+éxtasis
+extasis
+mdma
+setas alucinógenas
+setas alucinogenas
+hongos alucinógenos
+hongos alucinogenos
+ketamina
+fentanilo
+opio
+xanax
+rivotril
+tramadol
+codeína
+codeina
+anfetaminas
+anfetamina
+camello
+camellos
+traficante
+traficantes
+narcotraficante
+narcotraficantes
+vendo droga
+vendo drogas
+vendo marihuana
+vendo hierba
+vendo coca
+vendo cocaína
+vendo cocaina
+vendo weed
+compro droga
+compro drogas
+compro marihuana
+compro hierba
+compro coca
+compro cocaína
+compro cocaina
+compro weed
+comprar droga
+comprar drogas
+comprar marihuana
+comprar hierba
+comprar coca
+comprar cocaína
+comprar cocaina
+comprar weed
+vender droga
+vender drogas
+vender marihuana
+vender hierba
+vender coca
+vender cocaína
+vender cocaina
+vender weed
+
+[scam:1]
+nitro gratis
+robux gratis
+vbucks gratis
+v-bucks gratis
+minecraft gratis
+cuenta de minecraft gratis
+cuentas de minecraft gratis
+rango gratis
+rangos gratis
+op gratis
+admin gratis
+tarjeta regalo gratis
+tarjetas regalo gratis
+skins gratis
+generador de robux
+generador de vbucks
+generador de nitro
+generador de cuentas
+generador de minecraft
+
+[scam:2]
+compro cuentas
+compro cuenta
+vendo cuentas
+vendo cuenta
+venta de cuentas
+venta de cuenta
+cuentas a la venta
+cuenta a la venta
+cuentas en venta
+cuenta en venta
+vendo rangos
+vendo rango
+venta de rangos
+venta de rango
+vendo cheats
+vendo hacks
+venta de cheats
+venta de hacks
+cheats en venta
+hacks en venta
+compro cheats
+compro hacks
+discord gg
+restablece tu contraseña aquí
+restablece tu contrasena aqui
+ganar robux
+ganar nitro
+cuál es tu contraseña
+cual es tu contrasena
+dame op
+dame admin
+dame tus items
+dame tus ítems
+dame tu inventario
+dame tu cuenta
+envíame el código
+enviame el codigo
+envía bitcoin
+envia bitcoin
+envía bitcoins
+envia bitcoins
+envía cripto
+envia cripto
+soy de mojang
+soy de microsoft
+trabajo para mojang
+trabajo para microsoft
+trabajo para hypixel
+soporte de mojang
+soporte de microsoft
+soporte de minecraft
+empleado de mojang
+empleado de microsoft
+
+[scam:3]
+dame tu contraseña
+dame tu contrasena
+pásame tu contraseña
+pasame tu contrasena
+envíame tu contraseña
+enviame tu contrasena
+dime tu contraseña
+dime tu contrasena
+dame tu tarjeta
+dame los datos de tu tarjeta
+envíame los datos de tu tarjeta
+enviame los datos de tu tarjeta
+dame tu código 2fa
+dame tu codigo 2fa
+mándame tu código 2fa
+mandame tu codigo 2fa
+dame tu frase de recuperación
+dame tu frase de recuperacion
+
+[selfharm:1]
+me voy a suicidar
+me voy a matar
+me voy a ahorcar
+me voy a tirar
+quiero morir
+quiero morirme
+quiero matarme
+quiero suicidarme
+no quiero vivir
+no quiero seguir viviendo
+ya no quiero vivir
+quiero acabar con todo
+quiero acabar con mi vida
+quiero desaparecer
+
+[watch:1]
+aristois
+dinero gratis
+hack client
+hacked client
+client hack
+wurst client
+impact client
+meteor client
+únete a mi servidor
+unete a mi servidor
+únanse a mi servidor
+unanse a mi servidor
+únete a nuestro servidor
+unete a nuestro servidor
+entra a mi servidor
+entra en mi servidor
+entren a mi servidor
+entren en mi servidor
+entra a nuestro servidor
+entra en nuestro servidor
+mi servidor es mejor
+nuestro servidor es mejor
+juega en mi servidor
+jueguen en mi servidor
+juega en nuestro servidor
+jueguen en nuestro servidor
+gana dinero rápido
+gana dinero rapido
+gana dinero fácil
+gana dinero facil
+vete a morir
+anda a morir
+andate a morir
+ándate a morir
+
+[safe]
+cojones
+puñal
+sexto
+sexta
+sextos
+sextas
+sexos
+analisis
+análisis
+analizar
+analogía
+analogia
+asistente
+asistentes
+asistencia
+asociación
+asociacion
+asociado
+asociados
+clase
+clases
+clásico
+clasico
+pasar
+pasado
+pasada
+pasaje
+pasajero
+pasajeros
+bajo
+cocodrilo
+cocodrilos
+cocinar
+cocinero
+cocina
+pollo
+pollos
+pollito
+pollitos
+penal
+penalti
+penalty
+caballo
+caballos
+cristal
+cristales
+setas
+hierba
+hierbas
+coca
+cola
+cocacola
+coger
+cogida
+cogiendo
+mono
+monos
+indio
+indios
+moro
+moros

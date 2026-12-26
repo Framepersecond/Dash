@@ -45,6 +45,16 @@ public final class CommunityTexts {
                 out.add(text);
             }
         }
+        for (String text : AdmTexts.ALL) {
+            if (!out.contains(text)) {
+                out.add(text);
+            }
+        }
+        for (String text : PublicPageTexts.PAGES) {
+            if (!out.contains(text)) {
+                out.add(text);
+            }
+        }
         return List.copyOf(out);
     }
 }

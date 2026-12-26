@@ -1,0 +1,43 @@
+name: Publish to Modrinth
+
+# Started by hand (Actions, "Publish to Modrinth", "Run workflow"). Needs the repository secret MODRINTH_TOKEN with the
+# Modrinth scopes "Create versions" and "Write projects". Files that are already on Modrinth are skipped.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release to publish (tag without the v)
+        required: true
+        default: 5.1.0
+      dry_run:
+        description: Only show what would be uploaded
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: modrinth
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          mkdir jars
+          for repo in Dash FabricDash ForgeDash; do
+            gh release download "v$VERSION" -R "Framepersecond/$repo" -p '*.jar' -D jars
+          done
+          ls -1 jars | wc -l
+      - name: Upload
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: python3 .github/modrinth_upload.py jars

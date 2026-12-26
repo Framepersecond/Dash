@@ -1,0 +1,5 @@
+Testing...
+The address was saved.
+The address was reset to the detected one.
+This does not look like an address. Use the form https://paper.example.de
+Please wait a moment and try again.

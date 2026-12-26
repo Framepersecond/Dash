@@ -62,7 +62,7 @@ final class PaperLagCollector implements LagCollector {
             plugin.getLogger().log(java.util.logging.Level.WARNING, "Lag detective: the server thread could not be read", ex);
             facts = new Facts(List.of(), List.of(), List.of(), List.of());
         }
-        return new LagEvidence(System.currentTimeMillis(), trigger, Bukkit.getName() + " " + Bukkit.getMinecraftVersion(), Bukkit.getOnlinePlayers().size(),
+        return new LagEvidence(System.currentTimeMillis(), trigger, Bukkit.getName() + " " + Compat.minecraftVersion(), Bukkit.getOnlinePlayers().size(),
                 history, facts.worlds, facts.chunks, facts.types, tasks(), listeners(), LagEvidence.SparkStatus.absent());
     }
 
@@ -194,13 +194,13 @@ final class PaperLagCollector implements LagCollector {
     @Override
     public Optional<LagEvidence.TpsPoint> current() {
         try {
-            double[] tps = Bukkit.getTPS();
+            double[] tps = Compat.tps();
             double heap = 0;
             Runtime rt = Runtime.getRuntime();
             if (rt.maxMemory() > 0) {
                 heap = (rt.totalMemory() - rt.freeMemory()) * 100.0 / rt.maxMemory();
             }
-            return Optional.of(new LagEvidence.TpsPoint(System.currentTimeMillis(), Math.min(20.0, tps.length > 0 ? tps[0] : 20.0), Bukkit.getAverageTickTime(), heap));
+            return Optional.of(new LagEvidence.TpsPoint(System.currentTimeMillis(), Math.min(20.0, tps.length > 0 ? tps[0] : 20.0), Compat.mspt(), heap));
         } catch (RuntimeException | LinkageError ex) {
             return Optional.empty();
         }
@@ -215,7 +215,7 @@ final class PaperLagCollector implements LagCollector {
             if (spark != null && spark.isEnabled()) {
                 return true;
             }
-            return Bukkit.getCommandMap().getKnownCommands().containsKey("spark");
+            return Compat.serverCommandExists("spark");
         } catch (RuntimeException ex) {
             return false;
         }

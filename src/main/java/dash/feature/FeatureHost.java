@@ -52,6 +52,15 @@ public interface FeatureHost {
 
     enum Severity { INFO, WARNING, CRITICAL }
 
+    /**
+     * {@link #notifyStaff(String, String, Severity)} tagged with a notification category ({@code tickets}, {@code applications},
+     * {@code appeals}, {@code updates}, {@code general}). The in-game part follows the per-category switches of the
+     * Notifications page. Hosts that do not know categories forward to the plain method.
+     */
+    default void notifyStaff(String category, String title, String message, Severity severity) {
+        notifyStaff(title, message, severity);
+    }
+
     // ------------------------------------------------------------------ scheduling
 
     /** Runs {@code task} on the game/server thread as soon as possible. */

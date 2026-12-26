@@ -201,20 +201,20 @@ public final class AutopilotDiagnosis {
                             + "|\\bhs_err_pid\\d+|EXCEPTION_ACCESS_VIOLATION",
                     Mode.BOTH, "Server process", "Server crash involving {c}", "Server crash detected",
                     "The server process crashed and wrote a crash report.",
-                    "A native library or JVM bug unrelated to any plugin or mod",
+                    dash.web.Words.pick("A native library or JVM bug unrelated to any plugin or mod", "A native library or JVM bug unrelated to any mod"),
                     "Faulty hardware or an exhausted system resource").specific().anyLevel(),
             new Rule("OOM", "MEMORY", "critical", 90, "OutOfMemoryError",
                     Mode.BOTH, "JVM memory", "Server ran out of memory around {c}", "Server ran out of memory",
                     "The JVM exhausted available memory.",
-                    "The heap limit is simply too low for the player count and plugin set",
-                    "A memory leak in one plugin or mod").specific(),
+                    dash.web.Words.pick("The heap limit is simply too low for the player count and plugin set", "The heap limit is simply too low for the player count and mod set"),
+                    dash.web.Words.pick("A memory leak in one plugin or mod", "A memory leak in one mod")).specific(),
             new Rule("WATCHDOG", "WATCHDOG", "critical", 88,
                     "A single server tick took \\d+(?:[.,]\\d+)? seconds|Considering it to be crashed"
                             + "|The server has stopped responding|--- DO NOT REPORT THIS TO PAPER|Server Watchdog",
                     Mode.BOTH, "Server tick loop", "Server tick stalled in {c}", "Server tick stalled (watchdog)",
                     "The server watchdog detected a stalled tick.",
                     "Slow disk I/O or a long world save blocked the main thread",
-                    "A plugin or mod doing blocking work on the main thread").specific(),
+                    dash.web.Words.pick("A plugin or mod doing blocking work on the main thread", "A mod doing blocking work on the main thread")).specific(),
             new Rule("PORT_IN_USE", "PORT", "critical", 86,
                     "FAILED TO BIND TO PORT|Address already in use|java\\.net\\.BindException"
                             + "|Perhaps a server is already running on that port",
@@ -240,7 +240,7 @@ public final class AutopilotDiagnosis {
                             + "|Missing or unsupported mandatory dependencies|Could not find (?:required )?dependency",
                     Mode.ARTIFACT, "", "{c} cannot find a required class or dependency",
                     "A required class or dependency is missing",
-                    "A plugin or mod dependency is missing or incompatible.",
+                    dash.web.Words.pick("A plugin or mod dependency is missing or incompatible.", "A mod dependency is missing or incompatible."),
                     "The artifact was built for a different server or Minecraft version",
                     "A shaded library was stripped or relocated incorrectly").specific().deterministic(),
             new Rule("MIXIN_FAILURE", "MIXIN", "critical", 80,
@@ -292,7 +292,7 @@ public final class AutopilotDiagnosis {
                     Mode.BOTH, "Configuration", "Invalid configuration for {c}", "A configuration file is invalid",
                     "A configuration file has a syntax error.",
                     "A manual edit introduced a YAML or TOML syntax error",
-                    "The plugin generated a config for a newer version").specific().deterministic().rank(3),
+                    dash.web.Words.pick("The plugin generated a config for a newer version", "The mod generated a config for a newer version")).specific().deterministic().rank(3),
             new Rule("OVERLOAD", "PERFORMANCE", "warning", 40,
                     "Can't keep up! Is the server overloaded|Running \\d+ms or \\d+ ticks behind",
                     Mode.SYSTEM, "Server tick rate", "Server is repeatedly overloaded", "Server is repeatedly overloaded",
@@ -303,9 +303,9 @@ public final class AutopilotDiagnosis {
                     "(?:[A-Za-z_][\\w$]*\\.)+[A-Z][\\w$]*(?:Exception|Error)\\b|Could not pass event"
                             + "|generated an exception",
                     Mode.ARTIFACT, "", "Repeated errors from {c}", "Repeated unclassified errors",
-                    "The same exception is raised repeatedly by one plugin or mod.",
+                    dash.web.Words.pick("The same exception is raised repeatedly by one plugin or mod.", "The same exception is raised repeatedly by one mod."),
                     "A one-off problem triggered by a single player action",
-                    "An incompatibility with another plugin").min(3).cap(70));
+                    dash.web.Words.pick("An incompatibility with another plugin", "An incompatibility with another mod")).min(3).cap(70));
 
     // Public helpers
 
@@ -1081,7 +1081,7 @@ public final class AutopilotDiagnosis {
 
     private static String basisOf(Candidate candidate) {
         if (candidate.has("EXPLICIT_JAR")) return "The log names this exact jar as failing.";
-        if (candidate.has("EXPLICIT_NAME")) return "The log states that this plugin or mod failed.";
+        if (candidate.has("EXPLICIT_NAME")) return dash.web.Words.pick("The log states that this plugin or mod failed.", "The log states that this mod failed.");
         if (candidate.has("ELIMINATION")) {
             return "A plugin failed to load and this is the only installed plugin jar that the server did not load.";
         }
@@ -1250,14 +1250,14 @@ public final class AutopilotDiagnosis {
         List<String> out = new ArrayList<>();
         if (artifactModel && culprit.isArtifact()) {
             String name = culprit.name();
-            if (!have.contains("DIRECT_STATEMENT")) out.add("A log line that names " + name + " as the plugin or mod that failed would confirm it.");
+            if (!have.contains("DIRECT_STATEMENT")) out.add("A log line that names " + name + dash.web.Words.pick(" as the plugin or mod that failed would confirm it.", " as the mod that failed would confirm it."));
             if (!have.contains("STACK_TOP_FRAME")) out.add("A stack trace whose top frames are inside " + name + " would raise confidence.");
             if (!have.contains("RECENT_CHANGE")) out.add("If " + name + " had been installed or updated shortly before the first failure, confidence would rise; an old unchanged file points to another cause.");
             if (!repeatedBoots) out.add("The same error after another restart would confirm that it is reproducible.");
             if (ambiguous) out.add("Stronger evidence against " + competing.get(0).name + " would settle the competing explanation.");
             out.add("If the error persists after " + name + " is removed, this diagnosis was wrong.");
         } else if (merged == null && rule.mode == Mode.ARTIFACT) {
-            out.add("A log line or stack frame naming an installed plugin or mod would let the diagnosis blame it.");
+            out.add(dash.web.Words.pick("A log line or stack frame naming an installed plugin or mod would let the diagnosis blame it.", "A log line or stack frame naming an installed mod would let the diagnosis blame it."));
             out.add("A stack trace with frames inside an installed artifact would identify the culprit.");
         } else {
             if (rule.id.equals("DISK_FULL") && hints.usableDiskBytes().isEmpty()) out.add("A free-space reading below 2 GiB on the server volume would confirm it.");

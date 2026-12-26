@@ -1,0 +1,1 @@
+# Texts of guide.js (none: every sentence of the guide is written by the server)

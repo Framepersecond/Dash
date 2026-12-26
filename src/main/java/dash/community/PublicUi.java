@@ -35,7 +35,7 @@ public final class PublicUi {
         return name.isEmpty() ? html : html.replace(" - Dash Admin</title>", " - " + M3.esc(name) + "</title>");
     }
 
-    /** One centered card with an icon, eyebrow, headline, lead text and a body (HTML, already escaped). */
+    /** One centered card with an icon, eyebrow, headline, lead text and a body (HTML, already escaped). Line breaks in the lead are kept. */
     public static String card(String icon, String eyebrow, String title, String lead, String body, int maxWidth) {
         return "<div style=\"margin:auto;width:100%;max-width:" + maxWidth + "px;background:var(--bg);border-radius:40px;padding:36px;display:flex;flex-direction:column;gap:20px;"
                 + "position:relative;overflow:hidden;box-sizing:border-box;animation:m3pop .5s var(--exp)\">"
@@ -45,7 +45,7 @@ public final class PublicUi {
                 + "<span class=\"material-symbols-rounded\" style=\"position:absolute;inset:0;display:grid;place-items:center;color:var(--op);font-size:28px;font-variation-settings:'FILL' 1\">"
                 + M3.esc(icon) + "</span></div><div style=\"font-size:12px;font-weight:700;letter-spacing:.6px;color:var(--p);text-transform:uppercase\">" + M3.esc(eyebrow) + "</div></div>"
                 + "<div style=\"position:relative\"><h1 style=\"margin:0;font-size:32px;line-height:40px;font-weight:650;font-variation-settings:'wdth' 118;overflow-wrap:anywhere\">" + M3.esc(title) + "</h1>"
-                + (lead == null || lead.isEmpty() ? "" : "<p style=\"margin:8px 0 0;font-size:16px;line-height:24px;color:var(--onv);overflow-wrap:anywhere\">" + lead + "</p>")
+                + (lead == null || lead.isEmpty() ? "" : "<p style=\"margin:8px 0 0;font-size:16px;line-height:24px;color:var(--onv);overflow-wrap:anywhere;white-space:pre-line\">" + lead + "</p>")
                 + "</div>" + body + "</div>";
     }
 

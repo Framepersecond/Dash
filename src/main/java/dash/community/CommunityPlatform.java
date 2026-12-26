@@ -18,8 +18,14 @@ public interface CommunityPlatform {
     /** Ticks per second over the last minute, or {@code NaN} when the platform cannot tell. */
     double tps();
 
-    /** A current ban of the name (vanilla / Paper name ban list). */
-    record Ban(String reason, long createdMillis, String source, long expiresMillis) {
+    /**
+     * A current ban of the name: on the name / profile ban list, or ({@code byAddress}) on the address the player used last. A ban of
+     * the address also stops everybody else behind it, which staff should know before they lift it.
+     */
+    record Ban(String reason, long createdMillis, String source, long expiresMillis, boolean byAddress) {
+        public Ban(String reason, long createdMillis, String source, long expiresMillis) {
+            this(reason, createdMillis, source, expiresMillis, false);
+        }
     }
 
     Optional<Ban> ban(String name);

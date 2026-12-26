@@ -1,0 +1,254 @@
+# English texts of the Entities page (its scripts). One per line; {0} {1} mark dynamic parts. Checked against the scripts by EntitiesTest.
+Entities
+World on the map
+Map and tools
+{0} types in {1}
+Share of each category
+Loaded in this world
+Loaded right now
+Most common
+Nothing is loaded here right now.
+All types
+Worlds
+All worlds
+Online
++{0} more
+Scan took {0} ms
+Search by name or type
+Clear search
+Refresh every 10 seconds
+Live
+Refresh now
+Categories
+World
+All
+Any
+Type
+Sort
+Ascending
+Descending
+Search types
+No type matches.
+Any type
+The entity list could not be loaded
+Try again
+Just updated
+Updated {0}s ago
+More entities are loaded ({0}) than one scan reads ({1}). Counts cover the first {1}; filter by world or type to reach the rest.
+Select the first {0} matches
+Select all {0} matches
+Select all on this page
+The player that is teleported
+No player is online
+Teleport
+no player online
+you
+Select {0}
+Show details
+Player
+Custom name
+Show only this type
+Copy position
+chunk {0}, {1}
+{0} of {1} health
+{0} health
+Age
+Teleport the selected player here
+Clean up around here
+Clean up
+Remove this entity
+Remove
+Rows per page
+Previous page
+Next page
+Clear filters
+Refresh
+No entity matches
+Nothing is loaded right now
+Try a broader search, another category or a different world.
+Entities only exist in loaded chunks. Once a player explores, or mobs spawn, they show up here.
+Selected the first {0} matches.
+Selection
+Copy positions
+Clear selection
+selected
+Remove {0}
+Copied {0} positions
+and {0} more types
+Remove this {0}?
+Cancel
+Players are never removed. This cannot be undone.
+Teleport {0}?
+{0} is moved to the {1} at {2}.
+entity
+Entity details
+Close
+Drag to turn
+This entity is gone
+It was removed, picked up or its chunk is no longer loaded.
+3D model: {0}. Arrow keys turn it.
+Copy {0}
+Item
+Position
+Chunk
+Entity id
+Players are never removed.
+The cleanup leaves it alone: {0}.
+On the map
+Teleport {0}
+{0} types in {1} world
+{0} types in {1} worlds
+entities
+{0} type
+{0} types
+Remove {0} entity?
+Remove {0} entities?
+Hostile
+Animals
+Water animals
+Villagers
+Items
+Experience
+Projectiles
+Vehicles
+Decoration
+Other
+Players
+Ridden or carrying
+Tamed
+On a lead
+Has trades
+Baby
+Made to stay
+Stuck in a block
+On rails
+Special item
+Sheared
+it has a name
+it is tamed
+it is on a lead
+it is ridden or carries something
+villagers and golems belong to a village
+it is part of a build
+it is a boss
+it is valuable
+it is on rails
+it has a chest
+it was made to stay
+Name
+Health points
+The server did not answer.
+Entity removed.
+Choose an online player to teleport.
+Map of the loaded entities. Arrow keys move it, plus and minus zoom.
+Chunk grid
+Zoom in
+Zoom out
+Show everything
+No part of this world is loaded.
+No entity matches the filter here.
+{0} blocks
+{0} block
+Tools
+Suggestions
+Remove many
+less than {0} ms per tick
+about {0} ms per tick
+The analysis did not work
+Everything looks tidy
+{0} entities checked, nothing stands out.
+Together about {0} ms per tick. A tick has 50 ms.
+Not every entity could be looked at. There may be more.
+Left alone on purpose
+Show on the map
+{0} at {1}
+Looking…
+Look again
+{0} crammed together
+Nothing to remove
+Several kinds are mixed here.
+A player is close by.
+Leave this many
+Only older than (minutes)
+Less
+More
+{0} stay.
+Named, tamed and leashed ones are never touched.
+Where
+Map point
+Whole world
+Click the map to move the circle, drag its edge to resize it.
+Radius
+Radius in blocks
+Everything
+Take out {0}
+Add a type
+What
+Everything except players and what is protected below.
+Protected
+Protect all again
+These stay, whatever is chosen above. Players are never removed.
+Choose what to remove. You see the exact number first.
+Nothing to remove, {0} protected stay
+will be removed, {0} protected stay
+will be removed
+Counting…
+One run removes at most {0}. {1} match in total.
+in all of {0}
+within {0} blocks of {1} in {2}
+Not protected this time: {0}.
+Type {0} to confirm.
+Number
+The number does not match. Nothing was removed.
+A reason is needed
+Reason
+Continue
+Removing {0} of {1}
+Progress
+{0} were already gone.
+{0} are protected by now and stayed.
+Cancelled after {0}
+Stopped after {0}, the server did not answer
+{0} place could be tidied up
+{0} places could be tidied up
+{0} stays
+{0} stay
+{0} entity removed
+{0} entities removed
+Items on the ground
+They have been lying here for a while and nobody picked them up.
+Experience orbs
+Every orb looks for a player and moves on its own.
+Stuck arrows
+They are stuck in blocks and only wait to disappear.
+Crowded monsters
+They stand so close that they push each other all the time. Often a mob farm that backs up.
+Crammed animals
+Far more than breeding needs. They push each other all the time.
+Crowded water animals
+Far more than this spot needs. They push each other all the time.
+Abandoned vehicles
+Empty for more than five minutes, not on rails and not next to a build.
+Falling blocks
+They have been falling for a long time without landing.
+Looks like the things of a player who died here
+Next to a build, so it may belong to it
+named
+tamed
+on a lead
+ridden or carrying
+villagers and golems
+decorations
+bosses
+valuable items
+on rails
+with a chest
+made to stay
+Named
+Villagers with trades
+Armor stands
+Item frames
+Paintings
+Displays
+Vehicles in use
+Bosses

@@ -102,6 +102,9 @@ public final class RuleSet {
         }
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (Normalizer.Token token : text.tokens()) {
+            if (token.extra()) {
+                continue;
+            }
             Rule rule = exact.get(token.canon());
             if (rule == null && token.stretched()) {
                 rule = collapsed.get(token.collapsed());

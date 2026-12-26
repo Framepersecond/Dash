@@ -61,6 +61,7 @@ final class PluginUpdatesFlowTest {
         manualRollbackAndRetention();
         autoApply();
         moduleAndTools();
+        noTrial();
         System.out.println("PluginUpdatesFlowTest: all checks passed");
     }
 
@@ -80,11 +81,17 @@ final class PluginUpdatesFlowTest {
         final List<String> disabled = new ArrayList<>();
         final List<LabRequest> labs = new ArrayList<>();
         double tps = 20;
+        boolean trial = true;
         int players = 0;
         volatile Function<LabRequest, LabRun> lab;
 
         FakeBackend(Path plugins) {
             this.plugins = plugins;
+        }
+
+        @Override
+        public boolean trialAvailable() {
+            return trial;
         }
 
         @Override
@@ -431,7 +438,7 @@ final class PluginUpdatesFlowTest {
             String update = e.http.requests.get(1);
             check(lookup.contains("/version_files ") && lookup.contains("\"algorithm\":\"sha512\"") && !lookup.contains("Dash-5.0.0"), "hash lookup by SHA-512, only the jars' hashes are sent");
             check(update.contains("/version_files/update") && update.contains("\"paper\"") && update.contains("\"1.21.3\""), "the update lookup carries loaders and the Minecraft version");
-            check(e.noted("Plugin updates available") && e.notes.size() == 1 && e.notes.get(0).contains("Alpha 1.0.0 to 1.0.1"), "staff are told once about the new updates");
+            check(e.noted(dash.web.Words.pick("Plugin updates available", "Mod updates available")) && e.notes.size() == 1 && e.notes.get(0).contains("Alpha 1.0.0 to 1.0.1"), "staff are told once about the new updates");
             e.service.discover("root", null, true);
             check(e.notes.size() == 1, "the same updates are not announced again");
             check(e.audited("PLUGIN_UPDATES_CHECKED|plugins=6 updates=3"), "check audited");
@@ -493,7 +500,7 @@ final class PluginUpdatesFlowTest {
                     "the live server is untouched by the trial");
             check(e.audited("PLUGIN_UPDATE_TRIAL_STARTED|batch=") && e.audited("PLUGIN_UPDATE_TRIAL_PASSED|plugin=Alpha"), "trial audited");
             check(!e.service.trialLog(alpha.batchId(), 5000).isEmpty() && e.service.trialLog("../x", 100).isEmpty(), "the lab console is kept; the id is validated");
-            check(e.noted("Plugin update trial finished"), "staff are told the result");
+            check(e.noted(dash.web.Words.pick("Plugin update trial finished", "Mod update trial finished")), "staff are told the result");
             // a second trial of the same plugin while one is passed is fine; while running it is refused
             UpdateJob beta = e.trial("Beta");
             check(beta.state() == State.TRIAL_FAILED && beta.summary().startsWith("FAIL") && beta.evidence().stream().anyMatch(l -> l.contains("Error occurred while enabling Beta")), "Beta fails with evidence: " + beta.summary() + beta.evidence());
@@ -556,7 +563,7 @@ final class PluginUpdatesFlowTest {
             e.files.byUrl.put(url, nothing);
             e.http.latest.put(h, PluginUpdatesTest.versionJson("EV4", "1.0.3", "release", "2026-10-22T00:00:00Z", sha512(nothing), url, "Epsilon-1.0.3.jar"));
             e.service.discover("root", null, true);
-            check(e.trial("Epsilon").summary().contains("not a plugin"), "a jar without plugin.yml is refused");
+            check(e.trial("Epsilon").summary().contains(dash.web.Words.pick("not a plugin", "not a mod")), "a jar without plugin.yml is refused");
 
             // an address that is not Modrinth or GitHub
             String evil = "https://evil.example/Epsilon-1.0.4.jar";
@@ -624,7 +631,7 @@ final class PluginUpdatesFlowTest {
             check(watched.state() == State.WATCHING, "not confirmed before the end");
             e.clock.addAndGet(100_000);
             e.service.tick();
-            check(watched.state() == State.CONFIRMED && e.audited("PLUGIN_UPDATE_CONFIRMED|plugin=Alpha") && e.noted("Plugin update confirmed"), "confirmed after the whole watch");
+            check(watched.state() == State.CONFIRMED && e.audited("PLUGIN_UPDATE_CONFIRMED|plugin=Alpha") && e.noted(dash.web.Words.pick("Plugin update confirmed", "Mod update confirmed")), "confirmed after the whole watch");
             check(e.backend.restarts.isEmpty(), "a good update never restarts the server");
         }
     }
@@ -653,7 +660,7 @@ final class PluginUpdatesFlowTest {
             e.service.tick();
             check(job.state() == State.ROLLBACK_ARMED && job.rollbackKind().equals("AUTO") && job.rollbackReason().contains("3 errors"), "three errors arm the rollback: " + job.rollbackReason());
             check(e.backend.restarts.size() == 1 && e.backend.restarts.get(0).contains("Automatic rollback of Alpha"), "a restart is requested through the same mechanism");
-            check(e.audited("PLUGIN_UPDATE_ROLLBACK_AUTO|plugin=Alpha") && e.noted("CRITICAL|Plugin update is being rolled back"), "audited and the staff are told (critical)");
+            check(e.audited("PLUGIN_UPDATE_ROLLBACK_AUTO|plugin=Alpha") && e.noted(dash.web.Words.pick("CRITICAL|Plugin update is being rolled back", "CRITICAL|Mod update is being rolled back")), "audited and the staff are told (critical)");
             e.service.tick();
             check(e.backend.restarts.size() == 1, "one request only");
             UpdateService svc = e.restart("Alpha", "1.0.0");
@@ -661,9 +668,9 @@ final class PluginUpdatesFlowTest {
             check(job.state() == State.ROLLED_BACK && Files.exists(e.plugins.resolve("Alpha-1.0.0.jar")) && !Files.exists(e.plugins.resolve("Alpha-1.0.1.jar")), "old jar is back");
             check(Files.readString(e.plugins.resolve("Alpha/config.yml")).contains("setting-before-update"), "old config is back");
             check(Files.readString(e.dir.resolve("features/plugin-updates/archive/" + job.archiveId() + "/config-before-rollback/config.yml")).contains("migrated-by-1.0.1"), "the new version's config is kept aside");
-            check(e.noted("Plugin update rolled back") && e.notes.stream().filter(n -> n.contains("Plugin update rolled back")).count() == 1, "the result is announced after the restart");
+            check(e.noted(dash.web.Words.pick("Plugin update rolled back", "Mod update rolled back")) && e.notes.stream().filter(n -> n.contains(dash.web.Words.pick("Plugin update rolled back", "Mod update rolled back"))).count() == 1, "the result is announced after the restart");
             svc.onServerStart();
-            check(e.notes.stream().filter(n -> n.contains("Plugin update rolled back")).count() == 1, "announced only once");
+            check(e.notes.stream().filter(n -> n.contains(dash.web.Words.pick("Plugin update rolled back", "Mod update rolled back"))).count() == 1, "announced only once");
             check(svc.store().get(job.id()).state() == State.ROLLED_BACK, "state persisted");
         }
         // 2. plugin never enabled
@@ -876,7 +883,7 @@ final class PluginUpdatesFlowTest {
             e.config.put(UpdateSettings.KEY_AUTO_PATCH, false);
             e.config.put(UpdateSettings.KEY_WINDOW, "0:00-23:59");
             e.service.tick();
-            check(e.service.discovery() != null && e.service.store().list().isEmpty() && e.noted("Plugin updates available"), "default: notify only, nothing is tested or installed");
+            check(e.service.discovery() != null && e.service.store().list().isEmpty() && e.noted(dash.web.Words.pick("Plugin updates available", "Mod updates available")), "default: notify only, nothing is tested or installed");
         }
         try (Env e = new Env()) {
             e.config.put(UpdateSettings.KEY_AUTO_PATCH, true);
@@ -916,6 +923,58 @@ final class PluginUpdatesFlowTest {
         throw new AssertionError("no endpoint " + method + " " + suffix);
     }
 
+    /** A server that cannot test-boot (the mod loaders): nothing offers a test, "Install" does the verified rollout. */
+    private static void noTrial() throws Exception {
+        try (Env e = new Env()) {
+            e.backend.trial = false;
+            PluginUpdatesModule module = new PluginUpdatesModule(e.http, p -> (url, target, max) -> {
+                byte[] data = e.files.byUrl.get(url);
+                if (data == null || p.problem(url) != null) {
+                    throw new IOException("no");
+                }
+                Files.write(target, data);
+            }, e.clock::get, () -> e.backend);
+            module.onEnable(e.host);
+            UpdateService svc = module.service();
+            UpdateBackend.Holder.install(e.backend);
+            UpdateTools.register();
+            try {
+                check(dash.mcp.McpStandardTools.all().stream().noneMatch(t -> t.name().equals("run_update_trial"))
+                        && dash.mcp.McpStandardTools.all().stream().anyMatch(t -> t.name().equals("list_updates")), "no trial tool without a trial");
+                call(module, "root", "POST", "/plugin-updates/check", Map.of(), Map.of(), e.host);
+                String html = call(module, "root", "GET", "/plugin-updates", Map.of(), Map.of(), e.host).body();
+                check(html.contains("Install selected updates") && html.contains("Install without a test?") && html.contains("/plugin-updates/install")
+                        && html.contains("Verified download") && html.contains("name=\"pick.Alpha\""), "the page offers to install");
+                for (String promise : List.of("Tested before installed", "Test selected", "Isolated test", "tested first", "test boot", "Trusted", "Trust every", "passed trial", "auto_patch")) {
+                    check(!html.contains(promise), "the page must not say: " + promise);
+                }
+                check(svc.startTrial(List.of("Alpha"), "root", null).message().equals(UpdateService.NO_TRIAL), "a trial is refused");
+                call(module, "root", "POST", "/plugin-updates/trial", Map.of(), Map.of("pick.Alpha", "1"), e.host);
+                FeatureResponse api = api(module, "trial", "POST", "{\"plugins\":[\"Alpha\"]}", e.host);
+                check(api.status() == 409 && api.body().contains("cannot test-boot") && svc.store().list().isEmpty(), "page and API start nothing: " + api.body());
+                check(UpdateConsole.run(new String[]{"trial", "Alpha"}, true).equals(List.of(UpdateService.NO_TRIAL))
+                        && !UpdateConsole.run(new String[]{"bogus"}, true).get(0).contains("trial"), "the console says why and does not list it");
+
+                e.config.put(UpdateSettings.KEY_AUTO_PATCH, true);
+                e.clock.addAndGet(25 * 3_600_000L);
+                svc.tick();
+                check(svc.awaitTrial(5_000) && svc.store().list().isEmpty(), "nothing is installed by itself without a trial");
+                call(module, "root", "POST", "/plugin-updates/settings", Map.of(), Map.of("interval", "12", "watch", "10", "retention", "30"), e.host);
+                check(UpdateSettings.read(e.host).autoApplyPatch() && UpdateSettings.read(e.host).checkIntervalHours() == 12, "hidden settings stay as they were");
+
+                call(module, "root", "POST", "/plugin-updates/install", Map.of(), Map.of("pick.Alpha", "1"), e.host);
+                check(svc.awaitTrial(20_000) && jobOf(svc, "Alpha").state() == State.APPLY_ARMED, "install arms the rollout without any trust setting");
+                check(e.backend.labs.isEmpty() && e.audited("PLUGIN_UPDATE_TRIAL_SKIPPED|plugin=Alpha to=1.0.1 reason=no_trial") && e.audited("PLUGIN_UPDATE_ARMED|plugin=Alpha from=1.0.0 to=1.0.1 trial=unavailable"), "no test boot, audited as such");
+                String after = call(module, "root", "GET", "/plugin-updates", Map.of(), Map.of(), e.host).body();
+                check(after.contains("Not tested before it was installed.") && after.contains("Withdraw") && !after.contains("test boot"), "the rollout is shown as not tested");
+            } finally {
+                UpdateTools.unregister();
+                UpdateBackend.Holder.uninstall(e.backend);
+                module.onDisable();
+            }
+        }
+    }
+
     private static void moduleAndTools() throws Exception {
         try (Env e = new Env()) {
             PluginUpdatesModule module = new PluginUpdatesModule(e.http, p -> (url, target, max) -> {
@@ -942,9 +1001,9 @@ final class PluginUpdatesFlowTest {
                 FeatureResponse r = call(module, "root", "POST", "/plugin-updates/check", Map.of(), Map.of(), e.host);
                 check(r.kind() == FeatureResponse.Kind.REDIRECT && r.body().contains("m=1"), "check redirects back");
                 html = call(module, "root", "GET", "/plugin-updates", Map.of("m", "1"), Map.of(), e.host).body();
-                check(html.contains("Checked 6 plugins."), "one-time message after the redirect");
+                check(html.contains(dash.web.Words.pick("Checked 6 plugins.", "Checked 6 mods.")), "one-time message after the redirect");
                 html = call(module, "root", "GET", "/plugin-updates", Map.of("m", "1"), Map.of(), e.host).body();
-                check(!html.contains("Checked 6 plugins."), "the message is shown once");
+                check(!html.contains(dash.web.Words.pick("Checked 6 plugins.", "Checked 6 mods.")), "the message is shown once");
                 check(html.contains("Alpha") && html.contains("1.0.1") && html.contains("Test selected updates") && html.contains("name=\"pick.Alpha\"") && html.contains("Changelog") && html.contains("Fixed things")
                         && html.contains("Updates itself") && html.contains("Not tracked") && html.contains("Up to date") && html.contains("Patch"), "page lists the updates with changelog");
                 // read-only user: no forms, no settings

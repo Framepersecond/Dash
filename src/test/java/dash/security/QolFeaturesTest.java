@@ -629,7 +629,7 @@ public final class QolFeaturesTest {
         check(script.contains("/api/console-tools/") && script.contains("ArrowUp") && script.contains("dashConsoleTools"), "console script wired");
         check(QolUi.bulkBar("", false, false, false).isEmpty(), "no bar without rights");
         String bar = QolUi.bulkBar("", true, false, false);
-        check(bar.contains("id=\"qb-kick\"") && !bar.contains("id=\"qb-wl-add\"") && !bar.contains("id=\"qb-msg\""), "only permitted buttons");
+        check(bar.contains("id=\"qb-kick\"") && !bar.contains("id=\"qb-wl\"") && !bar.contains("id=\"qb-msg\""), "only permitted buttons");
         check(QolUi.bulkCheckbox("a\"<b").contains("data-qb-player=\"a&quot;&lt;b\""), "checkbox escapes the name");
     }
 }

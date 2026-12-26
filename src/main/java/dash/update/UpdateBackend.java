@@ -57,6 +57,14 @@ public interface UpdateBackend {
      */
     LabRun runLab(LabRequest request);
 
+    /**
+     * Whether {@link #runLab} can really prove that an update works. When false nothing offers or promises a test: an update
+     * is downloaded, verified and installed directly, protected by the backup, the watch and the rollback.
+     */
+    default boolean trialAvailable() {
+        return true;
+    }
+
     /** Switches a plugin off (shutdown only) so its jar file is released; false when it was not running. */
     boolean disablePlugin(String pluginName);
 

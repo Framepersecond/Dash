@@ -110,6 +110,11 @@ public class SsoAuthHandler implements HttpHandler {
             return;
         }
 
+        if (auth.isSetupRequired()) {
+            webServer.sendUnclaimedPage(exchange, normalizedUser, query.get("master_url"));
+            return;
+        }
+
         WebAuth.BridgeSsoResult result = auth.getOrCreateBridgeUserForSso(normalizedUser);
         String sessionUser = result.username() == null ? normalizedUser : result.username();
         // NeoDash vouches for its users with a second, role-bound signature: approve them right away.

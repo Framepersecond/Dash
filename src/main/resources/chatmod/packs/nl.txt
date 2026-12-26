@@ -1,0 +1,684 @@
+# Dash chat moderation word pack: Dutch. Accents are folded automatically.
+version: 1
+lang: nl
+name: Nederlands
+
+[mild:1]
+verdomme
+verdorie
+jeetje
+idioot
+idioten
+sukkel
+sukkels
+domkop
+domkoppen
+stommeling
+stomkop
+trut
+trutten
+kloothommel
+eikel
+eikels
+hou je mond
+hou je bek
+kop dicht
+rot op
+oprotten
+lazer op
+flikker op
+
+[mild:2]
+shit
+kut
+kutzooi
+klote
+kloteding
+kloteserver
+godverdomme
+godver
+godverdomme
+gvd
+gvd
+kankerzooi
+pokkeding
+mispunt
+klootzak
+klootzakken
+lul
+lullen
+lulletje
+lulhannes
+lulverhaal
+sufferd
+smeerlap
+smeerlappen
+schijterd
+schijtlijster
+hufter
+hufters
+rotzak
+rotzakken
+bastaard
+bastaarden
+dombo
+sukkelaar
+stuk stront
+stuk vreten
+lelijkerd
+tering
+tyfus
+debiel
+klojo
+pleur op
+klereding
+
+[strong:1]
+hoer
+hoeren
+hoerenzoon
+hoerenjong
+slet
+sletten
+sletje
+hoerejong
+klerelijer
+kankerlijer
+kankerhoer
+kankerhoeren
+tyfuslijer
+tyfushoer
+godverdomde
+kutwijf
+kutwijven
+kutmarokkaan
+kutkind
+kutkinderen
+kuttenkop
+klootviool
+rotwijf
+rotkind
+rotkinderen
+etterbak
+etterbakken
+vuile hoer
+vuile slet
+vuile klootzak
+vuile bastaard
+vuile kankerhoer
+kanker
+neuk
+mongool
+
+[strong:2]
+krijg de kanker
+krijg de tering
+krijg de tyfus
+krijg de pest
+krijg de klere
+krijg de kolere
+krijg de pokken
+val dood
+val maar dood
+rot maar op
+rot op kankerlijer
+rot op klootzak
+rot op hoer
+rot op slet
+neuk je moeder
+neuk je moeder dood
+neuk je zus
+neuk je ouders
+neuk jezelf
+neuk jou
+ik neuk je moeder
+ik neuk je zus
+ik neuk je
+ik neuk je dood
+zuig mijn lul
+zuig mijn pik
+zuig mijn kloten
+zuig aan mijn lul
+zuig aan mijn pik
+zuig aan mijn kloten
+lik mijn reet
+lik mijn kloten
+lik mijn lul
+lik mijn pik
+lik mijn kont
+je moeder is een hoer
+je moeder is een slet
+je moeder is een kankerhoer
+je moeder is een kutwijf
+je zus is een hoer
+je zus is een slet
+je zus is een kankerhoer
+
+[strong:3]
+je moeder is een vieze hoer
+je moeder is een vieze slet
+je moeder is een vieze kankerhoer
+je moeder is een vieze kutwijf
+je zus is een vieze hoer
+je zus is een vieze slet
+je zus is een vieze kankerhoer
+
+[sexual:1]
+seks
+sex
+sexy
+porno
+porn
+naakt
+naakte
+naaktfoto
+naaktfoto's
+naaktfotos
+nudes
+borsten
+tieten
+tiet
+vagina
+penis
+pik
+pikkie
+lul
+erectie
+orgasme
+masturberen
+masturbatie
+aftrekken
+afrukken
+afrukken
+sperma
+neuken
+beffen
+pijpbeurt
+anaal
+anale
+bdsm
+
+[sexual:2]
+stuur nudes
+stuur me nudes
+stuur mij nudes
+stuur je nudes
+stuur een naaktfoto
+stuur me een naaktfoto
+stuur mij een naaktfoto
+laat je borsten zien
+laat je tieten zien
+laat je kont zien
+laat je pik zien
+laat je lul zien
+laat je vagina zien
+wil je neuken
+wil je seks
+wil seks
+wil jou neuken
+ik wil je neuken
+ik wil seks met je
+ik wil seks met jou
+seks met mij
+seks met jou
+seks met me
+laten we neuken
+laten we seks hebben
+ik neuk je
+ik pijp je
+pijp mij
+pijp me
+pijp mijn lul
+pijp mijn pik
+gangbang
+sexting
+sextape
+camgirl
+onlyfans
+webcamseks
+
+[sexual:3]
+verkrachting
+verkrachten
+verkrachter
+verkrachters
+verkracht
+ik verkracht je
+ik ga je verkrachten
+pedofiel
+pedofielen
+pedofilie
+pedo
+kinderporno
+kinderporn
+kinderpornografie
+naakte kinderen
+
+[hate:2]
+neger
+negers
+negerin
+negerinnen
+nikker
+nikkers
+zwartjoekel
+zwartjoekels
+roetmop
+roetmoppen
+bosneger
+bosnegers
+makaak
+makaken
+kutmarokkaan
+kutmarokkanen
+mocro
+mocros
+kankermocro
+kankermocros
+kutturk
+kutturken
+kankerturk
+kankerturken
+vuile jood
+vuile joden
+jodenhoer
+jodenhoeren
+jodenlul
+jodenlullen
+jodenklootzak
+jodenklootzakken
+jodenvolk
+jodenpak
+moffen
+kankermof
+kankermoffen
+kutmof
+kutmoffen
+vuile chinees
+vuile chinezen
+tokkie
+tokkies
+zigeuner
+zigeuners
+vuile zigeuner
+vuile zigeuners
+flikker
+flikkers
+kankerflikker
+kankerflikkers
+vuile homo
+vuile homos
+lesbo
+lesbo's
+lesbos
+transseksueel
+transseksuelen
+retard
+retards
+gehandicapte
+gehandicapten
+spast
+spastici
+spasticus
+
+[hate:3]
+vuile neger
+vuile negers
+vuile nikker
+vuile nikkers
+dood aan de negers
+dood aan de zwarten
+dood aan de marokkanen
+dood aan de turken
+dood aan de joden
+dood aan de moslims
+dood aan de homos
+dood aan de flikkers
+dood aan de nichten
+dood aan de buitenlanders
+dood aan de vluchtelingen
+dood aan de migranten
+dood aan alle negers
+dood aan alle joden
+dood aan alle moslims
+dood aan alle homos
+joden vergassen
+joden in de gaskamer
+joden de oven in
+joden de gaskamer in
+negers de oven in
+negers vergassen
+moslims vergassen
+homos vergassen
+vergas de joden
+vergas alle joden
+vergas de negers
+vergas de moslims
+gaskamer
+gaskamers
+terug naar afrika
+terug naar je eigen land
+terug naar jullie eigen land
+terug naar marokko
+terug naar turkije
+heil hitler
+sieg heil
+leve hitler
+hitler had gelijk
+white power
+blanke suprematie
+
+[threat:2]
+ik weet waar je woont
+ik weet waar je woont
+ik weet waar jullie wonen
+ik ken je adres
+ik ken je ip
+ik ken je huis
+ik vermoord je familie
+ik vermoord je moeder
+ik vermoord je vader
+ik vermoord je zus
+ik vermoord je broer
+ik schiet op school
+ik schiet de school kapot
+ik steek je huis in brand
+ik steek jou in brand
+ik steek de school in brand
+ik laat de school ontploffen
+ik laat je huis ontploffen
+ik blaas de school op
+ik blaas je huis op
+ik doxx je
+ik ddos je
+schietpartij op school
+bomdreiging
+ik steek je neer
+ik ga je neersteken
+
+[threat:3]
+pleeg zelfmoord
+pleeg suicide
+maak jezelf dood
+maak jezelf af
+bring jezelf om
+dood jezelf
+dood jezelf maar
+hang jezelf op
+hang je op
+ga jezelf ophangen
+ga je ophangen
+snij je polsen door
+snij je aderen door
+spring van een brug
+spring van het dak
+spring van een gebouw
+spring uit het raam
+spring voor de trein
+ga voor de trein liggen
+ga voor de trein springen
+ga jezelf van kant maken
+ga jezelf doodmaken
+ga jezelf doden
+ga jezelf opknopen
+ga jezelf verhangen
+niemand zal je missen
+niemand zou je missen
+niemand gaat je missen
+de wereld is beter af zonder jou
+de wereld zou beter zijn zonder jou
+kys
+kill yourself
+
+[drugs:1]
+wiet
+hasj
+hasjiesj
+joints
+bong
+blowen
+wietplant
+wietplanten
+cannabis
+marihuana
+spliff
+
+[drugs:2]
+coke
+cocaïne
+cocaine
+crack
+heroïne
+heroine
+amfetamine
+amfetamines
+xtc
+xtc pillen
+xtc pil
+mdma
+lsd
+magic mushrooms
+ketamine
+ghb
+fentanyl
+opium
+xanax
+oxy
+oxycodon
+tramadol
+codeïne
+codeine
+methamfetamine
+crystal meth
+meth
+drugs
+drugsdealer
+drugsdealers
+dealer
+dealers
+dealen
+ik verkoop drugs
+ik verkoop wiet
+ik verkoop coke
+ik verkoop xtc
+ik verkoop speed
+ik koop drugs
+ik koop wiet
+ik koop coke
+ik koop xtc
+ik koop speed
+drugs kopen
+drugs verkopen
+wiet kopen
+wiet verkopen
+coke kopen
+coke verkopen
+xtc kopen
+xtc verkopen
+speed kopen
+speed verkopen
+
+[scam:1]
+gratis nitro
+nitro gratis
+gratis robux
+robux gratis
+gratis vbucks
+vbucks gratis
+gratis v-bucks
+v-bucks gratis
+gratis minecraft
+minecraft gratis
+gratis minecraft account
+gratis minecraft accounts
+gratis rank
+gratis ranks
+rank gratis
+ranks gratis
+gratis op
+op gratis
+gratis admin
+admin gratis
+geld gratis
+gratis cadeaubon
+gratis cadeaubonnen
+gratis skins
+skins gratis
+robux generator
+vbucks generator
+nitro generator
+account generator
+minecraft generator
+
+[scam:2]
+koop accounts
+koop account
+verkoop accounts
+verkoop account
+accounts te koop
+account te koop
+accounts kopen
+account kopen
+accounts verkopen
+account verkopen
+verkoop ranks
+verkoop rank
+ranks te koop
+rank te koop
+verkoop cheats
+verkoop hacks
+cheats te koop
+hacks te koop
+koop cheats
+koop hacks
+beste minecraft server
+discord gg
+reset je wachtwoord hier
+verdien geld
+robux verdienen
+nitro verdienen
+ik ddos de server
+wat is je wachtwoord
+wat is jouw wachtwoord
+geef me op
+geef mij op
+geef me admin
+geef mij admin
+geef me je items
+geef mij je items
+geef me je inventaris
+geef mij je inventaris
+geef me je account
+geef mij je account
+stuur bitcoin
+stuur bitcoins
+stuur crypto
+ik ben van mojang
+ik ben van microsoft
+ik werk bij mojang
+ik werk voor mojang
+ik werk bij microsoft
+ik werk voor microsoft
+mojang support
+microsoft support
+minecraft support
+mojang medewerker
+microsoft medewerker
+
+[scam:3]
+geef me je wachtwoord
+geef mij je wachtwoord
+geef me jouw wachtwoord
+geef mij jouw wachtwoord
+stuur me je wachtwoord
+stuur mij je wachtwoord
+stuur me jouw wachtwoord
+stuur mij jouw wachtwoord
+zeg me je wachtwoord
+zeg mij je wachtwoord
+geef me je pinpas
+geef mij je pinpas
+geef me je bankgegevens
+geef mij je bankgegevens
+stuur me je bankgegevens
+stuur mij je bankgegevens
+geef me je 2fa code
+stuur me je 2fa code
+geef me je herstelzin
+
+[selfharm:1]
+ik ga mezelf doden
+ik ga mezelf van kant maken
+ik ga me ophangen
+ik ga van een brug springen
+ik wil dood
+ik wil dood gaan
+ik wil mezelf doden
+ik wil zelfmoord plegen
+ik wil niet meer leven
+ik wil niet meer
+ik wil er een eind aan maken
+ik wil verdwijnen
+
+[watch:1]
+aristois
+gratis geld
+hack client
+hacked client
+client hack
+wurst client
+impact client
+meteor client
+join mijn server
+join onze server
+kom op mijn server
+kom op onze server
+kom naar mijn server
+kom naar onze server
+mijn server is beter
+onze server is beter
+speel op mijn server
+speel op onze server
+verdien snel geld
+snel geld verdienen
+makkelijk geld verdienen
+
+[safe]
+klas
+klassen
+klassiek
+klassieke
+pas
+passen
+passage
+passagier
+passagiers
+bassist
+assistent
+assistenten
+assistente
+assistentie
+associatie
+associaties
+analyse
+analyses
+analyseren
+analogie
+straf
+strafschop
+penalty
+kutje
+beurt
+beurten
+poot
+poten
+aap
+apen
+turk
+turken
+chinees
+chinezen
+gras
+dood
+speed
+toppen

@@ -5,6 +5,7 @@ import dash.feature.FeatureModule;
 import dash.feature.FeatureRequest;
 import dash.feature.FeatureResponse;
 import dash.ops.Limiter;
+import dash.ops.OpsUi;
 import dash.ops.PropsFile;
 import dash.web.M3;
 
@@ -298,177 +299,20 @@ public final class RestartModule implements FeatureModule {
         if (e == null || host == null) {
             return FeatureResponse.page("Restarts", M3.banner("info", "This page is not available right now.", "info"));
         }
-        boolean admin = r.isMainAdmin();
-        boolean write = r.can(WRITE);
-        RestartEngine.Status s = e.status();
-        RestartEngine.Settings set = e.settings();
-        StringBuilder html = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:980px\">");
         String code = r.query("m");
         String text = r.query("t");
         boolean err = r.query("e") != null;
+        String flash = "";
         if (text != null && !text.isBlank()) {
-            html.append(M3.banner(err ? "error" : "check_circle", M3.esc(PropsFile.clean(text, 300)), err ? "err" : "ok"));
+            flash = OpsUi.flash(PropsFile.clean(text, 300), err);
         } else if (code != null && MESSAGES.containsKey(code)) {
-            html.append(M3.banner(err ? "error" : "check_circle", M3.esc(MESSAGES.get(code)), err ? "err" : "ok"));
+            flash = OpsUi.flash(MESSAGES.get(code), err);
         }
-        html.append(statusSection(s, write));
-        if (write) {
-            html.append(nowSection(set, s));
-        }
-        html.append(scheduleSection(s, admin));
-        html.append(windowSection(admin));
-        html.append(settingsSection(set, admin));
-        return FeatureResponse.page("Restarts", html.append("</div>").toString());
-    }
-
-    private String statusSection(RestartEngine.Status s, boolean write) {
-        StringBuilder b = new StringBuilder();
-        ZoneId zone = s.zone();
-        b.append("<div style=\"color:var(--onv);font-size:14px\">Scheduled restarts are ").append(s.enabled() ? "switched on" : "switched off")
-                .append(". Times are shown in ").append(M3.esc(zone.toString())).append(".</div>");
-        switch (s.phase()) {
-            case COUNTDOWN -> b.append(M3.row("timer", "Restart in " + M3.esc(Countdown.words(s.remainingSeconds())),
-                    (s.source() == RestartEngine.Source.MANUAL ? "Started by " + M3.esc(s.actor()) : "Scheduled restart")
-                            + (s.forced() ? " &middot; started although players were online" : "")
-                            + " &middot; at " + M3.esc(RestartConsole.format(s.targetMillis(), zone)),
-                    M3.chip("Countdown", "warn"), null));
-            case WAITING_QUIET -> b.append(M3.row("hourglass_top", "Waiting for a quiet moment",
-                    s.players() + " players online &middot; waiting for " + s.waitedMillis() / 1000 + " s",
-                    M3.chip("Waiting", "info"), null));
-            default -> {
-                if (s.nextMillis() > 0) {
-                    b.append(M3.row("event", "Next restart: " + M3.esc(RestartConsole.format(s.nextMillis(), zone)), M3.esc(s.nextLabel())
-                            + (s.nextSkipped() ? " &middot; the one before it is skipped" : ""), M3.chip(s.enabled() ? "Planned" : "Schedules are off",
-                            s.enabled() ? "ok" : "neutral"), null));
-                } else {
-                    b.append(M3.row("event_busy", "No restart planned", s.enabled() ? "Add a schedule below." : "Scheduled restarts are off.",
-                            M3.chip("None", "neutral"), null));
-                }
-            }
-        }
-        if (write) {
-            StringBuilder buttons = new StringBuilder("<div style=\"display:flex;gap:8px;flex-wrap:wrap\">");
-            if (s.phase() != RestartEngine.Phase.IDLE) {
-                buttons.append("<form action=\"").append(PAGE).append("/cancel\" method=\"post\" style=\"margin:0\">")
-                        .append(M3.button("danger", "cancel", "Cancel the restart", M3.confirm("cancel", "Cancel the restart?",
-                                "Players get a message that the restart was cancelled.", "Cancel the restart", false))).append("</form>");
-            }
-            if (s.enabled() && (s.nextMillis() > 0 || s.nextSkipped())) {
-                if (s.nextSkipped()) {
-                    buttons.append("<form action=\"").append(PAGE).append("/skip\" method=\"post\" style=\"margin:0\">").append(M3.hidden("undo", "1"))
-                            .append(M3.button("outline", "undo", "Do not skip", null)).append("</form>");
-                } else if (s.nextMillis() > 0) {
-                    buttons.append("<form action=\"").append(PAGE).append("/skip\" method=\"post\" style=\"margin:0\">")
-                            .append(M3.button("outline", "skip_next", "Skip the next restart", null)).append("</form>");
-                }
-            }
-            b.append(buttons.append("</div>"));
-        }
-        return M3.section("restart_alt", "Status", null, b.toString());
-    }
-
-    private String nowSection(RestartEngine.Settings set, RestartEngine.Status s) {
-        StringBuilder b = new StringBuilder();
-        b.append("<div style=\"color:var(--onv);font-size:14px\">Warns the players with the same messages as a scheduled restart, then restarts the server through the panel's restart function. The guardrails of the Intelligence page apply.</div>");
-        b.append("<form action=\"").append(PAGE).append("/now\" method=\"post\" style=\"display:flex;flex-direction:column;gap:12px;margin:0\">")
-                .append(M3.field("Countdown in seconds (0 = at once)", "<input name=\"seconds\" inputmode=\"numeric\" pattern=\"[0-9]*\" value=\"" + set.nowSeconds() + "\">", "var(--scl)"))
-                .append(M3.field("Reason (audit log)", "<input name=\"reason\" maxlength=\"200\" autocomplete=\"off\">", "var(--scl)"))
-                .append("<div>").append(M3.button("filled", "restart_alt", "Start the countdown", s.phase() != RestartEngine.Phase.IDLE ? "disabled" : M3.confirm("restart_alt",
-                        "Restart the server?", "Players are warned, then the server restarts.", "Start the countdown", true)))
-                .append("</div></form>");
-        return M3.section("play_circle", "Restart with a countdown", null, b.toString());
-    }
-
-    private String scheduleSection(RestartEngine.Status s, boolean admin) {
-        StringBuilder b = new StringBuilder();
-        List<RestartSchedule.Entry> entries = s.schedules();
-        if (entries.isEmpty()) {
-            b.append(M3.empty("event_repeat", "No schedules", admin ? "Add one below." : "Only the main admin can add schedules."));
-        }
-        for (RestartSchedule.Entry e : entries) {
-            StringBuilder trailing = new StringBuilder("<span style=\"display:flex;gap:6px;align-items:center\">");
-            trailing.append(M3.chip(e.enabled() ? "On" : "Off", e.enabled() ? "ok" : "neutral"));
-            if (admin) {
-                trailing.append("<form action=\"").append(PAGE).append("/toggle\" method=\"post\" style=\"margin:0\">").append(M3.hidden("id", e.id()))
-                        .append(M3.hidden("enabled", e.enabled() ? "0" : "1")).append(M3.button("outline", e.enabled() ? "toggle_off" : "toggle_on",
-                                e.enabled() ? "Switch off" : "Switch on", null)).append("</form>")
-                        .append("<form action=\"").append(PAGE).append("/remove\" method=\"post\" style=\"margin:0\">").append(M3.hidden("id", e.id()))
-                        .append(M3.button("text", "delete", "Delete", M3.confirm("delete", "Delete this schedule?", RestartSchedule.describe(e), "Delete", true)))
-                        .append("</form>");
-            }
-            trailing.append("</span>");
-            b.append(M3.row(e.kind() == RestartSchedule.Kind.ONCE ? "event" : "event_repeat", M3.esc(RestartSchedule.describe(e)),
-                    e.label().isBlank() ? null : M3.esc(e.label()), trailing.toString(), null));
-        }
-        if (admin) {
-            b.append("<form action=\"").append(PAGE).append("/add\" method=\"post\" style=\"display:flex;flex-direction:column;gap:10px;margin:0\">")
-                    .append(M3.hidden("type", "daily"))
-                    .append("<div style=\"font-weight:600\">Add a daily schedule</div>")
-                    .append(M3.field("Times (for example 04:00, 16:30)", "<input name=\"times\" autocomplete=\"off\" required>", "var(--scl)"))
-                    .append(M3.field("Days (empty = every day; for example mon,wed,fri or weekdays)", "<input name=\"days\" autocomplete=\"off\">", "var(--scl)"))
-                    .append(M3.field("Note (optional)", "<input name=\"label\" maxlength=\"40\" autocomplete=\"off\">", "var(--scl)"))
-                    .append("<div>").append(M3.button("tonal", "add", "Add daily schedule", null)).append("</div></form>");
-            b.append("<form action=\"").append(PAGE).append("/add\" method=\"post\" style=\"display:flex;flex-direction:column;gap:10px;margin:0\">")
-                    .append(M3.hidden("type", "once"))
-                    .append("<div style=\"font-weight:600\">Add a one-off restart</div>")
-                    .append(M3.field("Date and time (2026-11-01 04:00)", "<input name=\"at\" autocomplete=\"off\" required>", "var(--scl)"))
-                    .append(M3.field("Note (optional)", "<input name=\"label\" maxlength=\"40\" autocomplete=\"off\">", "var(--scl)"))
-                    .append("<div>").append(M3.button("tonal", "add", "Add one-off restart", null)).append("</div></form>");
-        }
-        return M3.section("event_repeat", "Schedules", M3.chip(entries.size() + (entries.size() == 1 ? " schedule" : " schedules"), "neutral"), b.toString());
-    }
-
-    private String windowSection(boolean admin) {
-        StringBuilder b = new StringBuilder();
-        b.append("<div style=\"color:var(--onv);font-size:14px\">The Intelligence page learns the quietest hour from the last sixty days of player joins. You can use it as the restart time here.</div>");
         RestartPlatform platform = fixedPlatform != null ? fixedPlatform : RestartPlatform.Holder.current();
         Optional<RestartPlatform.QuietWindow> window = platform == null ? Optional.empty() : platform.suggestedWindow();
-        if (window.isPresent() && window.get().confidence() > 0 && !"UNKNOWN".equalsIgnoreCase(window.get().day())) {
-            RestartPlatform.QuietWindow w = window.get();
-            String day = w.day().substring(0, 1) + w.day().substring(1).toLowerCase(Locale.ROOT);
-            String time = String.format(Locale.ROOT, "%02d:00", w.hour());
-            StringBuilder trailing = new StringBuilder();
-            if (admin) {
-                trailing.append("<form action=\"").append(PAGE).append("/add\" method=\"post\" style=\"margin:0\">").append(M3.hidden("type", "daily"))
-                        .append(M3.hidden("times", time)).append(M3.hidden("days", day.toLowerCase(Locale.ROOT).substring(0, 3)))
-                        .append(M3.hidden("label", "Quiet window"))
-                        .append(M3.button("tonal", "add", "Use as a weekly schedule", null)).append("</form>");
-            }
-            b.append(M3.row("bedtime", "Quietest time: " + M3.esc(day) + " around " + M3.esc(time), M3.esc(w.message()), trailing.toString(), null));
-        } else {
-            b.append(M3.row("bedtime", "No quiet window known yet", window.map(w -> M3.esc(w.message())).orElse("The Intelligence page needs more player sessions."), null, null));
-        }
-        b.append("<div>").append(M3.linkButton("outline", "open_in_new", "Open Intelligence", "/intelligence", null)).append("</div>");
-        return M3.section("bedtime", "Maintenance window", null, b.toString());
-    }
-
-    private String settingsSection(RestartEngine.Settings set, boolean admin) {
-        StringBuilder b = new StringBuilder();
-        if (!admin) {
-            b.append("<div style=\"color:var(--onv);font-size:14px\">Only the main admin can change these settings.</div>");
-        }
-        String dis = admin ? "" : " disabled";
-        b.append("<form action=\"").append(PAGE).append("/settings\" method=\"post\" style=\"display:flex;flex-direction:column;gap:12px;margin:0\">")
-                .append("<label style=\"display:flex;gap:8px;align-items:center\"><input type=\"checkbox\" name=\"enabled\" value=\"1\"").append(set.enabled() ? " checked" : "").append(dis)
-                .append("> Run the scheduled restarts</label>")
-                .append(M3.field("Time zone (empty = the server's zone, for example Europe/Berlin)", "<input name=\"timezone\" maxlength=\"64\" value=\""
-                        + M3.esc(host.configString(RestartEngine.KEY_ZONE, "")) + "\"" + dis + ">", "var(--scl)"))
-                .append(M3.field("Warnings before the restart (for example 10m,5m,1m,30s,10s,5s)", "<input name=\"marks\" maxlength=\"120\" value=\""
-                        + M3.esc(Countdown.formatMarks(set.marks())) + "\"" + dis + ">", "var(--scl)"))
-                .append(M3.field("Also show a title at or below (seconds)", "<input name=\"title_below\" inputmode=\"numeric\" value=\"" + set.titleBelow() + "\"" + dis + ">", "var(--scl)"))
-                .append(M3.field("Warning text ({time} is replaced; & colour codes work)", "<input name=\"message\" maxlength=\"200\" value=\"" + M3.esc(set.message()) + "\"" + dis + ">", "var(--scl)"))
-                .append(M3.field("Countdown of the manual restart (seconds)", "<input name=\"now_seconds\" inputmode=\"numeric\" value=\"" + set.nowSeconds() + "\"" + dis + ">", "var(--scl)"))
-                .append("<label style=\"display:flex;gap:8px;align-items:center\"><input type=\"checkbox\" name=\"quiet\" value=\"1\"").append(set.quietEnabled() ? " checked" : "").append(dis)
-                .append("> Wait for a quiet moment before a scheduled restart</label>")
-                .append(M3.field("Quiet means at most this many players online", "<input name=\"quiet_players\" inputmode=\"numeric\" value=\"" + set.quietMaxPlayers() + "\"" + dis + ">", "var(--scl)"))
-                .append(M3.field("Wait at most this many minutes, then restart anyway", "<input name=\"quiet_wait\" inputmode=\"numeric\" value=\"" + set.quietMaxWaitMinutes() + "\"" + dis + ">", "var(--scl)"));
-        if (admin) {
-            b.append("<div>").append(M3.button("filled", "save", "Save settings", null)).append("</div>");
-        }
-        b.append("</form>");
-        b.append("<div style=\"font-size:13px;color:var(--onv)\">The guardrails of the Intelligence page (reason, player limit, verified backup, maintenance hours, dual control) are checked for the action \"restart\": "
-                + "for a manual restart when you start the countdown, for a scheduled one at the moment of the restart. A scheduled restart that a guardrail refuses is skipped and the staff are told.</div>");
-        return M3.section("tune", "Settings", null, b.toString());
+        long now = clock.getAsLong();
+        RestartView.Model model = new RestartView.Model(e.status(), e.settings(), host.configString(RestartEngine.KEY_ZONE, ""), r.isMainAdmin(), r.can(WRITE), window, now);
+        return FeatureResponse.page("Restarts", OpsUi.page("restart", now, flash + RestartView.body(model)));
     }
 
     private String card() {
@@ -549,5 +393,6 @@ public final class RestartModule implements FeatureModule {
 
     static {
         TEXTS.addAll(MESSAGES.values());
+        TEXTS.addAll(RestartView.texts());
     }
 }

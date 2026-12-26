@@ -119,7 +119,7 @@ public final class AutopilotApi {
                     return serverControl ? null : "Approving a restart needs the server control right.";
                 case RESTORE_CONFIG_FROM_SNAPSHOT:
                     if (!files || !plugins) {
-                        return "Restoring a snapshot can replace plugin jars: it needs the file write and plugin manage rights.";
+                        return dash.web.Words.pick("Restoring a snapshot can replace plugin jars: it needs the file write and plugin manage rights.", "Restoring a snapshot can replace mod jars: it needs the file write and mod manage rights.");
                     }
                     return reason ? null : REASON_REQUIRED;
                 case APPLY_RETENTION:
@@ -130,7 +130,7 @@ public final class AutopilotApi {
         }
         if (ACTION_UNDO.equals(action) && entry.undoToken() != null && entry.undoToken().startsWith("snapshot:")) {
             if (!files || !plugins) {
-                return "Restoring a snapshot can replace plugin jars: it needs the file write and plugin manage rights.";
+                return dash.web.Words.pick("Restoring a snapshot can replace plugin jars: it needs the file write and plugin manage rights.", "Restoring a snapshot can replace mod jars: it needs the file write and mod manage rights.");
             }
             return reason ? null : REASON_REQUIRED;
         }

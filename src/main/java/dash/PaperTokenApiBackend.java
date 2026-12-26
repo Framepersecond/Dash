@@ -130,7 +130,7 @@ public final class PaperTokenApiBackend implements TokenApiBackend {
             if (target == null) {
                 return Outcome.failed("Player is not online.");
             }
-            target.kick(Component.text(shown(reason, "Kicked by an administrator")));
+            Compat.kick(target, Component.text(shown(reason, "Kicked by an administrator")));
             return Outcome.ok("Player kicked.");
         });
     }
@@ -143,7 +143,7 @@ public final class PaperTokenApiBackend implements TokenApiBackend {
             Bukkit.getBanList(BanList.Type.NAME).addBan(player, text, null, "API (" + actor + ")");
             Player target = Bukkit.getPlayerExact(player);
             if (target != null) {
-                target.kick(Component.text(text));
+                Compat.kick(target, Component.text(text));
             }
             return Outcome.ok("Player banned.");
         });

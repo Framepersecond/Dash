@@ -60,7 +60,7 @@ final class PaperSecurityPlatform implements SecurityPlatform {
             Bukkit.getScheduler().runTask(plugin, () -> {
                 for (Player online : Bukkit.getOnlinePlayers()) {
                     if (online.isOp()) {
-                        online.sendMessage(Component.text("[Dash] ", NamedTextColor.AQUA).append(Component.text(text, NamedTextColor.YELLOW)));
+                        Compat.send(online, Component.text("[Dash] ", NamedTextColor.AQUA).append(Component.text(text, NamedTextColor.YELLOW)));
                     }
                 }
             });

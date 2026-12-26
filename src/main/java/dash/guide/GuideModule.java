@@ -1,0 +1,154 @@
+package dash.guide;
+
+import dash.community.AdminUi;
+import dash.feature.FeatureHost;
+import dash.feature.FeatureModule;
+import dash.feature.FeatureRequest;
+import dash.feature.FeatureResponse;
+import dash.guide.GuideModel.Cause;
+import dash.guide.GuideModel.Goal;
+import dash.guide.GuideModel.Preview;
+import dash.guide.GuideModel.Rated;
+import dash.guide.GuideModel.Step;
+import dash.community.AdmKit;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * "Setup guide": what is done, what is open and what is optional, in the words of a beginner, with a short guide for every goal whose
+ * steps open the right page and field and are ticked off by reading the real state. It never changes a setting. Also the
+ * "Set up Dash" card on the dashboard (until everything important is done, or hidden per user) and, through {@link GuideHook}, the
+ * "How does this work?" button on the pages that have a guide. Platform free; the few facts only a platform knows come from {@link GuideFacts}.
+ */
+public final class GuideModule implements FeatureModule {
+    public static final String ID = "setup-guide";
+    public static final String READ = "dash.web.guide.read";
+    static final String PAGE = GuideView.PAGE;
+
+    private volatile FeatureHost host;
+
+    @Override
+    public String id() {
+        return ID;
+    }
+
+    @Override
+    public String displayName() {
+        return "Setup guide";
+    }
+
+    @Override
+    public void onEnable(FeatureHost featureHost) {
+        this.host = featureHost;
+    }
+
+    @Override
+    public List<Route> routes() {
+        return List.of(Route.get(PAGE, READ, this::page), Route.get(PAGE + "/steps", READ, this::steps), Route.post(PAGE + "/dismiss", READ, this::dismiss));
+    }
+
+    @Override
+    public List<NavItem> navItems() {
+        return List.of(NavItem.of("Setup guide", PAGE, "checklist", READ).inGroup("Admin"));
+    }
+
+    @Override
+    public List<DashboardCard> dashboardCards() {
+        return List.of(new DashboardCard("start", "Set up Dash", "checklist", READ, this::card));
+    }
+
+    @Override
+    public List<String> translations() {
+        return texts();
+    }
+
+    // ------------------------------------------------------------------ routes
+
+    private GuideContext context(String user) {
+        return new GuideContext(host, user, GuideFacts.Holder.current());
+    }
+
+    private FeatureResponse page(FeatureRequest r) {
+        if (host == null) {
+            return FeatureResponse.error(503, "The guide is not available.");
+        }
+        GuideContext c = context(r.user());
+        List<Rated> rated = GuideService.rateAll(c);
+        String id = r.query("g");
+        if (id != null && !id.isBlank()) {
+            for (Rated x : rated) {
+                if (x.goal().id().equals(id)) {
+                    return FeatureResponse.page("Setup guide", AdminUi.notice(r) + GuideView.goal(x, rated, c));
+                }
+            }
+        }
+        boolean hidden = GuideService.isDismissed(host.moduleDataDir(ID), r.user());
+        return FeatureResponse.page("Setup guide", GuideView.overview(rated, c, hidden, AdminUi.notice(r)));
+    }
+
+    /** The steps of one goal for the guided setup card ({@code web/dash-guide-hook.js}): texts, page to open and what is done already. */
+    private FeatureResponse steps(FeatureRequest r) {
+        if (host != null) {
+            for (Goal g : GuideCatalog.all()) {
+                if (g.id().equals(r.query("g"))) {
+                    return FeatureResponse.json(GuideView.stepsJson(GuideService.rate(g, context(r.user()))));
+                }
+            }
+        }
+        return FeatureResponse.error(404, "This guide does not exist.");
+    }
+
+    private FeatureResponse dismiss(FeatureRequest r) {
+        boolean hide = "1".equals(r.form("hide"));
+        try {
+            GuideService.setDismissed(host.moduleDataDir(ID), r.user(), hide);
+        } catch (IOException ex) {
+            return AdminUi.back(PAGE, "The choice could not be saved.", true);
+        }
+        return AdminUi.back(PAGE, hide ? "Hidden. You can show the card again on the setup guide page." : "The card is back on your dashboard.", false);
+    }
+
+    private String card() {
+        FeatureHost h = host;
+        if (h == null) {
+            return "";
+        }
+        String user = h.currentUser();
+        if (user == null || user.isBlank() || GuideService.isDismissed(h.moduleDataDir(ID), user)) {
+            return "";
+        }
+        return GuideView.card(GuideService.rateAll(context(user)));
+    }
+
+    // ------------------------------------------------------------------ texts for translation
+
+    /** Every English sentence the guide shows: the view, the catalog and the scripts. */
+    static List<String> texts() {
+        Set<String> out = new LinkedHashSet<>(GuideView.texts());
+        for (Goal g : GuideCatalog.all()) {
+            out.add(g.title());
+            out.add(g.lead());
+            out.add(g.why());
+            for (Step s : g.steps()) {
+                out.add(s.title());
+                out.add(s.detail());
+                if (!s.linkLabel().isEmpty()) {
+                    out.add(s.linkLabel());
+                }
+            }
+            for (Preview p : g.previews()) {
+                out.add(p.label());
+            }
+            for (Cause c : g.causes()) {
+                out.add(c.title());
+                out.add(c.check());
+            }
+        }
+        out.addAll(AdmKit.scriptTexts("guide"));
+        return new ArrayList<>(out);
+    }
+}

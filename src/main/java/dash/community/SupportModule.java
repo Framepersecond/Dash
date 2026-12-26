@@ -40,8 +40,10 @@ public final class SupportModule implements FeatureModule, PublicModule {
     static final String PAGE = "/public-support";
     static final String P = "features.public-support.";
     static final String PURPOSE = "support";
+    static final String PURPOSE_REPLY = "support-answer";
     public static final String READ = "dash.web.players.moderate";
-    static final List<String> CATEGORIES = List.of("player", "griefing", "technical", "appeal", "bug", "other");
+    /** The topics of the form (bug, question, store, other) and the older ones that stay valid for forms opened before the update. */
+    static final List<String> CATEGORIES = List.of("bug", "question", "store", "other", "player", "griefing", "technical", "appeal");
 
     private static volatile SupportModule active;
 
@@ -50,8 +52,11 @@ public final class SupportModule implements FeatureModule, PublicModule {
     private final KeyedLimiter ipLimiter;
     private final KeyedLimiter statusLimiter;
     private final KeyedLimiter statusFailures;
+    /** Answers of a player on the status page: few per ticket and per network, so the staff inbox cannot be flooded. */
+    private final KeyedLimiter replyLimiter;
     private final KeyedLimiter reportSubmit;
     private final KeyedLimiter reportFailures;
+    private final PublicHeads heads;
     private final SecureRandom random = new SecureRandom();
     private volatile FeatureHost host;
 
@@ -66,8 +71,23 @@ public final class SupportModule implements FeatureModule, PublicModule {
         this.ipLimiter = new KeyedLimiter(3, 3_600_000L, 20_000, clock);
         this.statusLimiter = new KeyedLimiter(40, 60_000L, 20_000, clock);
         this.statusFailures = new KeyedLimiter(8, 15 * 60_000L, 20_000, clock);
+        this.replyLimiter = new KeyedLimiter(6, 10 * 60_000L, 20_000, clock);
         this.reportSubmit = new KeyedLimiter(5, 10 * 60_000L, 20_000, clock);
         this.reportFailures = new KeyedLimiter(8, 15 * 60_000L, 20_000, clock);
+        this.heads = new PublicHeads(clock, new MojangClient(), dash.ui.SkinModule::publicFace);
+    }
+
+    /** Tests pass the head lookup as well (no network). */
+    public SupportModule(LongSupplier clock, long minFormMillis, PublicHeads heads) {
+        this.clock = clock;
+        this.guard = new FormGuard(clock, minFormMillis, 2L * 3_600_000L);
+        this.ipLimiter = new KeyedLimiter(3, 3_600_000L, 20_000, clock);
+        this.statusLimiter = new KeyedLimiter(40, 60_000L, 20_000, clock);
+        this.statusFailures = new KeyedLimiter(8, 15 * 60_000L, 20_000, clock);
+        this.replyLimiter = new KeyedLimiter(6, 10 * 60_000L, 20_000, clock);
+        this.reportSubmit = new KeyedLimiter(5, 10 * 60_000L, 20_000, clock);
+        this.reportFailures = new KeyedLimiter(8, 15 * 60_000L, 20_000, clock);
+        this.heads = heads;
     }
 
     @Override
@@ -110,20 +130,21 @@ public final class SupportModule implements FeatureModule, PublicModule {
 
     // ------------------------------------------------------------------ settings
 
-    record Settings(boolean enabled, boolean reportOn, String title, String intro, int maxOpen, boolean notifyStaff) {
+    record Settings(boolean enabled, boolean reportOn, String title, String intro, int maxOpen, boolean notifyStaff, String answerTime) {
     }
 
     Settings settings() {
         FeatureHost h = host;
         if (h == null) {
-            return new Settings(false, false, "Contact the team", "", 100, true);
+            return new Settings(false, false, "Contact the team", "", 100, true, "");
         }
         String title = NameRules.line(h.configString(P + "title", "Contact the team"), 80);
         CommunityPlatform platform = CommunityPlatform.Holder.current();
         boolean ticketsFeature = platform == null || platform.ticketsEnabled();
         return new Settings(h.configBoolean(P + "enabled", false), ticketsFeature,
                 title.isEmpty() ? "Contact the team" : title, NameRules.text(h.configString(P + "intro", ""), 600),
-                (int) Math.max(1, Math.min(500, h.configLong(P + "max-open", 100))), h.configBoolean(P + "notify", true));
+                (int) Math.max(1, Math.min(500, h.configLong(P + "max-open", 100))), h.configBoolean(P + "notify", true),
+                NameRules.line(h.configString(P + "answer-time", "1-2 days"), 40));
     }
 
     String base() {
@@ -159,34 +180,20 @@ public final class SupportModule implements FeatureModule, PublicModule {
             return FeatureResponse.text("Not found").withStatus(404);
         }
         if ("POST".equals(r.method())) {
-            return submit(r, set);
+            String answering = r.form("status_token");
+            return answering != null && !answering.isBlank() ? answer(r, set, answering) : submit(r, set);
         }
         String token = r.query("status");
         if (token != null && !token.isBlank()) {
-            return statusPage(r, token);
+            return statusPage(r, token, null, "1".equals(r.query("sent")));
         }
         return html(form(set, null, "", "", "", "", "other"));
     }
 
     private String form(Settings set, String error, String name, String contact, String title, String body, String category) {
-        StringBuilder b = new StringBuilder();
-        if (error != null) {
-            b.append(PublicUi.notice("err", M3.esc(error)));
-        }
-        b.append(PublicUi.formStart(base(), guard.issue(PURPOSE)));
-        b.append(PublicUi.input("name", "Minecraft name (optional)", name, 16, false, "Your in-game name"));
-        b.append(PublicUi.input("contact", "Contact (optional, for example Discord)", contact, 60, false, "How staff can reach you"));
-        StringBuilder options = new StringBuilder();
-        for (String c : CATEGORIES) {
-            options.append("<option value=\"").append(c).append("\"").append(c.equals(category) ? " selected" : "").append(">")
-                    .append(Character.toUpperCase(c.charAt(0))).append(c.substring(1)).append("</option>");
-        }
-        b.append(PublicUi.field("Category", "<select name=\"category\">" + options + "</select>"));
-        b.append(PublicUi.input("title", "Short title", title, 120, true, "What is this about?"));
-        b.append(PublicUi.area("body", "Your message", body, 4000, true, 6));
-        b.append(PublicUi.submit("send", "Send ticket"));
-        String lead = set.intro().isEmpty() ? "Tell the team what you need. Never write passwords or private data." : M3.esc(set.intro());
-        return PublicUi.page("Support ticket", PublicUi.card("support_agent", "Support", set.title(), lead, b.toString(), 640));
+        String lead = set.intro().isEmpty() ? "Tell the team what you need. Never write passwords or private data." : set.intro();
+        return SupportPage.form(set.title(), lead, set.answerTime(), base(), guard.issue(PURPOSE), error, name, contact, title, body,
+                CATEGORIES.contains(category) ? category : "");
     }
 
     private FeatureResponse submit(FeatureRequest r, Settings set) {
@@ -198,21 +205,29 @@ public final class SupportModule implements FeatureModule, PublicModule {
         FormGuard.Verdict verdict = guard.check(PURPOSE, r.form(PublicUi.TOKEN), r.form(PublicUi.HONEYPOT));
         if (verdict == FormGuard.Verdict.HONEYPOT) {
             host.audit("PUBLIC_TICKET_BOT", "honeypot ip=" + r.clientIp(), "public", r.clientIp());
-            return html(PublicUi.page("Support ticket", PublicUi.card("task_alt", "Support", "Ticket received", "Thank you.", "", 520)));
+            return html(SupportPage.received("", set.answerTime(), true));
         }
         if (verdict != FormGuard.Verdict.OK) {
             return html(form(set, FormGuard.message(verdict), name, contact, title, body, category)).withStatus(verdict == FormGuard.Verdict.TOO_FAST ? 429 : 400);
         }
-        if (!ipLimiter.allow("ip|" + r.clientIp())) {
+        if (!Cooldowns.tune(ipLimiter, Cooldowns.SUPPORT_TICKET).allow("ip|" + r.clientIp())) {
             return html(form(set, "Too many tickets from your network. Please try again later.", name, contact, title, body, category))
-                    .withStatus(429).withHeader("Retry-After", "3600");
+                    .withStatus(429).withHeader("Retry-After", Long.toString(ipLimiter.retryAfterSeconds("ip|" + r.clientIp())));
         }
         String cleanName = name.isEmpty() ? null : NameRules.cleanName(name);
         if (!name.isEmpty() && cleanName == null) {
             return html(form(set, "Enter your Minecraft name (3 to 16 letters, digits or underscores) or leave it empty.", name, contact, title, body, category)).withStatus(400);
         }
-        if (title.length() < 3 || body.length() < 8) {
-            return html(form(set, "Please write a title (at least 3 characters) and a message (at least 8 characters).", name, contact, title, body, category)).withStatus(400);
+        if (body.length() < 8) {
+            return html(form(set, "Please write a message of at least 8 characters.", name, contact, title, body, category)).withStatus(400);
+        }
+        if (title.isEmpty()) {
+            // The message box is the one thing the visitor has to fill in: the subject is made from it for the staff inbox.
+            String first = NameRules.line(body, 70);
+            title = StaffPage.categoryLabel(category) + ": " + (first.length() >= 70 ? first.substring(0, 69).trim() + "…" : first);
+        }
+        if (title.length() < 3) {
+            return html(form(set, "Please write a subject of at least 3 characters.", name, contact, title, body, category)).withStatus(400);
         }
         if (StaffPage.openPublicCount(dir()) >= set.maxOpen()) {
             return html(form(set, "The team has many open tickets right now. Please try again later.", name, contact, title, body, category)).withStatus(503);
@@ -228,14 +243,44 @@ public final class SupportModule implements FeatureModule, PublicModule {
         if (set.notifyStaff()) {
             host.notifyStaff("New public ticket", "A visitor opened a ticket on the public website. Answer it on the Staff page.", FeatureHost.Severity.INFO);
         }
-        String link = PublicSite.absolute(host, base() + "?status=" + token);
-        String content = PublicUi.notice("ok", "Your ticket was received. Staff will answer it.")
-                + "<div>Bookmark this link to see the status and the answers. Nobody else needs it, and it is shown only now:</div>"
-                + "<a href=\"" + M3.esc(link) + "\" style=\"overflow-wrap:anywhere;color:var(--p);font-weight:600\">" + M3.esc(link) + "</a>";
-        return html(PublicUi.page("Support ticket", PublicUi.card("task_alt", "Support", "Ticket received", "", content, 560)));
+        return html(SupportPage.received(PublicSite.absolute(host, base() + "?status=" + token), set.answerTime(), false));
     }
 
-    private FeatureResponse statusPage(FeatureRequest r, String token) {
+    /** The player writes back on the private status page. */
+    private FeatureResponse answer(FeatureRequest r, Settings set, String token) {
+        if (!statusLimiter.allow("s|" + r.clientIp()) || statusFailures.blocked("f|" + r.clientIp())) {
+            return FeatureResponse.text("Too many requests").withStatus(429).withHeader("Retry-After", "60");
+        }
+        String id = ticketOf(token);
+        if (id == null) {
+            statusFailures.allow("f|" + r.clientIp());
+            return html(SupportPage.notFound()).withStatus(404);
+        }
+        FormGuard.Verdict verdict = guard.check(PURPOSE_REPLY, r.form(PublicUi.TOKEN), r.form(PublicUi.HONEYPOT));
+        if (verdict == FormGuard.Verdict.HONEYPOT) {
+            host.audit("PUBLIC_TICKET_BOT", "honeypot ip=" + r.clientIp(), "public", r.clientIp());
+            return FeatureResponse.redirect(base() + "?status=" + token + "&sent=1");
+        }
+        if (verdict != FormGuard.Verdict.OK) {
+            return statusPage(r, token, FormGuard.message(verdict), false).withStatus(verdict == FormGuard.Verdict.TOO_FAST ? 429 : 400);
+        }
+        if (!replyLimiter.allow("t|" + id) || !replyLimiter.allow("ip|" + r.clientIp())) {
+            return statusPage(r, token, "You wrote a lot in a short time. Please wait a few minutes.", false).withStatus(429)
+                    .withHeader("Retry-After", Long.toString(replyLimiter.retryAfterSeconds("t|" + id)));
+        }
+        String text = NameRules.text(r.form("body"), StaffPage.MAX_PLAYER_REPLY + 1);
+        String problem = StaffPage.appendPlayerReply(dir(), id, null, text, clock.getAsLong());
+        if (!problem.isEmpty()) {
+            return statusPage(r, token, problem, false).withStatus(400);
+        }
+        host.audit("PUBLIC_TICKET_ANSWER", "ticket=" + id.substring(0, Math.min(8, id.length())) + " ip=" + r.clientIp(), "public", r.clientIp());
+        if (set.notifyStaff()) {
+            host.notifyStaff("Player answered a ticket", "A visitor wrote back on ticket #" + id.substring(0, Math.min(8, id.length())) + ". Read it on the Staff page.", FeatureHost.Severity.INFO);
+        }
+        return FeatureResponse.redirect(base() + "?status=" + token + "&sent=1");
+    }
+
+    private FeatureResponse statusPage(FeatureRequest r, String token, String error, boolean sent) {
         if (!statusLimiter.allow("s|" + r.clientIp()) || statusFailures.blocked("f|" + r.clientIp())) {
             return FeatureResponse.text("Too many requests").withStatus(429).withHeader("Retry-After", "60");
         }
@@ -243,52 +288,31 @@ public final class SupportModule implements FeatureModule, PublicModule {
         StaffPage.PublicView view = id == null ? null : StaffPage.publicView(dir(), id);
         if (view == null) {
             statusFailures.allow("f|" + r.clientIp());
-            return html(PublicUi.page("Ticket status", PublicUi.card("link_off", "Support", "Link not found",
-                    "This status link is not valid. The ticket may have been deleted.", "", 520))).withStatus(404);
+            return html(SupportPage.notFound()).withStatus(404);
         }
         String status = view.status() == null ? "open" : view.status().toLowerCase(java.util.Locale.ROOT);
-        String title;
-        String lead;
-        String icon;
-        switch (status) {
-            case "reviewing" -> {
-                title = "Being looked at";
-                lead = "A staff member is working on your ticket.";
-                icon = "manage_search";
-            }
-            case "waiting_player" -> {
-                title = "Staff answered";
-                lead = "Staff wrote to you. If they need more information, please open a new ticket and mention this one.";
-                icon = "mark_chat_unread";
-            }
-            case "resolved" -> {
-                title = "Resolved";
-                lead = "The team marked this ticket as resolved.";
-                icon = "task_alt";
-            }
-            case "dismissed" -> {
-                title = "Closed";
-                lead = "The team closed this ticket without further action.";
-                icon = "block";
-            }
-            default -> {
-                title = "Waiting for review";
-                lead = "Staff have not looked at your ticket yet. Check this page again later.";
-                icon = "hourglass_top";
-            }
+        List<StaffPage.PublicMessage> messages = new ArrayList<>();
+        for (StaffPage.PublicMessage m : view.messages()) {
+            messages.add(new StaffPage.PublicMessage(m.staff(), NameRules.text(m.text(), 2000), m.at()));
         }
-        StringBuilder replies = new StringBuilder();
-        for (String reply : view.replies()) {
-            replies.append("<div><div style=\"font-size:12px;color:var(--onv)\">Staff</div>").append(PublicUi.multiline(NameRules.text(reply, 2000))).append("</div>");
-        }
-        return html(PublicUi.page("Ticket status", PublicUi.card(icon, "Ticket", title, M3.esc(lead), replies.toString(), 560)));
+        boolean can = StaffPage.playerMayAnswer(status, view.lastAt(), clock.getAsLong());
+        SupportPage.Reply reply = new SupportPage.Reply(can, base(), token, guard.issue(PURPOSE_REPLY), error, sent,
+                "dismissed".equals(status) ? "This ticket was closed. Please open a new ticket if you need more help."
+                        : "This ticket was resolved a while ago. Please open a new ticket if you need more help.");
+        return html(SupportPage.status(status, messages, NameRules.line(view.title(), 160), NameRules.text(view.report(), 4000), reply));
     }
 
     // ------------------------------------------------------------------ report page (one-time links)
 
     private FeatureResponse reportPage(FeatureRequest r) {
         Settings set = settings();
-        if (!set.reportOn() || !r.path().equals(reportBase())) {
+        if (!set.reportOn()) {
+            return FeatureResponse.text("Not found").withStatus(404);
+        }
+        if (r.path().equals(reportBase() + "/head")) {
+            return reportHead(r);
+        }
+        if (!r.path().equals(reportBase())) {
             return FeatureResponse.text("Not found").withStatus(404);
         }
         String ip = r.clientIp();
@@ -296,24 +320,96 @@ public final class SupportModule implements FeatureModule, PublicModule {
             return FeatureResponse.text("Too many requests").withStatus(429).withHeader("Retry-After", "60");
         }
         String token = r.query("token");
-        String message = null;
+        PublicReportLinks.Outcome outcome = null;
         if ("POST".equals(r.method())) {
-            if (!reportSubmit.allow("s|" + ip)) {
+            if (!Cooldowns.tune(reportSubmit, Cooldowns.SUPPORT_REPORT).allow("s|" + ip)) {
                 return FeatureResponse.text("Too many requests").withStatus(429).withHeader("Retry-After", "60");
             }
             token = r.form("token");
-            message = PublicReportLinks.submit(dir(), token, r.form("title"), r.form("body"), r.form("category"),
-                    r.form("target_player"), r.form("reporter"), r.form("contact"), r.form("website"));
-            host.audit("PUBLIC_REPORT_SUBMIT", "result=" + message.replaceAll("[^A-Za-z ]", ""), "public", ip);
-            if (message.startsWith("Report submitted") && set.notifyStaff()) {
+            // "reporter" only counts for links that allow a typed name: the link, not the form, says who is reporting
+            outcome = PublicReportLinks.submitOutcome(dir(), token, r.form("title"), r.form("body"), r.form("category"),
+                    r.form("target_player"), r.form("reporter"), r.form("contact"), r.form("website"), r.form("evidence"));
+            host.audit("PUBLIC_REPORT_SUBMIT", "result=" + outcome.message().replaceAll("[^A-Za-z ]", "")
+                    + (outcome.submitted() ? " reporter=" + NameRules.line(outcome.reporter(), 80) : ""), "public", ip);
+            if (outcome.submitted() && set.enabled() && !outcome.ticketId().isBlank()) {
+                // the reporter gets a private link too: staff answers show up there and the reporter can write back
+                String statusToken = newToken();
+                saveLink(statusToken, outcome.ticketId());
+                outcome = outcome.withStatusLink(PublicSite.absolute(host, base() + "?status=" + statusToken));
+            }
+            if (outcome.submitted() && set.notifyStaff()) {
                 host.notifyStaff("New player report", "A report arrived through a one-time link. Read it on the Staff page.", FeatureHost.Severity.INFO);
             }
         }
         if (token != null && !token.isBlank() && PublicReportLinks.inspect(dir(), token) == null
-                && (message == null || !message.startsWith("Report submitted"))) {
+                && (outcome == null || !outcome.submitted())) {
             reportFailures.allow("f|" + ip); // wrong, expired or used token: counts toward the lock
         }
-        return html(PublicReportLinks.render(dir(), token, message, reportBase()));
+        return html(PublicReportLinks.render(dir(), token, outcome, reportBase(), r.formParams()));
+    }
+
+    /**
+     * The face for the report page: {@code ?token=...&who=reporter} is the player who made the link (name and UUID come from the
+     * link), {@code ?token=...&name=Steve} any typed name. Only visitors with a valid one-time link may ask, so the endpoint
+     * cannot be used to probe names; wrong tokens count like on the page itself.
+     */
+    private FeatureResponse reportHead(FeatureRequest r) {
+        String ip = r.clientIp();
+        if (!"GET".equals(r.method())) {
+            return FeatureResponse.text("Method not allowed").withStatus(405).withHeader("Allow", "GET");
+        }
+        if (reportFailures.blocked("f|" + ip)) {
+            return FeatureResponse.json("{\"ok\":false}").withStatus(429).withHeader("Retry-After", "60");
+        }
+        PublicReportLinks.Link link = PublicReportLinks.inspect(dir(), r.query("token"));
+        if (link == null) {
+            reportFailures.allow("f|" + ip);
+            return FeatureResponse.json("{\"ok\":false}").withStatus(404).withHeader("Cache-Control", "no-store");
+        }
+        if ("reporter".equals(r.query("who"))) {
+            return link.ingame() ? heads.serve(ip, link.createdBy(), link.creatorUuid())
+                    : FeatureResponse.json("{\"ok\":false}").withHeader("Cache-Control", "no-store");
+        }
+        return heads.serve(ip, r.query("name"), null);
+    }
+
+    /**
+     * A new private status link for a ticket (the page where a visitor reads the status and the answers), for the in-game
+     * command that shows a player their own tickets. Empty when the public ticket form is off or the module is not running.
+     */
+    public static String newStatusLink(String ticketId) {
+        return newStatusLink(ticketId, "");
+    }
+
+    /**
+     * Like {@link #newStatusLink(String)}, but never relative: without a configured public base URL the link is built on
+     * {@code panelUrl} (when the panel port serves the public pages) or on the panel's host with the public site port.
+     */
+    public static String newStatusLink(String ticketId, String panelUrl) {
+        SupportModule m = active;
+        if (m == null || m.host == null || ticketId == null || ticketId.isBlank() || !m.settings().enabled()) {
+            return "";
+        }
+        String token = m.newToken();
+        m.saveLink(token, ticketId);
+        String url = PublicSite.absolute(m.host, m.base() + "?status=" + token);
+        if (!url.startsWith("/") || panelUrl == null || panelUrl.isBlank()) {
+            return url;
+        }
+        String panel = panelUrl.trim();
+        while (panel.endsWith("/")) {
+            panel = panel.substring(0, panel.length() - 1);
+        }
+        PublicSite site = PublicSite.of(m.host);
+        if (site == null || site.servedOnPanel()) {
+            return panel + url;
+        }
+        try {
+            java.net.URI u = java.net.URI.create(panel);
+            return u.getScheme() + "://" + u.getHost() + ":" + site.settings().port() + url;
+        } catch (RuntimeException ex) {
+            return panel + url;
+        }
     }
 
     // ------------------------------------------------------------------ status links
@@ -381,7 +477,10 @@ public final class SupportModule implements FeatureModule, PublicModule {
 
     @Override
     public List<NavItem> navItems() {
-        return List.of(NavItem.of("Public tickets", PAGE, "support_agent", READ).inGroup("Community"));
+        return List.of(NavItem.of("Public tickets", PAGE, "support_agent", READ).inGroup("Community").withBadge(() -> {
+            FeatureHost h = host;
+            return h == null ? 0 : dash.web.StaffPage.openPublicCount(h.dataDir());
+        }));
     }
 
     @Override
@@ -398,6 +497,7 @@ public final class SupportModule implements FeatureModule, PublicModule {
         h.configSet(P + "intro", NameRules.text(r.form("intro"), 600));
         h.configSet(P + "max-open", Long.parseLong(AdminUi.number(r, "max_open", 1, 500, 100)));
         h.configSet(P + "notify", "1".equals(r.form("notify")));
+        h.configSet(P + "answer-time", NameRules.line(r.form("answer_time"), 40));
         h.audit("PUBLIC_TICKETS_SETTINGS_CHANGED", "enabled=" + "1".equals(r.form("enabled")), r.user(), r.clientIp());
         return AdminUi.back(PAGE, "The settings were saved.", false);
     }
@@ -406,39 +506,14 @@ public final class SupportModule implements FeatureModule, PublicModule {
         if (host == null) {
             return FeatureResponse.page("Public tickets", M3.banner("info", "This page is not available right now.", "info"));
         }
-        Settings set = settings();
-        PublicSite site = PublicSite.of(host);
-        boolean admin = r.isMainAdmin();
-        boolean dis = !admin;
-        StringBuilder html = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:960px\">");
-        html.append(AdminUi.notice(r));
-        html.append(M3.section("support_agent", "Public tickets and reports", set.enabled() ? M3.chip("Ticket form on", "ok") : M3.chip("Ticket form off", "neutral"),
-                "<div style=\"color:var(--onv);font-size:14px\">Visitors open tickets at the ticket form and send reports through one-time links. Both arrive in the staff inbox.</div>"
-                        + PublicSiteUi.urlRow(site, ID + "|path") + PublicSiteUi.urlRow(site, ID + "|report-path")
-                        + "<div style=\"display:flex;gap:8px;flex-wrap:wrap\">" + M3.linkButton("tonal", "inbox", "Open the staff inbox", "/staff", null)
-                        + M3.linkButton("text", "link", "Create a report link", "/staff?view=links", null) + "</div>"));
-        StringBuilder form = new StringBuilder();
-        if (dis) {
-            form.append("<div style=\"color:var(--onv);font-size:14px\">Only the main admin can change these settings.</div>");
-        }
-        form.append(AdminUi.formOpen(PAGE + "/settings"))
-                .append(AdminUi.checkbox("enabled", "Accept tickets on the public ticket form", set.enabled(), dis))
-                .append(AdminUi.input("title", "Form title", set.title(), 80, dis))
-                .append(AdminUi.area("intro", "Introduction text", set.intro(), 600, 2, dis))
-                .append(AdminUi.input("max_open", "At most this many open public tickets", Integer.toString(set.maxOpen()), 4, dis))
-                .append(AdminUi.checkbox("notify", "Tell staff about new tickets and reports", set.notifyStaff(), dis))
-                .append("<div style=\"font-size:13px;color:var(--onv)\">The paths of both pages are set under Public website on the Status page. Tickets are stored in the staff inbox; keep them only as long as needed.</div>");
-        if (admin) {
-            form.append("<div>").append(M3.button("filled", "save", "Save settings", null)).append("</div>");
-        }
-        form.append("</form>");
-        html.append(M3.section("tune", "Settings", null, form.toString()));
-        return FeatureResponse.page("Public tickets", html.append("</div>").toString());
+        return FeatureResponse.page("Public tickets", SupportAdminPage.render(settings(), host, r.isMainAdmin(), AdminUi.notice(r)));
     }
 
     @Override
     public List<String> translations() {
-        return CommunityTexts.with(TEXTS);
+        List<String> all = new ArrayList<>(TEXTS);
+        all.addAll(PublicPageTexts.ALL);
+        return CommunityTexts.with(all);
     }
 
     static final List<String> TEXTS = List.of(

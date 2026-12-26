@@ -177,33 +177,11 @@ public final class MaintenancePage {
         boolean canDelete = HtmlTemplate.can("dash.web.backups.delete");
         boolean canRead = HtmlTemplate.can("dash.web.backups.read");
         boolean canSchedule = HtmlTemplate.can("dash.web.backups.schedule");
-        StringBuilder rows = new StringBuilder();
-        int shown = Math.min(6, backups.size());
-        for (int i = 0; i < shown; i++) {
-            BackupManager.BackupInfo backup = backups.get(i);
-            String trailing = (canRead ? "<a href=\"/api/backups/download?name=" + escape(java.net.URLEncoder.encode(backup.name(), StandardCharsets.UTF_8)) + "\" data-m3-full download aria-label=\"Download backup\" class=\"m3b\" style=\"width:48px;height:48px;border-radius:24px;display:grid;place-items:center;color:var(--onv)\" style-hover=\"background:var(--sch);color:var(--p)\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">download</span></a>" : "")
-                    + (canDelete ? M3.actionForm("backup_delete", M3.confirm("delete", "Delete " + backup.name() + "?", "This restore point is removed permanently.", "Delete", true),
-                    "<button type=\"submit\" aria-label=\"Delete backup\" style=\"width:48px;height:48px;border-radius:24px;border:0;background:transparent;color:var(--onv);display:grid;place-items:center;cursor:pointer\" style-hover=\"background:var(--ec);color:var(--oec)\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">delete</span></button>",
-                    "name", backup.name(), "return_to", "/maintenance?msg=Backup%20deleted.") : "");
-            rows.append(M3.row("folder_zip", "<span style=\"font:500 13px 'JetBrains Mono',monospace\">" + escape(backup.name()) + "</span>",
-                    escape(backup.getFormattedDate()) + " · " + escape(backup.getFormattedSize()), "<div style=\"display:flex;gap:2px\">" + trailing + "</div>", M3.stackRadius(i, shown)));
-        }
-        if (rows.isEmpty()) {
-            rows.append(emptyRow("No backups yet."));
-        }
         int schedule = manager == null ? 0 : manager.getScheduleHours();
+        java.util.List<dash.ops.BackupsView.Row> list = backups.stream()
+                .map(x -> new dash.ops.BackupsView.Row(x.name(), x.getFormattedDate(), x.getFormattedSize(), x.timestamp(), x.size())).toList();
         return panel("Backups", "cloud_upload", M3.chip(schedule <= 0 ? "Manual" : "Every " + schedule + "h", schedule <= 0 ? "neutral" : "ok"),
-                metrics(new String[][]{{"Restore points", String.valueOf(backups.size())}, {"Schedule", schedule <= 0 ? "Off" : schedule + "h"}, {"Verification", "Zip checked"}, {"Rollback", "Offline safe"}})
-                        + "<div style=\"display:flex;gap:8px;align-items:center;flex-wrap:wrap\">"
-                        + M3.button("filled", "verified", "Create restore point", "type=\"button\" id=\"mt-backup\"" + (canCreate ? " data-m3-act=\"backup\"" : " disabled"))
-                        + "<form action=\"/action\" method=\"post\" data-toast=\"Backup schedule updated\" style=\"display:flex;gap:6px;align-items:center;margin:0\">" + M3.hidden("action", "backup_schedule")
-                        + M3.hidden("return_to", "/maintenance?msg=Backup%20schedule%20updated.")
-                        + "<select name=\"hours\" aria-label=\"Backup schedule\" data-m3-pill=\"40\"" + (canSchedule ? "" : " disabled") + " style=\"height:40px;border-radius:20px;border:1px solid var(--ol);background:transparent;color:var(--on);padding:0 12px;font:inherit;font-size:13px;font-weight:600;color-scheme:inherit\">"
-                        + scheduleOption(0, schedule, "Manual only") + scheduleOption(1, schedule, "Every hour") + scheduleOption(6, schedule, "Every 6 hours")
-                        + scheduleOption(12, schedule, "Every 12 hours") + scheduleOption(24, schedule, "Daily")
-                        + "</select>" + M3.button("tonal", null, "Save", canSchedule ? null : "disabled") + "</form></div>"
-                        + "<div style=\"display:flex;flex-direction:column;gap:4px\">" + rows + "</div>"
-                        + dash.offsite.OffsiteUi.backupsPanelRow(canRead));
+                dash.ops.BackupsView.body(list, schedule, new dash.ops.BackupsView.Rights(canCreate, canDelete, canRead, canSchedule), dash.offsite.OffsiteUi.backupsPanelRow(canRead), System.currentTimeMillis()));
     }
 
     /** Number of crash reports newer than the freshness window (the hero used to show "1 recent" for any number). */

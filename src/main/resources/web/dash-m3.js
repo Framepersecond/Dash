@@ -218,6 +218,18 @@
       var on = x.getAttribute('data-m3-pt') === pt;
       x.setAttribute('aria-checked', on ? 'true' : 'false');
     });
+    var ua = userAccent(), preset = false;
+    $$('[data-m3-accent]', prefMenu).forEach(function (x) {
+      var v = x.getAttribute('data-m3-accent'), on = v === ua;
+      if (on) preset = true;
+      x.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    var cs = $('[data-m3-accent="custom"]', prefMenu);
+    if (cs) {
+      var custom = !preset && ua.charAt(0) === '#';
+      cs.setAttribute('aria-checked', custom ? 'true' : 'false');
+      if (custom) cs.style.setProperty('--sw', ua); else cs.style.removeProperty('--sw');
+    }
     var dn = $('[data-m3-density-toggle]', prefMenu);
     if (dn) {
       var c = m3.density() === 'compact';
@@ -267,13 +279,45 @@
     h += '<div class="m3-pref-sep" role="separator"></div>';
     h += '<button type="button" role="menuitemcheckbox" data-m3-density-toggle aria-checked="false"><span class="material-symbols-rounded m3-pref-ic">density_small</span>'
       + '<span class="m3-pref-tx">Compact tables</span><span class="m3-pref-switch" data-on="0" aria-hidden="true"></span></button>';
+    h += '<div class="m3-pref-sep" role="separator"></div><div class="m3-pref-head">Accent color</div><div class="m3-pref-swatches">';
+    var sw = [['', 'Server default', ''], ['cyan', 'Cyan', '#00a5b8'], ['violet', 'Violet', '#7e5bd0'], ['green', 'Green', '#4b8a46']]
+      .concat(ACCENT_SEEDS.map(function (x) { return [x[0], x[1], x[0]]; }));
+    sw.forEach(function (o) {
+      h += '<button type="button" role="menuitemradio" class="m3-swatch' + (o[0] ? '' : ' is-default') + '" data-m3-accent="' + o[0] + '" aria-checked="false" aria-label="' + esc(o[1]) + '" title="' + esc(o[1]) + '"'
+        + (o[2] ? ' style="--sw:' + o[2] + '"' : '') + '>' + (o[0] ? '' : '<span class="material-symbols-rounded" aria-hidden="true">restart_alt</span>') + '</button>';
+    });
+    h += '<button type="button" role="menuitemradio" class="m3-swatch is-custom" data-m3-accent="custom" aria-checked="false" aria-label="Custom color" title="Custom color">'
+      + '<span class="material-symbols-rounded" aria-hidden="true">colorize</span><input type="color" data-m3-accent-pick tabindex="-1" aria-hidden="true" value="#3f6ad8"></button></div>';
+    if (prefsInfo && prefsInfo.canSetDefault) {
+      h += '<button type="button" role="menuitem" data-m3-accent-default-set><span class="material-symbols-rounded m3-pref-ic">groups</span>'
+        + '<span class="m3-pref-tx">Make this accent the default for everyone</span></button>';
+    }
+    if (navBase) {
+      h += '<div class="m3-pref-sep" role="separator"></div><button type="button" role="menuitem" data-m3-navedit><span class="material-symbols-rounded m3-pref-ic">reorder</span>'
+        + '<span class="m3-pref-tx">Customize navigation</span></button>';
+    }
     m.innerHTML = h;
+    var pick = m.querySelector('[data-m3-accent-pick]');
+    if (pick) {
+      pick.addEventListener('click', function (e) { e.stopPropagation(); });
+      pick.addEventListener('input', function () { m3.setAccent(pick.value, true); });
+      pick.addEventListener('change', function () { m3.setAccent(pick.value); });
+    }
     m.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target.closest('button') : null;
       if (!t) return;
       e.preventDefault();
       if (t.hasAttribute('data-m3-pt')) { m3.setPageTheme(t.getAttribute('data-m3-pt')); closePrefs(true); }
       else if (t.hasAttribute('data-m3-density-toggle')) m3.setDensity(m3.density() === 'compact' ? 'comfortable' : 'compact');
+      else if (t.hasAttribute('data-m3-accent')) {
+        var av = t.getAttribute('data-m3-accent');
+        if (av === 'custom') {
+          var ip = t.querySelector('[data-m3-accent-pick]'), cur = userAccent();
+          if (ip) { if (cur.charAt(0) === '#') ip.value = cur; try { if (ip.showPicker) ip.showPicker(); else ip.click(); } catch (_) { ip.click(); } }
+        } else m3.setAccent(av);
+      }
+      else if (t.hasAttribute('data-m3-accent-default-set')) { closePrefs(true); m3.setDefaultAccent(userAccent() || defaultAccent()); }
+      else if (t.hasAttribute('data-m3-navedit')) openNavEditor();
     });
     d.body.appendChild(m);
     syncPrefs();
@@ -290,11 +334,507 @@
     var first = m.querySelector('[aria-checked="true"]') || m.querySelector('button');
     if (first) first.focus({ preventScroll: true });
   };
-  m3.setAccent = function (a) {
-    a = a === 'violet' || a === 'green' ? a : 'cyan';
-    de.setAttribute('data-accent', a);
-    store('dash.m3.accent', a);
+  /* ---------- per-user interface preferences (accent color, navigation layout) ----------
+     localStorage is the fast cache (read by the head boot script, so the first frame is right); the account copy lives on
+     the server (/api/uiprefs/prefs) so the choice follows the user to every browser. Older servers without the endpoint
+     simply keep the local copy. */
+  function uKey() {
+    var u = de.getAttribute('data-m3-u');
+    if (!u) { var av = d.getElementById('m3-avatar'); u = av ? (av.getAttribute('title') || '') : ''; }
+    return String(u || '').toLowerCase();
+  }
+  var prefsReq = null, prefsInfo = null;
+  function serverPrefs() {
+    if (prefsReq) return prefsReq;
+    if (!uKey() || !d.getElementById('m3-nav')) { prefsReq = Promise.resolve(null); return prefsReq; }
+    prefsReq = fetch(url('/api/uiprefs/prefs'), { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { prefsInfo = j && j.ok ? j : null; return prefsInfo; })
+      .catch(function () { return null; });
+    return prefsReq;
+  }
+  function postForm(path, fields) {
+    var body = Object.keys(fields).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(fields[k] == null ? '' : fields[k]); }).join('&');
+    return fetch(url(path), {
+      method: 'POST', credentials: 'same-origin', body: body,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'dash-fetch', Accept: 'application/json' }
+    }).then(function (r) { return r.ok; }).catch(function () { return false; });
+  }
+  function savePrefs(fields) { return prefsInfo || uKey() ? postForm('/api/uiprefs/prefs', fields) : Promise.resolve(false); }
+
+  /* ---------- accent color: presets and a full M3-style tonal palette generated from one seed color ----------
+     Tones are CIE L* (the tone axis of M3's HCT), so the usual M3 tone pairs keep their contrast in light and dark:
+     primary 80/20 (dark) and 40/100 (light), containers 30/90 and 90/10, surfaces tinted with a little chroma. */
+  var ACCENT_PRESETS = ['cyan', 'violet', 'green'];
+  var ACCENT_SEEDS = [['#c0362c', 'Red'], ['#d9730d', 'Orange'], ['#b4912a', 'Gold'], ['#c2185b', 'Pink'], ['#3f6ad8', 'Blue'], ['#6d6f78', 'Graphite']];
+  function normAccent(v) {
+    v = String(v == null ? '' : v).trim().toLowerCase();
+    return ACCENT_PRESETS.indexOf(v) >= 0 || /^#[0-9a-f]{6}$/.test(v) ? v : '';
+  }
+  var LAB_E = 216 / 24389, LAB_K = 24389 / 27;
+  function srgbToLab(hex) {
+    var n = parseInt(hex.slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(function (x) {
+      x /= 255; return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+    });
+    var X = (0.4124564 * c[0] + 0.3575761 * c[1] + 0.1804375 * c[2]) / 0.95047, Y = 0.2126729 * c[0] + 0.7151522 * c[1] + 0.0721750 * c[2],
+      Z = (0.0193339 * c[0] + 0.1191920 * c[1] + 0.9503041 * c[2]) / 1.08883;
+    var f = function (t) { return t > LAB_E ? Math.cbrt(t) : (LAB_K * t + 16) / 116; };
+    var fx = f(X), fy = f(Y), fz = f(Z);
+    return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+  }
+  /* LCh -> linear sRGB channels (may lie outside 0..1 when the color is out of gamut) */
+  function lchToLinear(L, C, h) {
+    var a = C * Math.cos(h), b = C * Math.sin(h), fy = (L + 16) / 116, fx = fy + a / 500, fz = fy - b / 200;
+    var X = (fx * fx * fx > LAB_E ? fx * fx * fx : (116 * fx - 16) / LAB_K) * 0.95047;
+    var Y = L > LAB_K * LAB_E ? fy * fy * fy : L / LAB_K;
+    var Z = (fz * fz * fz > LAB_E ? fz * fz * fz : (116 * fz - 16) / LAB_K) * 1.08883;
+    return [3.2404542 * X - 1.5371385 * Y - 0.4985314 * Z, -0.9692660 * X + 1.8760108 * Y + 0.0415560 * Z, 0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z];
+  }
+  function inGamut(c) { return c[0] >= -1e-4 && c[0] <= 1.0001 && c[1] >= -1e-4 && c[1] <= 1.0001 && c[2] >= -1e-4 && c[2] <= 1.0001; }
+  /* the color of tone L at hue h with the most chroma up to C that sRGB can show */
+  function toneHex(h, C, L) {
+    var lin = lchToLinear(L, C, h);
+    if (!inGamut(lin)) {
+      var lo = 0, hi = C;
+      for (var i = 0; i < 14; i++) { var mid = (lo + hi) / 2; if (inGamut(lchToLinear(L, mid, h))) lo = mid; else hi = mid; }
+      lin = lchToLinear(L, lo, h);
+    }
+    return '#' + lin.map(function (x) {
+      x = Math.max(0, Math.min(1, x));
+      x = x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055;
+      return ('0' + Math.round(x * 255).toString(16)).slice(-2);
+    }).join('');
+  }
+  m3.palette = function (seed) {
+    var lab = srgbToLab(seed), C = Math.hypot(lab[1], lab[2]), H = Math.atan2(lab[2], lab[1]);
+    var pc = C < 10 ? Math.max(C, 4) : Math.max(32, Math.min(C, 64));
+    var P = [H, pc], S = [H, Math.min(pc / 3, 18)], T = [H + Math.PI / 3, Math.min(pc * 0.66, 36)], N = [H, Math.min(pc / 12, 5)], V = [H, Math.min(pc / 6, 10)];
+    var spec = {
+      dark: { p: [P, 80], op: [P, 20], pc: [P, 30], opc: [P, 90], s2: [S, 80], sc2: [S, 30], osc2: [S, 90], t: [T, 80], tc: [T, 30], otc: [T, 90],
+        bg: [N, 6], scl0: [N, 4], scl: [N, 10], scn: [N, 12], sch: [N, 17], schh: [N, 22], on: [N, 90], onv: [V, 80], ol: [V, 60], olv: [V, 30], inv: [N, 90], oninv: [N, 20] },
+      light: { p: [P, 40], op: [P, 100], pc: [P, 90], opc: [P, 10], s2: [S, 40], sc2: [S, 90], osc2: [S, 10], t: [T, 40], tc: [T, 90], otc: [T, 10],
+        bg: [N, 98], scl0: [N, 100], scl: [N, 96], scn: [N, 94], sch: [N, 92], schh: [N, 90], on: [N, 10], onv: [V, 30], ol: [V, 50], olv: [V, 80], inv: [N, 20], oninv: [N, 95] }
+    };
+    var out = {};
+    Object.keys(spec).forEach(function (mode) {
+      out[mode] = {};
+      Object.keys(spec[mode]).forEach(function (k) { var s = spec[mode][k]; out[mode][k] = toneHex(s[0][0], s[0][1], s[1]); });
+    });
+    return out;
   };
+  function accentCss(seed) {
+    var pal = m3.palette(seed), css = '/*' + seed + '*/';
+    ['dark', 'light'].forEach(function (mode) {
+      css += 'html[data-accent="custom"][data-theme="' + mode + '"]{';
+      Object.keys(pal[mode]).forEach(function (k) { css += '--' + k + ':' + pal[mode][k] + ';'; });
+      css += '}';
+    });
+    return css;
+  }
+  function accentKey() { var u = uKey(); return u ? 'dash.m3.accent:' + u : ''; }
+  function userAccent() { var k = accentKey(); return k ? normAccent(store(k)) : ''; }
+  function defaultAccent() { return normAccent(de.getAttribute('data-m3-accent-default')); }
+  m3.accent = function () { return userAccent() || defaultAccent() || 'cyan'; };
+  function applyAccent(v) {
+    v = normAccent(v) || 'cyan';
+    if (v.charAt(0) === '#') {
+      var cached = store('dash.m3.accentcss') || '', css = cached.indexOf('/*' + v + '*/') === 0 ? cached : accentCss(v);
+      if (css !== cached) store('dash.m3.accentcss', css);
+      var st = d.getElementById('m3-accent-css');
+      if (!st) { st = d.createElement('style'); st.id = 'm3-accent-css'; d.head.appendChild(st); }
+      if (st.textContent !== css) st.textContent = css;
+      de.setAttribute('data-accent', 'custom');
+    } else de.setAttribute('data-accent', v);
+    fire('m3:accent', v);
+  }
+  /* v: a preset, "#rrggbb", or "" to follow the server default. Saved for this account. */
+  m3.setAccent = function (v, preview) {
+    v = normAccent(v);
+    if (preview) { applyAccent(v || defaultAccent()); return; }
+    var k = accentKey();
+    if (k) store(k, v || null);
+    applyAccent(v || defaultAccent());
+    syncPrefs();
+    savePrefs({ accent: v });
+  };
+  m3.setDefaultAccent = function (v) {
+    v = normAccent(v);
+    return postForm('/api/uiprefs/default-accent', { accent: v }).then(function (ok) {
+      if (ok) {
+        if (v) de.setAttribute('data-m3-accent-default', v); else de.removeAttribute('data-m3-accent-default');
+        if (prefsInfo) prefsInfo.defaultAccent = v;
+        applyAccent(m3.accent());
+        syncPrefs();
+      }
+      m3.toast(ok ? 'Default accent saved for every user.' : 'Could not save the default accent.', { error: !ok });
+      return ok;
+    });
+  };
+  function accentFromServer(j) {
+    if (!j) return;
+    var def = normAccent(j.defaultAccent);
+    if (def) de.setAttribute('data-m3-accent-default', def); else de.removeAttribute('data-m3-accent-default');
+    var k = accentKey();
+    if (k) store(k, normAccent(j.accent) || null);
+    applyAccent(m3.accent());
+    syncPrefs();
+  }
+
+  /* ---------- navigation: collapsible categories and a per-user layout ----------
+     The server renders only the entries the user may open (permission filtering stays there); the layout below only
+     reorders, regroups, hides or pins those entries. Layout: {v:1, groups:[{id, name, items:[path]}], hidden:[path],
+     rail:{path:1|0}}. Entries the layout does not know (new pages) stay in their default category. */
+  var navBase = null;
+  function navKey() { var u = uKey(); return 'dash.m3.navlayout' + (u ? ':' + u : ''); }
+  function foldKey() { var u = uKey(); return 'dash.m3.navfold' + (u ? ':' + u : ''); }
+  function readLayout() {
+    try { var o = JSON.parse(store(navKey()) || 'null'); return o && typeof o === 'object' && Array.isArray(o.groups) ? o : null; } catch (_) { return null; }
+  }
+  function foldState() { try { var o = JSON.parse(store(foldKey()) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (_) { return {}; } }
+  function navItemInfo(p) {
+    var a = $('#m3-drawer a[data-m3-nav="' + cssEsc(p) + '"]');
+    var r = $('#m3-rail a[data-m3-nav="' + cssEsc(p) + '"]');
+    var ic = a && a.querySelector('.material-symbols-rounded'), lb = a && a.querySelector('.m3-lbl');
+    return { icon: ic ? ic.textContent : 'link', label: lb ? lb.textContent.trim() : p, rail: !!r, railDefault: !!r && !r.hasAttribute('data-m3-rail-extra') };
+  }
+  function cssEsc(s) { return window.CSS && CSS.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'); }
+  function groupShell(id, label, custom) {
+    var g = d.createElement('div');
+    g.className = 'm3-nav-g';
+    g.setAttribute('data-m3-group', id);
+    if (custom) g.setAttribute('data-m3-custom', '');
+    g.innerHTML = '<button type="button" class="m3-nav-ghead" data-m3-fold aria-expanded="true"><span class="m3-nav-glbl"></span>'
+      + '<span class="m3-nav-gdot" aria-hidden="true"></span><span class="material-symbols-rounded m3-nav-chev" aria-hidden="true">expand_more</span></button>'
+      + '<div class="m3-nav-gbody"><div class="m3-nav-ginner"></div></div>';
+    var l = g.querySelector('.m3-nav-glbl');
+    l.textContent = label;
+    l.setAttribute('data-m3-glabel', label);
+    return g;
+  }
+  /* Turns the server's category blocks into collapsible groups and remembers the default structure. */
+  function navPrepare() {
+    var dr = d.getElementById('m3-drawer');
+    if (!dr) { navBase = null; return; }
+    var groups = $$('[data-m3-group]', dr);
+    if (!groups.length) { navBase = null; return; }
+    if (dr.__m3prepared) return;
+    dr.__m3prepared = 1;
+    navBase = [];
+    var last = groups[groups.length - 1];
+    groups.forEach(function (g) {
+      var id = g.getAttribute('data-m3-group'), head = g.querySelector('[data-m3-group-head]');
+      var label = head ? head.textContent.trim() : id;
+      var shell = groupShell(id, label, false), inner = shell.querySelector('.m3-nav-ginner'), items = [];
+      $$('a[data-m3-nav]', g).forEach(function (a) { items.push(a.getAttribute('data-m3-nav')); inner.appendChild(a); });
+      g.parentNode.replaceChild(shell, g);
+      if (g === last) last = shell;
+      navBase.push({ id: id, label: label, items: items });
+    });
+    var end = d.createElement('div');
+    end.setAttribute('data-m3-nav-end', '');
+    end.hidden = true;
+    last.parentNode.insertBefore(end, last.nextSibling);
+    var edit = d.createElement('button');
+    edit.type = 'button';
+    edit.className = 'm3-nav-editbtn';
+    edit.setAttribute('data-m3-act', 'nav-edit');
+    edit.innerHTML = '<span class="material-symbols-rounded" aria-hidden="true">edit</span><span>Customize navigation</span>';
+    end.parentNode.insertBefore(edit, end.nextSibling);
+    var rail = d.getElementById('m3-rail'), ritems = rail ? $$('a[data-m3-nav]', rail) : [];
+    if (ritems.length) {
+      var rend = d.createElement('div');
+      rend.setAttribute('data-m3-nav-end', '');
+      rend.hidden = true;
+      ritems[ritems.length - 1].parentNode.insertBefore(rend, ritems[ritems.length - 1].nextSibling);
+    }
+  }
+  function layoutPlan(L) {
+    var known = {}, used = {}, out = [];
+    navBase.forEach(function (b) { b.items.forEach(function (p) { known[p] = b.id; }); });
+    (L && Array.isArray(L.groups) ? L.groups : []).forEach(function (g) {
+      if (!g || typeof g.id !== 'string' || out.some(function (o) { return o.id === g.id; })) return;
+      var base = navBase.filter(function (b) { return b.id === g.id; })[0];
+      if (!base && !/^c[a-z0-9]{1,15}$/.test(g.id)) return;
+      var items = [];
+      (Array.isArray(g.items) ? g.items : []).forEach(function (p) { if (typeof p === 'string' && known[p] && !used[p]) { used[p] = 1; items.push(p); } });
+      out.push({ id: g.id, name: typeof g.name === 'string' ? g.name.trim().slice(0, 40) : '', custom: !base, label: base ? base.label : '', items: items });
+    });
+    navBase.forEach(function (b) {
+      var o = out.filter(function (x) { return x.id === b.id; })[0];
+      if (!o) { o = { id: b.id, name: '', custom: false, label: b.label, items: [] }; out.push(o); }
+      b.items.forEach(function (p) { if (!used[p]) { used[p] = 1; o.items.push(p); } });
+    });
+    return out;
+  }
+  function applyNav(L) {
+    var dr = d.getElementById('m3-drawer');
+    if (!dr || !navBase) return;
+    var end = $('[data-m3-nav-end]', dr), plan = layoutPlan(L), hidden = {}, pins = L && L.rail && typeof L.rail === 'object' ? L.rail : {};
+    (L && Array.isArray(L.hidden) ? L.hidden : []).forEach(function (p) { hidden[p] = 1; });
+    var itemsD = {};
+    $$('a[data-m3-nav]', dr).forEach(function (a) { itemsD[a.getAttribute('data-m3-nav')] = a; });
+    var keep = {};
+    plan.forEach(function (g) {
+      var el = $('[data-m3-group="' + cssEsc(g.id) + '"]', dr);
+      if (!el) el = groupShell(g.id, g.name || 'Category', true);
+      keep[g.id] = 1;
+      var lbl = el.querySelector('.m3-nav-glbl');
+      if (g.name) { lbl.textContent = g.name; lbl.setAttribute('data-i18n-skip', ''); }
+      else if (lbl.hasAttribute('data-i18n-skip')) { lbl.removeAttribute('data-i18n-skip'); lbl.textContent = lbl.getAttribute('data-m3-glabel') || g.label; }
+      var inner = el.querySelector('.m3-nav-ginner'), shown = 0;
+      g.items.forEach(function (p) {
+        var a = itemsD[p];
+        if (!a) return;
+        inner.appendChild(a);
+        if (hidden[p]) a.setAttribute('data-m3-hide', ''); else { a.removeAttribute('data-m3-hide'); shown++; }
+      });
+      if (shown) el.removeAttribute('data-m3-hide'); else el.setAttribute('data-m3-hide', '');
+      dr.insertBefore(el, end);
+    });
+    $$('[data-m3-group]', dr).forEach(function (g) { if (!keep[g.getAttribute('data-m3-group')]) g.remove(); });
+    var rail = d.getElementById('m3-rail'), rend = rail && $('[data-m3-nav-end]', rail);
+    if (rend) {
+      var itemsR = {};
+      $$('a[data-m3-nav]', rail).forEach(function (a) { itemsR[a.getAttribute('data-m3-nav')] = a; });
+      plan.forEach(function (g) {
+        g.items.forEach(function (p) {
+          var r = itemsR[p];
+          if (!r) return;
+          rail.insertBefore(r, rend);
+          if (hidden[p]) r.setAttribute('data-m3-hide', ''); else r.removeAttribute('data-m3-hide');
+          if (pins[p] === 1 || pins[p] === 0) r.setAttribute('data-m3-pin', String(pins[p])); else r.removeAttribute('data-m3-pin');
+        });
+      });
+    }
+    applyFold();
+  }
+  function applyFold() {
+    var f = foldState();
+    $$('#m3-drawer [data-m3-group]').forEach(function (g) {
+      var folded = !!f[g.getAttribute('data-m3-group')], body = g.querySelector('.m3-nav-gbody'), btn = g.querySelector('[data-m3-fold]');
+      if (folded) { g.setAttribute('data-m3-folded', ''); if (body) body.setAttribute('inert', ''); }
+      else { g.removeAttribute('data-m3-folded'); if (body) body.removeAttribute('inert'); }
+      if (btn) btn.setAttribute('aria-expanded', folded ? 'false' : 'true');
+      g.classList.toggle('has-active', !!g.querySelector('.is-active'));
+    });
+  }
+  m3.toggleNavGroup = function (id, force) {
+    var f = foldState(), folded = typeof force === 'boolean' ? force : !f[id];
+    if (folded) f[id] = 1; else delete f[id];
+    store(foldKey(), Object.keys(f).length ? JSON.stringify(f) : null);
+    applyFold();
+  };
+  function navInit() {
+    navPrepare();
+    if (!navBase) return;
+    applyNav(readLayout());
+  }
+  m3.navLayout = function () { return readLayout(); };
+  m3.setNavLayout = function (L, local) {
+    var json = L ? JSON.stringify(L) : '';
+    if (json.length > 8000) { m3.toast('This navigation layout is too large to save.', { error: true }); return Promise.resolve(false); }
+    store(navKey(), json || null);
+    applyNav(L);
+    return local ? Promise.resolve(true) : savePrefs({ nav: json });
+  };
+  function navFromServer(j) {
+    if (!j || !navBase) return;
+    var cur = store(navKey()) || '', srv = typeof j.nav === 'string' ? j.nav : '';
+    if (srv === cur) return;
+    var L = null;
+    try { L = srv ? JSON.parse(srv) : null; } catch (_) { L = null; }
+    store(navKey(), L ? srv : null);
+    applyNav(L);
+  }
+
+  /* ---------- "Customize navigation" editor ---------- */
+  var navEd = null;
+  function openNavEditor() {
+    if (!navBase || navEd) return;
+    closePrefs(false);
+    if (isMobile()) m3.toggleNav(false);
+    var L = readLayout() || {}, known = {};
+    navBase.forEach(function (b) { b.items.forEach(function (p) { known[p] = navItemInfo(p); }); });
+    var draft = {
+      groups: layoutPlan(L).map(function (g) { return { id: g.id, name: g.name, custom: g.custom, label: g.label, items: g.items.slice() }; }),
+      hidden: (Array.isArray(L.hidden) ? L.hidden : []).filter(function (p) { return known[p]; }),
+      rail: {}
+    };
+    if (L.rail && typeof L.rail === 'object') Object.keys(L.rail).forEach(function (p) { if (known[p] && (L.rail[p] === 0 || L.rail[p] === 1)) draft.rail[p] = L.rail[p]; });
+    var root = host(), prev = d.activeElement;
+    var scrim = d.createElement('div');
+    scrim.className = 'm3-naved-scrim';
+    var box = d.createElement('div');
+    box.className = 'm3-naved';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-labelledby', 'm3-naved-title');
+    box.innerHTML = '<div class="m3-naved-head"><h2 id="m3-naved-title">Customize navigation</h2>'
+      + '<p>Reorder entries, move them between categories, hide them or pin them to the collapsed rail. Only you see this layout.</p></div>'
+      + '<div class="m3-naved-list" data-naved-list></div>'
+      + '<div class="m3-naved-foot"><button type="button" class="m3-naved-tonal" data-ed="add"><span class="material-symbols-rounded" aria-hidden="true">create_new_folder</span>Add category</button>'
+      + '<button type="button" class="m3-naved-text" data-ed="reset">Reset to default</button><span class="m3-naved-gap"></span>'
+      + '<button type="button" class="m3-naved-text" data-ed="cancel">Cancel</button><button type="button" class="m3-naved-cta" data-ed="save">Save</button></div>';
+    root.appendChild(scrim);
+    root.appendChild(box);
+    var list = box.querySelector('[data-naved-list]');
+    function groupName(g) { return g.name || g.label || 'Category'; }
+    function render(focusSel) {
+      var h = '', isHidden = {};
+      draft.hidden.forEach(function (p) { isHidden[p] = 1; });
+      draft.groups.forEach(function (g, gi) {
+        h += '<section class="m3-naved-g" data-g="' + esc(g.id) + '"><div class="m3-naved-gh">'
+          + '<span class="material-symbols-rounded" aria-hidden="true">' + (g.custom ? 'folder' : 'folder_special') + '</span>'
+          + '<input data-ed-name maxlength="40" value="' + esc(g.name) + '" placeholder="' + esc(g.label || 'Category name') + '" aria-label="Category name" data-i18n-skip>'
+          + '<button type="button" class="m3-naved-ic" data-ed="gup" aria-label="Move category up"' + (gi === 0 ? ' disabled' : '') + '><span class="material-symbols-rounded">arrow_upward</span></button>'
+          + '<button type="button" class="m3-naved-ic" data-ed="gdown" aria-label="Move category down"' + (gi === draft.groups.length - 1 ? ' disabled' : '') + '><span class="material-symbols-rounded">arrow_downward</span></button>'
+          + (g.custom ? '<button type="button" class="m3-naved-ic m3-naved-danger" data-ed="gdel" aria-label="Delete category"><span class="material-symbols-rounded">delete</span></button>' : '')
+          + '</div><ul>';
+        if (!g.items.length) h += '<li class="m3-naved-empty">Empty. Use "Move to" on an entry to fill this category.</li>';
+        g.items.forEach(function (p, i) {
+          var info = known[p], hid = !!isHidden[p], pin = draft.rail[p] === 1 || (draft.rail[p] !== 0 && info.railDefault);
+          h += '<li data-p="' + esc(p) + '"' + (hid ? ' class="is-hidden"' : '') + '><span class="material-symbols-rounded m3-naved-icon" aria-hidden="true">' + esc(info.icon) + '</span>'
+            + '<span class="m3-naved-lbl">' + esc(info.label) + '</span>'
+            + '<button type="button" class="m3-naved-ic" data-ed="up" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '><span class="material-symbols-rounded">keyboard_arrow_up</span></button>'
+            + '<button type="button" class="m3-naved-ic" data-ed="down" aria-label="Move down"' + (i === g.items.length - 1 ? ' disabled' : '') + '><span class="material-symbols-rounded">keyboard_arrow_down</span></button>'
+            + '<select data-ed-move aria-label="Move to category"><option value="" disabled selected>Move to</option>'
+            + draft.groups.filter(function (o) { return o !== g; }).map(function (o) { return '<option value="' + esc(o.id) + '" data-i18n-skip>' + esc(groupName(o)) + '</option>'; }).join('')
+            + '</select>'
+            + '<button type="button" class="m3-naved-ic" data-ed="pin" aria-pressed="' + pin + '" aria-label="Show in the collapsed rail"' + (info.rail ? '' : ' disabled') + '><span class="material-symbols-rounded">' + (pin ? 'push_pin' : 'keep_off') + '</span></button>'
+            + '<button type="button" class="m3-naved-ic" data-ed="hide" aria-pressed="' + hid + '" aria-label="Hide this entry"><span class="material-symbols-rounded">' + (hid ? 'visibility_off' : 'visibility') + '</span></button></li>';
+        });
+        h += '</ul></section>';
+      });
+      list.innerHTML = h;
+      scanPseudo(list);
+      if (focusSel) { var f = list.querySelector(focusSel); if (f && !f.disabled) { try { f.focus({ preventScroll: false }); } catch (_) { } } }
+    }
+    function findItem(p) {
+      for (var i = 0; i < draft.groups.length; i++) { var j = draft.groups[i].items.indexOf(p); if (j >= 0) return [draft.groups[i], j]; }
+      return null;
+    }
+    function baseGroupOf(p) { var b = navBase.filter(function (x) { return x.items.indexOf(p) >= 0; })[0]; return b ? b.id : draft.groups[0].id; }
+    function close() {
+      if (navEd !== box) return;
+      navEd = null;
+      d.removeEventListener('keydown', onKey, true);
+      scrim.style.animation = 'm3fadeOut .19s forwards';
+      box.style.animation = 'm3popOut .19s cubic-bezier(.3,0,1,1) forwards';
+      setTimeout(function () { scrim.remove(); box.remove(); }, 190);
+      if (prev && prev.focus && prev.isConnected) { try { prev.focus({ preventScroll: true }); } catch (_) { } }
+    }
+    function result() {
+      var rail = {};
+      Object.keys(draft.rail).forEach(function (p) { if (known[p] && (draft.rail[p] === 1) !== known[p].railDefault) rail[p] = draft.rail[p]; });
+      return {
+        v: 1,
+        groups: draft.groups.map(function (g) { var o = { id: g.id, items: g.items.slice() }; if (g.name) o.name = g.name; return o; }),
+        hidden: draft.hidden.slice(),
+        rail: rail
+      };
+    }
+    function onKey(e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+      if (e.key === 'Tab') {
+        var fs = $$('input,select,button', box).filter(function (x) { return !x.disabled && x.offsetParent !== null; });
+        if (!fs.length) return;
+        var first = fs[0], last = fs[fs.length - 1], cur = d.activeElement;
+        if (!box.contains(cur)) { e.preventDefault(); first.focus(); }
+        else if (e.shiftKey && cur === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && cur === last) { e.preventDefault(); first.focus(); }
+      }
+    }
+    box.addEventListener('input', function (e) {
+      var t = e.target;
+      if (!t.hasAttribute || !t.hasAttribute('data-ed-name')) return;
+      var sec = t.closest('[data-g]'), g = draft.groups.filter(function (x) { return x.id === sec.getAttribute('data-g'); })[0];
+      if (g) g.name = t.value.trim().slice(0, 40);
+    });
+    box.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t.hasAttribute || !t.hasAttribute('data-ed-move') || !t.value) return;
+      var p = t.closest('[data-p]').getAttribute('data-p'), at = findItem(p), to = draft.groups.filter(function (x) { return x.id === t.value; })[0];
+      if (!at || !to) return;
+      at[0].items.splice(at[1], 1);
+      to.items.push(p);
+      render('[data-p="' + cssEsc(p) + '"] [data-ed-move]');
+      m3.toast('Moved to ' + groupName(to) + '.');
+    });
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-ed]') : null;
+      if (!b || b.disabled) return;
+      var ed = b.getAttribute('data-ed'), li = b.closest('[data-p]'), sec = b.closest('[data-g]');
+      var p = li ? li.getAttribute('data-p') : null, gid = sec ? sec.getAttribute('data-g') : null;
+      var gi = -1;
+      draft.groups.forEach(function (x, i) { if (x.id === gid) gi = i; });
+      if (ed === 'cancel') { close(); return; }
+      if (ed === 'save') {
+        m3.setNavLayout(result()).then(function (ok) {
+          m3.toast(ok ? 'Navigation saved.' : 'Saved in this browser only (the server did not take it).', { error: !ok });
+        });
+        close();
+        return;
+      }
+      if (ed === 'reset') {
+        m3.setNavLayout(null).then(function (ok) { m3.toast(ok ? 'Navigation reset to the default.' : 'Reset in this browser only.'); });
+        close();
+        return;
+      }
+      if (ed === 'add') {
+        var id = 'c' + Date.now().toString(36).slice(-6) + Math.floor(Math.random() * 1296).toString(36);
+        draft.groups.push({ id: id, name: window.__dashT ? window.__dashT('New category') : 'New category', custom: true, label: '', items: [] });
+        render('[data-g="' + id + '"] [data-ed-name]');
+        var inp = list.querySelector('[data-g="' + id + '"] [data-ed-name]');
+        if (inp) inp.select();
+        return;
+      }
+      if ((ed === 'gup' || ed === 'gdown') && gi >= 0) {
+        var to = ed === 'gup' ? gi - 1 : gi + 1;
+        if (to < 0 || to >= draft.groups.length) return;
+        var g = draft.groups.splice(gi, 1)[0];
+        draft.groups.splice(to, 0, g);
+        render('[data-g="' + cssEsc(gid) + '"] [data-ed="' + ed + '"]');
+        return;
+      }
+      if (ed === 'gdel' && gi >= 0) {
+        var gone = draft.groups.splice(gi, 1)[0];
+        gone.items.forEach(function (x) {
+          var home = draft.groups.filter(function (o) { return o.id === baseGroupOf(x); })[0] || draft.groups[0];
+          home.items.push(x);
+        });
+        render('[data-ed="add"]');
+        if (!list.contains(d.activeElement)) { var add = box.querySelector('[data-ed="add"]'); if (add) add.focus(); }
+        m3.toast('Category deleted. Its entries went back to their default category.');
+        return;
+      }
+      if (!p) return;
+      var at = findItem(p);
+      if (!at) return;
+      var sel = '[data-p="' + cssEsc(p) + '"] [data-ed="' + ed + '"]';
+      if (ed === 'up' || ed === 'down') {
+        var j = ed === 'up' ? at[1] - 1 : at[1] + 1;
+        if (j < 0 || j >= at[0].items.length) return;
+        at[0].items.splice(at[1], 1);
+        at[0].items.splice(j, 0, p);
+        render(sel);
+      } else if (ed === 'hide') {
+        var k = draft.hidden.indexOf(p);
+        if (k >= 0) draft.hidden.splice(k, 1); else draft.hidden.push(p);
+        render(sel);
+      } else if (ed === 'pin') {
+        var on = draft.rail[p] === 1 || (draft.rail[p] !== 0 && known[p].railDefault);
+        draft.rail[p] = on ? 0 : 1;
+        render(sel);
+      }
+    });
+    scrim.addEventListener('click', close);
+    d.addEventListener('keydown', onKey, true);
+    navEd = box;
+    render();
+    var first = box.querySelector('[data-ed-name]');
+    setTimeout(function () { try { (box.querySelector('[data-ed="save"]') || first).focus({ preventScroll: true }); } catch (_) { } }, 30);
+  }
+  m3.openNavEditor = openNavEditor;
   m3.themeFlip = function (e) {
     var next = m3.theme() === 'dark' ? 'light' : 'dark';
     /* On a page with its own theme the button flips that override (back to "auto" when it meets the global theme). */
@@ -1194,11 +1734,21 @@
     var route = doc.documentElement.getAttribute('data-m3-route') || '';
     de.setAttribute('data-m3-route', route);
     // Navigation and search index follow permission/feature changes without a full reload.
-    var sig = function (root) { return Array.prototype.map.call(root.querySelectorAll('[data-m3-nav]'), function (a) { return a.getAttribute('data-m3-nav'); }).join('|'); };
-    ['m3-rail', 'm3-drawer', 'm3-bottom'].forEach(function (id) {
+    var sig = function (root) { return Array.prototype.map.call(root.querySelectorAll('[data-m3-nav]'), function (a) { return a.getAttribute('data-m3-nav'); }).sort().join('|'); };
+    var navChanged = ['m3-rail', 'm3-drawer', 'm3-bottom'].some(function (id) {
       var cur = d.getElementById(id), nxt = doc.getElementById(id);
-      if (cur && nxt && sig(cur) !== sig(nxt)) cur.innerHTML = nxt.innerHTML;
+      return cur && nxt && sig(cur) !== sig(nxt);
     });
+    if (navChanged) {
+      ['m3-rail', 'm3-drawer', 'm3-bottom'].forEach(function (id) {
+        var cur = d.getElementById(id), nxt = doc.getElementById(id);
+        if (cur && nxt) cur.innerHTML = nxt.innerHTML;
+      });
+      var drw = d.getElementById('m3-drawer');
+      if (drw) drw.__m3prepared = 0;
+      navInit();
+      scanPseudo(d.getElementById('m3-nav') || d.body);
+    }
     var idx = d.getElementById('m3-index'), nidx = doc.getElementById('m3-index');
     if (idx && nidx && idx.textContent !== nidx.textContent) { idx.textContent = nidx.textContent; sData = null; }
     el.innerHTML = nc.innerHTML;
@@ -1265,7 +1815,8 @@
     if (u === cur && !opts.force) { return Promise.resolve(true); }
     return spaNav(u, opts.replace ? 'replace' : true, null, false);
   };
-  m3.reload = function () { return spaNav(location.pathname + location.search, 'replace', null, true); };
+  /* the hash (active tab of settings pages) survives a reload */
+  m3.reload = function () { return spaNav(location.pathname + location.search + location.hash, 'replace', null, true); };
   window.dashNavigate = spaNav;
   window.dashAnimateContent = function () { animPage(); };
   window.dashMotion = { progress: function (on) { routing(!!on); }, busy: function (b, on, h) { m3.busy(b, on, h); }, swap: function (a, f) { a(); if (f) f(); return true; } };
@@ -1281,6 +1832,7 @@
       if (a === 'fab') { e.preventDefault(); m3.toggleFab(); return; }
       if (a === 'theme') { e.preventDefault(); m3.themeFlip(e); return; }
       if (a === 'prefs') { e.preventDefault(); m3.openPrefs(act); return; }
+      if (a === 'nav-edit') { e.preventDefault(); openNavEditor(); return; }
       if (a === 'restart') { e.preventDefault(); m3.restart(); return; }
       if (a === 'stop') { e.preventDefault(); m3.stop(); return; }
       if (a === 'backup') { e.preventDefault(); m3.backup(); return; }
@@ -1290,6 +1842,8 @@
       if (a.indexOf('fab:') === 0) { e.preventDefault(); fabAction(a.slice(4)); return; }
       if (a === 'toast') { e.preventDefault(); m3.toast(act.getAttribute('data-m3-msg')); return; }
     }
+    var fold = t.closest('[data-m3-fold]');
+    if (fold) { e.preventDefault(); var fg = fold.closest('[data-m3-group]'); if (fg) m3.toggleNavGroup(fg.getAttribute('data-m3-group')); return; }
     var go = t.closest('[data-m3-go]');
     if (go) {
       var inner = t.closest('a[href],button,input,select,textarea,label,form');
@@ -1363,11 +1917,13 @@
     routing(true);
     var params = new URLSearchParams();
     data.forEach(function (v, k) { if (typeof v === 'string') params.append(k, v); });
+    /* fetch() never sees the fragment of a redirect, so the active tab (#hash) of the page is carried over by hand */
+    var keepPath = location.pathname, keepHash = location.hash;
     m3.post(params).then(function (r) {
       if (r.cancelled) return;
       if (!r.ok) throw new Error('HTTP ' + r.status);
       var finalUrl = r.url || location.href;
-      try { var fu = new URL(finalUrl, location.href); finalUrl = fu.pathname + fu.search + fu.hash; } catch (_) { }
+      try { var fu = new URL(finalUrl, location.href); finalUrl = fu.pathname + fu.search + (fu.hash || (fu.pathname === keepPath ? keepHash : '')); } catch (_) { }
       var hadMsg = !!r.msg;
       return spaNav(finalUrl, 'replace', r.html, true).then(function (navigated) {
         if (navigated === false) throw new Error('Navigation busy');
@@ -1523,15 +2079,48 @@
   };
 
   /* ---------- player skins ----------
-     Name-based services first (they resolve the real account skin even on offline-mode/proxied servers whose
-     UUIDs crafatar does not know), crafatar by UUID as the last resort. */
+     1. the panel's own /api/skins/skin: the skin the server shows (also skins applied by plugins on offline-mode
+        servers) or, for real online-mode accounts, Mojang's; served as data: URLs from the panel origin;
+     2. crafatar by UUID, only for real online-mode (version 4) UUIDs - offline-mode UUIDs are unknown there;
+     3. name-based services (they answer Steve for names they do not know, so they come last). */
+  function realUuid(u) { return /^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/i.test(String(u || '').replace(/-/g, '')); }
   function skinSources(name, uuid) {
-    var n = encodeURIComponent(String(name || '').trim()), u = encodeURIComponent(String(uuid || '').replace(/-/g, ''));
+    var n = encodeURIComponent(String(name || '').trim()), raw = String(uuid || '').replace(/-/g, ''), u = encodeURIComponent(raw);
     var skins = [], bodies = [];
+    if (u && realUuid(raw)) { skins.push('https://crafatar.com/skins/' + u); bodies.push('https://crafatar.com/renders/body/' + u + '?scale=8&overlay'); }
     if (n) { skins.push('https://mc-heads.net/skin/' + n, 'https://minotar.net/skin/' + n); bodies.push('https://mc-heads.net/body/' + n + '/300'); }
-    if (u) { skins.push('https://crafatar.com/skins/' + u); bodies.push('https://crafatar.com/renders/body/' + u + '?scale=8&overlay'); }
     return { skins: skins, bodies: bodies };
   }
+  var skinReq = {};
+  function skinApiOff(set) {
+    try { if (set) sessionStorage.setItem('dash.m3.skinapi', 'off'); return sessionStorage.getItem('dash.m3.skinapi') === 'off'; } catch (_) { return !!set; }
+  }
+  function okSkin(v) { return v && typeof v.skin === 'string' && v.skin.indexOf('data:image/png;base64,') === 0 ? v : null; }
+  function serverSkin(name, uuid) {
+    var u = String(uuid || '').replace(/-/g, '').toLowerCase(), n = String(name || '').trim();
+    if (!/^[0-9a-f]{32}$/.test(u)) u = '';
+    if (!u && !/^[.*]?[A-Za-z0-9_]{1,16}$/.test(n)) return Promise.resolve(null);
+    var key = u || 'n:' + n.toLowerCase();
+    if (skinReq[key]) return skinReq[key];
+    var cached = null;
+    try { cached = sessionStorage.getItem('dash.m3.skin:' + key); } catch (_) { }
+    if (cached != null) { try { return (skinReq[key] = Promise.resolve(okSkin(JSON.parse(cached)))); } catch (_) { } }
+    if (skinApiOff()) return Promise.resolve(null);
+    var q = (u ? 'uuid=' + u : '') + (u && n ? '&' : '') + (n ? 'name=' + encodeURIComponent(n) : '');
+    skinReq[key] = fetch(url('/api/skins/skin?' + q), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      .then(function (r) {
+        if (r.status === 401 || r.status === 403 || r.status === 404) { skinApiOff(true); return null; }
+        return r.ok ? r.json() : null;
+      })
+      .then(function (j) {
+        var v = j && j.ok ? okSkin({ skin: j.skin, face: j.face }) : null;
+        if (v) { try { sessionStorage.setItem('dash.m3.skin:' + key, JSON.stringify(v)); } catch (_) { } }
+        return v;
+      })
+      .catch(function () { return null; });
+    return skinReq[key];
+  }
+  m3.serverSkin = serverSkin;
   function firstLoadable(urls, cors) {
     return new Promise(function (resolve) {
       var i = 0;
@@ -1563,7 +2152,8 @@
       return firstLoadable(src.bodies, false).then(function (url) { if (url) { fb.src = url; fb.hidden = false; } return null; });
     }
     if (!c) return Promise.resolve(flat());
-    return Promise.all([waitForSkinview(), firstLoadable(src.skins, true)]).then(function (r) {
+    var skinUrl = serverSkin(opts.name, opts.uuid).then(function (v) { return v ? v.skin : firstLoadable(src.skins, true); });
+    return Promise.all([waitForSkinview(), skinUrl]).then(function (r) {
       if (!r[0] || !r[1] || !c.isConnected) return flat();
       try {
         var viewer = new skinview3d.SkinViewer({ canvas: c, width: opts.width || c.width, height: opts.height || c.height, skin: r[1] });
@@ -1582,11 +2172,15 @@
     $$('img[data-m3-head]', root).forEach(function (img) {
       if (img.__m3head) return;
       img.__m3head = 1;
-      var n = encodeURIComponent(img.getAttribute('data-m3-head') || ''), u = encodeURIComponent((img.getAttribute('data-m3-uuid') || '').replace(/-/g, ''));
+      var name = img.getAttribute('data-m3-head') || '', raw = (img.getAttribute('data-m3-uuid') || '').replace(/-/g, '');
+      var n = encodeURIComponent(name), u = encodeURIComponent(raw);
       var size = img.getAttribute('data-m3-size') || '64', urls = [];
+      if (u && realUuid(raw)) urls.push('https://crafatar.com/avatars/' + u + '?size=' + size + '&overlay');
       if (n) urls.push('https://mc-heads.net/avatar/' + n + '/' + size, 'https://minotar.net/helm/' + n + '/' + size);
-      if (u) urls.push('https://crafatar.com/avatars/' + u + '?size=' + size + '&overlay');
-      firstLoadable(urls, false).then(function (url) { if (url) { img.src = url; img.style.opacity = '1'; } else img.remove(); });
+      serverSkin(name, raw).then(function (v) {
+        if (v && v.face) { img.style.imageRendering = 'pixelated'; img.src = v.face; img.style.opacity = '1'; return; }
+        firstLoadable(urls, false).then(function (url) { if (url) { img.src = url; img.style.opacity = '1'; } else img.remove(); });
+      });
     });
   };
 
@@ -1732,13 +2326,32 @@
       d.body.insertBefore(a, d.body.firstChild);
     }
   }
+  // A page title that does not fit in one line gets a smaller size and may use two lines instead of being cut off.
+  function fitTitle() {
+    var box = d.getElementById('m3-headline');
+    if (!box || box.__m3fit) return;
+    box.__m3fit = 1;
+    var fit = function () {
+      var h = d.getElementById('m3-title');
+      if (!h) return;
+      h.classList.remove('is-long');
+      if (h.scrollWidth > h.clientWidth + 1) h.classList.add('is-long');
+    };
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(box);
+    new MutationObserver(fit).observe(box, { childList: true });
+    fit();
+  }
   function boot() {
+    fitTitle();
     scanPseudo(d.body);
     pinShell();
     landmarks();
     enhance(d);
     syncTabs(d);
     prefButton();
+    navInit();
+    applyAccent(m3.accent());
+    serverPrefs().then(function (j) { if (j) { accentFromServer(j); navFromServer(j); } });
     applyDensity();
     applyPageTheme();
     themeLabel(m3.theme());
@@ -1747,11 +2360,14 @@
     navActive();
     m3.heads(d);
     d.addEventListener('m3:live', function (e) { if (e.detail && e.detail.el) m3.heads(e.detail.el); });
-    d.addEventListener('m3:page', function () { enhance(d); syncTabs(d); apBadges(); closePrefs(false); applyPageTheme(); });
+    d.addEventListener('m3:page', function () { enhance(d); syncTabs(d); apBadges(); closePrefs(false); applyPageTheme(); applyFold(); });
     /* another tab changed the global theme, a page override or the density */
     window.addEventListener('storage', function (e) {
       if (e.key === 'dash.m3.theme' || e.key === PAGE_THEMES) applyPageTheme();
       else if (e.key && e.key.indexOf('dash.m3.density') === 0) { applyDensity(); syncPrefs(); }
+      else if (e.key && e.key === accentKey()) { applyAccent(m3.accent()); syncPrefs(); }
+      else if (e.key && e.key === navKey()) applyNav(readLayout());
+      else if (e.key && e.key === foldKey()) applyFold();
     });
     bindSearch();
     apRead();

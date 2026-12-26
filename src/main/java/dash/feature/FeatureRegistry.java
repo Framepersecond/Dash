@@ -57,12 +57,20 @@ public final class FeatureRegistry {
             dash.community.WhitelistApplyModule::new,
             dash.community.AppealsModule::new,
             dash.community.SupportModule::new,
+            dash.community.CooldownsModule::new,
             dash.chatmod.ChatModerationModule::new,
             dash.gdpr.GdprModule::new,
             dash.securitycheck.SecurityCheckModule::new,
             dash.qol.ConsoleToolsModule::new,
             dash.qol.PlayerBulkModule::new,
-            dash.qol.AnnouncementsModule::new
+            dash.qol.AnnouncementsModule::new,
+            dash.switches.CustomSwitchesModule::new,
+            dash.ui.UiPrefsModule::new,
+            dash.ui.SkinModule::new,
+            dash.playeredit.PlayerEditModule::new,
+            dash.playeredit.EntitiesModule::new,
+            dash.adm.SecModule::new,
+            dash.guide.GuideModule::new
     );
     // ====================================================================================================
 

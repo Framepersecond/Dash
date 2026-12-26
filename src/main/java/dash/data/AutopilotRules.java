@@ -171,7 +171,7 @@ public final class AutopilotRules {
             if (patternError != null) errors.add(patternError);
             levels = parseLevels(text(f, "levels"), errors);
             plugin = text(f, "plugin");
-            if (!PLUGIN.matcher(plugin).matches()) errors.add("The plugin filter may have up to 60 letters, digits, spaces and . _ - characters.");
+            if (!PLUGIN.matcher(plugin).matches()) errors.add(dash.web.Words.pick("The plugin filter may have up to 60 letters, digits, spaces and . _ - characters.", "The mod filter may have up to 60 letters, digits, spaces and . _ - characters."));
             Integer min = whole(f, "min_occurrences", 1, 1, 1000);
             if (min == null) errors.add("Minimum occurrences must be a whole number from 1 to 1000."); else minOccurrences = min;
             Integer win = whole(f, "window_minutes", DEFAULT_WINDOW_MINUTES, 1, 1440);
@@ -377,7 +377,7 @@ public final class AutopilotRules {
         String t = target == null ? "" : target.trim();
         switch (action) {
             case QUARANTINE_ARTIFACT -> {
-                if (t.isEmpty()) return "Name the plugin or mod file to quarantine, for example Example.jar.";
+                if (t.isEmpty()) return dash.web.Words.pick("Name the plugin or mod file to quarantine, for example Example.jar.", "Name the mod file to quarantine, for example Example.jar.");
                 if (t.length() > MAX_TARGET || !TARGET.matcher(t).matches() || t.contains("..")
                         || !t.toLowerCase(Locale.ROOT).endsWith(".jar")) {
                     return "The target must be a plain jar file name such as Example.jar.";

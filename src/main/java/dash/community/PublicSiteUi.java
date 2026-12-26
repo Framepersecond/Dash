@@ -13,36 +13,15 @@ public final class PublicSiteUi {
     private PublicSiteUi() {
     }
 
-    /** The landing page: the title, the tagline and a button per switched-on page. */
+    /** The landing page: the title, the tagline, a live status card and a tile per switched-on page (see {@link SitePage}). */
     public static String landing(PublicSite.Settings settings, List<PublicSite.Page> pages) {
-        String title = settings.title().isEmpty() ? "Server" : settings.title();
-        StringBuilder body = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:12px\">");
-        int shown = 0;
-        for (PublicSite.Page page : pages) {
-            if (page.on() && !page.key().endsWith("|report-path")) { // the report page needs a one-time link, so it is no landing button
-                body.append(M3.linkButton("tonal", icon(page.key()), page.label(), page.path(), null));
-                shown++;
-            }
+        StatusModule.Glance glance = null;
+        try {
+            glance = StatusModule.glance();
+        } catch (RuntimeException ignored) {
+            // the status card is a nicety: the page works without it
         }
-        if (shown == 0) {
-            body.append(PublicUi.notice("info", "No pages are published right now."));
-        }
-        body.append("</div>");
-        String lead = settings.tagline().isEmpty() ? "" : M3.esc(settings.tagline());
-        return PublicUi.page(title, PublicUi.card("public", "Server community", title, lead, body.toString(), 520));
-    }
-
-    private static String icon(String key) {
-        if (key.startsWith("whitelist")) {
-            return "how_to_reg";
-        }
-        if (key.startsWith("ban-")) {
-            return "gavel";
-        }
-        if (key.startsWith("public-support")) {
-            return "support_agent";
-        }
-        return "monitor_heart";
+        return SitePage.html(settings, pages, glance);
     }
 
     /** One row for the page with {@code key}: its full public address with copy and open buttons, or the hint to set the base URL. */
@@ -72,14 +51,18 @@ public final class PublicSiteUi {
         return b.toString();
     }
 
+    /** Where the address of the public pages is set and tested (a tab of the plugin settings). */
+    static final String ADDRESS_SETTINGS = "/plugin-settings#feature-community-status-address";
+
     private static String row(PublicSite site, PublicSite.Page page) {
-        String base = site.settings().baseUrl();
+        dash.feature.PublicAddress.Info info = site.addressInfo();
+        String base = info.address();
         StringBuilder b = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:6px;margin-top:8px\">")
                 .append("<div style=\"font-size:12px;color:var(--onv)\">Public address</div>");
         if (base.isEmpty()) {
             b.append("<div style=\"font-size:14px;color:var(--onv)\">The page is at <b>").append(M3.esc(page.path()))
-                    .append("</b>. The full address is not known yet: set the public base URL under Public website.</div>")
-                    .append("<div>").append(M3.linkButton("tonal", "settings", "Set the base URL", "/community-status#public-website", null)).append("</div>");
+                    .append("</b>. Dash learns the full address when you open this panel with your server's real address (not localhost).</div>")
+                    .append("<div>").append(M3.linkButton("tonal", "settings", "Address settings", ADDRESS_SETTINGS, null)).append("</div>");
         } else {
             String url = base + page.path();
             b.append("<div style=\"display:flex;gap:8px;align-items:center;flex-wrap:wrap\"><code style=\"flex:1 1 240px;min-width:0;overflow-wrap:anywhere;padding:10px 14px;border-radius:14px;background:var(--bg)\">")
@@ -87,6 +70,8 @@ public final class PublicSiteUi {
                     .append(M3.button("tonal", "content_copy", "Copy", "type=\"button\" data-m3-copy=\"" + M3.esc(url) + "\""))
                     .append(M3.linkButton("filled", "open_in_new", "Open", url, "target=\"_blank\" rel=\"noopener noreferrer\""))
                     .append("</div>");
+            b.append("<div style=\"font-size:13px;color:var(--onv)\">").append(info.source() == dash.feature.PublicAddress.Source.DETECTED ? "Detected automatically. " : "Set by you. ")
+                    .append("<a href=\"").append(ADDRESS_SETTINGS).append("\">Change or test the address</a></div>");
             if (!page.on()) {
                 b.append("<div style=\"font-size:13px;color:var(--onv)\">This page is switched off at the moment.</div>");
             }
@@ -106,7 +91,7 @@ public final class PublicSiteUi {
             return "<div style=\"display:flex;flex-direction:column;gap:8px\"><div style=\"color:var(--onv);font-size:14px\">" + M3.esc(state) + "</div>" + rows
                     + "<div>" + M3.linkButton("text", "tune", "Public website settings", "/community-status#public-website", null) + "</div></div>";
         }
-        if (dismissed || !s.baseUrl().isEmpty()) {
+        if (dismissed) {
             return "";
         }
         return "<div style=\"display:flex;flex-direction:column;gap:10px\"><div style=\"color:var(--onv);font-size:14px\">"
@@ -127,7 +112,8 @@ public final class PublicSiteUi {
                 : "Public website: not running (" + (site.lastError().isEmpty() ? "see the panel" : site.lastError()) + ").");
         for (PublicSite.Page page : site.pages()) {
             if (page.on()) {
-                out.add(page.label() + ": " + (s.baseUrl().isEmpty() ? page.path() + " (set public-site.base-url to show the full address)" : s.baseUrl() + page.path()));
+                String known = site.addressInfo().address();
+                out.add(page.label() + ": " + (known.isEmpty() ? page.path() + " (the full address is learned when the main admin opens the panel with the server's real address)" : known + page.path()));
             }
         }
         return out;
@@ -162,7 +148,6 @@ public final class PublicSiteUi {
                 .append(AdminUi.checkbox("site_also_panel", "Keep the public pages on the panel port as well", s.alsoOnPanel(), dis))
                 .append(AdminUi.input("site_title", "Site title (landing page and browser tab)", s.title(), 60, dis))
                 .append(AdminUi.input("site_tagline", "Short text below the title", s.tagline(), 200, dis))
-                .append(AdminUi.input("site_base_url", "Public base URL, for example https://paper.example.de (used in shared links)", s.baseUrl(), 160, dis))
                 .append("<div style=\"font-weight:600\">Page paths (one lower-case word, applied immediately)</div>");
         for (PublicSite.Page page : site.pages()) {
             b.append(AdminUi.input(pathField(page), page.label() + " (empty = " + page.defaultPath() + ")", page.path().equals(page.defaultPath()) ? "" : page.path(), 33, dis));
@@ -181,10 +166,9 @@ public final class PublicSiteUi {
             "Serve the public pages on their own port (public website)", "Port of the public website (1024-65535)",
             "Bind address (127.0.0.1 for a reverse proxy on this machine, 0.0.0.0 for everybody)",
             "Keep the public pages on the panel port as well", "Site title (landing page and browser tab)", "Short text below the title",
-            "Public base URL, for example https://paper.example.de (used in shared links)",
             "Page paths (one lower-case word, applied immediately)",
             "Put a reverse proxy in front for HTTPS and a domain, and add its address under trusted proxies in the panel settings so visitors are counted by their real address.",
-            "Save public website", "Public address", "Set the base URL", "Copy", "Open", "This page is switched off at the moment.",
+            "Save public website", "Public address", "Address settings", "Detected automatically. ", "Set by you. ", "Change or test the address", "Dash learns the full address when you open this panel with your server's real address (not localhost). ", "Copy", "Open", "This page is switched off at the moment.",
             "Public website settings", "Set up",
             "Give your players a website: a status page, whitelist applications, ban appeals and support tickets on their own port, without exposing this panel. It is off until you set it up.");
 }

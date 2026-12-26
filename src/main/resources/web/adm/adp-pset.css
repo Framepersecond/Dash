@@ -1,0 +1,18 @@
+/* plugin settings: a grouped side navigation instead of two rows of equal tabs */
+.adp-ps{display:grid;grid-template-columns:232px minmax(0,1fr);gap:16px;align-items:start}
+.adp-psnav{position:sticky;top:8px;display:flex;flex-direction:column;gap:14px;padding:12px;border-radius:30px;background:var(--scl)}
+.adp-psg{display:flex;flex-direction:column;gap:2px}
+.adp-psh{font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--onv);padding:2px 12px 4px}
+.adp-psnav button[data-ps-tab]{display:flex;align-items:center;gap:10px;height:44px;padding:0 12px;border:0;text-align:left;font-size:14px;font-weight:600;cursor:pointer;min-height:0;
+  background:transparent!important;color:var(--onv)!important;border-radius:16px!important;transition:background .2s,color .2s,border-radius .3s var(--exp)}
+.adp-psnav button[data-ps-tab]:hover{background:var(--sch)!important;color:var(--on)!important}
+.adp-psnav button[data-ps-tab][aria-selected=true]{background:var(--pc)!important;color:var(--opc)!important;border-radius:22px!important}
+.adp-psnav button .material-symbols-rounded{font-size:20px}
+.adp-ps-main{display:flex;flex-direction:column;gap:16px;min-width:0}
+@media(max-width:960px){
+  .adp-ps{grid-template-columns:minmax(0,1fr)}
+  .adp-psnav{position:static;flex-direction:row;overflow-x:auto;gap:6px;padding:8px;border-radius:28px;scrollbar-width:none}
+  .adp-psg{flex-direction:row;gap:4px}
+  .adp-psh{display:none}
+  .adp-psnav button[data-ps-tab]{flex:none;white-space:nowrap}
+}

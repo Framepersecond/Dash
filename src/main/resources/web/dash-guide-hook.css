@@ -1,0 +1,50 @@
+#dash-guide-help { width: 48px; height: 48px; border-radius: 24px; border: 0; background: transparent; color: var(--onv); display: grid; place-items: center; flex: none; text-decoration: none; transition: background .2s, color .2s; }
+#dash-guide-help:hover, #dash-guide-help:focus-visible { background: var(--sch); color: var(--p); }
+#dash-guide-help .material-symbols-rounded { font-size: 24px; }
+.dash-guide-hl { position: relative; border-radius: 16px; outline: 3px solid var(--p); outline-offset: 4px; animation: dashGuidePulse 1.4s ease-in-out infinite; }
+@keyframes dashGuidePulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--p) 55%, transparent); } 50% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--p) 0%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .dash-guide-hl { animation: none; } }
+#dash-guide-setup { height: 48px; padding: 0 18px 0 14px; border-radius: 24px; border: 0; background: var(--sc2); color: var(--osc2); display: inline-flex; align-items: center; gap: 8px; flex: none; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; transition: border-radius .2s, background .2s; }
+#dash-guide-setup:hover { background: var(--pc); color: var(--opc); }
+#dash-guide-setup:active { border-radius: 14px; }
+#dash-guide-setup .material-symbols-rounded { font-size: 22px; }
+.dash-tour { position: fixed; right: 24px; bottom: 24px; z-index: 60; width: min(400px, calc(100vw - 32px)); max-height: min(70vh, 560px); display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; box-sizing: border-box; border-radius: 28px; background: var(--sch); color: var(--on); box-shadow: 0 12px 40px rgba(0, 0, 0, .38); animation: dashTourIn .4s cubic-bezier(.2, 0, 0, 1); }
+@keyframes dashTourIn { from { opacity: 0; transform: translateY(16px); } }
+.dash-tour-head { display: flex; align-items: center; gap: 12px; }
+.dash-tour-head > .material-symbols-rounded { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; flex: none; background: var(--pc); color: var(--opc); font-size: 22px; }
+.dash-tour-what { flex: 1; min-width: 0; }
+.dash-tour-what small { display: block; font-size: 12px; line-height: 16px; color: var(--onv); }
+.dash-tour-what b { display: block; font-size: 15px; line-height: 20px; overflow-wrap: anywhere; }
+.dash-tour-x { width: 48px; height: 48px; margin: -4px -8px -4px 0; border: 0; border-radius: 24px; background: transparent; color: var(--onv); display: grid; place-items: center; flex: none; cursor: pointer; }
+.dash-tour-x:hover { background: var(--schh); }
+.dash-tour-bar { display: flex; gap: 4px; }
+.dash-tour-bar button { flex: 1; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
+.dash-tour-bar button::before { content: ""; display: block; height: 8px; border-radius: 4px; background: var(--olv); transition: background .2s; }
+.dash-tour-bar .is-past::before { background: color-mix(in srgb, var(--p) 55%, var(--olv)); }
+.dash-tour-bar .is-on::before { background: var(--p); }
+.dash-tour-body { overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.dash-tour-body h2 { margin: 0; font-size: 20px; line-height: 26px; outline: none; }
+.dash-tour-body p { margin: 0; font-size: 14px; line-height: 21px; color: var(--onv); overflow-wrap: anywhere; }
+.dash-tour-ok, .dash-tour-no { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 14px; font-size: 13px; line-height: 18px; background: var(--okc); color: var(--onokc); }
+.dash-tour-no { background: var(--warnc); color: var(--onwarnc); }
+.dash-tour-ok .material-symbols-rounded, .dash-tour-no .material-symbols-rounded { font-size: 20px; flex: none; }
+.dash-tour-hint { font-size: 12px; line-height: 16px; color: var(--onv); }
+.dash-tour-acts { display: flex; justify-content: flex-end; gap: 8px; }
+.dash-tour-acts button { min-height: 48px; padding: 0 22px; border: 0; border-radius: 24px; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+.dash-tour-acts .is-main { background: var(--p); color: var(--op); }
+.dash-tour-acts .is-main:active { border-radius: 14px; }
+.dash-tour-acts .is-text { background: transparent; color: var(--p); }
+.dash-tour button:focus-visible, #dash-guide-setup:focus-visible { outline: 3px solid var(--p); outline-offset: 2px; }
+@media (max-width: 900px) {
+  #dash-guide-setup { width: 48px; padding: 0; justify-content: center; }
+  #dash-guide-setup b { display: none; }
+  .dash-tour { left: 8px; right: 8px; width: auto; bottom: calc(80px + env(safe-area-inset-bottom)); max-height: 46vh; padding: 14px 16px; gap: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .dash-tour { animation: none; } }
+/* The extra button needs room: the page title wins over the status chip until the window is really wide. */
+@media (max-width: 1679px) { #m3-header:has(#dash-guide-setup) #m3-chip { display: none !important; } }
+/* Phone: the initials badge is only decoration, the title needs the space more. */
+@media (max-width: 720px) {
+  #m3-header:has(#dash-guide-setup) #m3-avatar { display: none !important; }
+  #m3-header:has(#dash-guide-setup) #m3-title { font-size: 17px !important; line-height: 20px !important; }
+}

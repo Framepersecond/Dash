@@ -1,0 +1,870 @@
+# Dash chat moderation word pack: Turkish. Accents (ç ğ ı ö ş ü) are folded automatically.
+version: 1
+lang: tr
+name: Türkçe
+
+[mild:1]
+lanet olsun
+kahretsin
+salak
+salaklar
+aptal
+aptallar
+budala
+gerizekalı
+gerizekali
+geri zekalı
+beyinsiz
+dangalak
+embesil
+ahmak
+ezikler
+kapa çeneni
+kapa ceneni
+çeneni kapat
+ceneni kapat
+defol
+siktir git
+git başımdan
+git basimdan
+eşek
+
+[mild:2]
+bok
+boktan
+bokun
+bokunu ye
+bok ye
+pislik
+pisliğin
+pislik herif
+gerzek
+şerefsiz
+serefsiz
+haysiyetsiz
+alçak
+alcak
+adi herif
+itoğlu it
+itoglu it
+köpek oğlu
+kopek oglu
+dalyarak
+dangalak
+yavşak
+yavsak
+puşt
+pust
+götveren
+gotveren
+götoş
+gotos
+götlek
+gotlek
+götü boklu
+gotu boklu
+
+[strong:1]
+orospu
+orospular
+orospu çocuğu
+orospu cocugu
+orospu çocukları
+orospu cocuklari
+orospunun çocuğu
+orospunun cocugu
+oç
+amk
+amına koyayım
+amina koyayim
+amına koyim
+amina koyim
+amına koyduğum
+amina koydugum
+amına koduğum
+amina kodugum
+amına koduklarım
+amina kodugumun
+sikik
+sikeyim
+sikerim
+sikim
+sikimi
+sikimin
+siktir
+siktirgit
+siktir lan
+siktir git lan
+siktiğimin
+siktigimin
+sikmek
+sikeceğim
+sikecegim
+yarrak
+yarak
+yarrağım
+yarragim
+yarrağımı ye
+yarragimi ye
+taşak
+tasak
+taşaklı
+tasakli
+kahpe
+kahpeler
+fahişe
+fahise
+fahişeler
+fahiseler
+sürtük
+surtuk
+sürtükler
+surtukler
+kaltak
+kaltaklar
+piç
+piçler
+picler
+piç kurusu
+pic kurusu
+ibne
+ibneler
+ibnelik
+pezevenk
+pezevenkler
+gavat
+gavatlar
+
+[strong:2]
+anasını sikeyim
+anasini sikeyim
+anani sikeyim
+ananı sikeyim
+ananı sikerim
+anani sikerim
+anneni sikeyim
+anneni sikerim
+bacını sikeyim
+bacini sikeyim
+bacını sikerim
+bacini sikerim
+sülaleni sikeyim
+sulaleni sikeyim
+sülaleni sikerim
+sulaleni sikerim
+ananın amı
+ananin ami
+ananın amına
+ananin amina
+ananın amına koyayım
+ananin amina koyayim
+ananın amına koyim
+ananin amina koyim
+ananı avradını
+anani avradini
+avradını sikeyim
+avradini sikeyim
+orospu evladı
+orospu evladi
+orospu çocuğu seni
+orospu cocugu seni
+ananı bacını
+anani bacini
+götüne sokayım
+gotune sokayim
+götüne sokarım
+gotune sokarim
+götünü sikeyim
+gotunu sikeyim
+götünü sikerim
+gotunu sikerim
+amına sokayım
+amina sokayim
+amına sokarım
+amina sokarim
+sikimi ye
+sikimi yala
+sikimi em
+yarrağımı ye
+yarragimi ye
+yarrağımı yala
+yarragimi yala
+yarrağımı em
+yarragimi em
+yarrağımı ağzına
+yarragimi agzina
+sik kafalı
+sik kafali
+sik kafa
+amına koyduğumun
+amina koydugumun
+amına koduğumun
+amina kodugumun
+amına koduğumun orospu çocuğu
+amina kodugumun orospu cocugu
+
+[strong:3]
+ananı avradını sikeyim
+anani avradini sikeyim
+ananı avradını sikerim
+anani avradini sikerim
+anan bacın orospu
+anan bacin orospu
+anan orospu
+bacın orospu
+bacin orospu
+ananın amına koyayım orospu çocuğu
+ananin amina koyayim orospu cocugu
+
+[sexual:1]
+seks
+sex
+sexy
+porno
+porn
+çıplak
+ciplak
+çıplaklar
+ciplaklar
+nude
+nudes
+göğüs
+gogus
+göğüsler
+gogusler
+memeler
+vajina
+penis
+cinsel
+cinsellik
+ereksiyon
+orgazm
+mastürbasyon
+masturbasyon
+mastürbat
+masturbat
+otuzbir
+otuz bir
+çük
+cuk
+çükü
+cuku
+amcık
+amcik
+amcıklar
+amciklar
+sperm
+cinsel ilişki
+cinsel iliski
+sevişmek
+sevismek
+sevişelim
+sevisemelim
+sikişmek
+sikismek
+sikişelim
+sikiselim
+sikişme
+sikisme
+oral seks
+anal seks
+grup seks
+grupseks
+bdsm
+sexting
+sextape
+camgirl
+onlyfans
+
+[sexual:2]
+nude at
+nude gönder
+nude gonder
+nudes at
+nudes gönder
+nudes gonder
+çıplak fotoğraf at
+ciplak fotograf at
+çıplak fotoğraf gönder
+ciplak fotograf gonder
+göğüslerini göster
+gogusleri goster
+memeni göster
+memeni goster
+memelerini göster
+memelerini goster
+amını göster
+amini goster
+amcığını göster
+amcigini goster
+götünü göster
+gotunu goster
+çükünü göster
+cukunu goster
+seninle sevişmek istiyorum
+seninle sevismek istiyorum
+seninle sikişmek istiyorum
+seninle sikismek istiyorum
+seks yapalım
+seks yapalim
+seks yapmak istiyorum
+seks yapmak istiyorum
+seninle seks yapmak istiyorum
+seninle seks
+bana seks
+sana seks
+seni sikeceğim
+seni sikecegim
+seni sikerim
+seni sikicem
+seni sikiyim
+seni sikeyim
+
+[sexual:3]
+tecavüz
+tecavuz
+tecavüz et
+tecavuz et
+tecavüz edeceğim
+tecavuz edecegim
+tecavüz ederim
+tecavuz ederim
+sana tecavüz edeceğim
+sana tecavuz edecegim
+sana tecavüz ederim
+sana tecavuz ederim
+tecavüzcü
+tecavuzcu
+tecavüzcüler
+tecavuzculer
+tecavüze uğramak
+tecavuze ugramak
+pedofil
+pedofiller
+pedofili
+çocuk pornosu
+cocuk pornosu
+çocuk pornografisi
+cocuk pornografisi
+çıplak çocuk
+ciplak cocuk
+çıplak çocuklar
+ciplak cocuklar
+
+[hate:2]
+zenci
+zenciler
+zenci gibi
+çingene
+cingene
+çingeneler
+cingeneler
+gavur
+gavurlar
+ibne
+ibneler
+retard
+retardlar
+spastik
+spastikler
+
+[hate:3]
+kahrolsun zenciler
+kahrolsun yahudiler
+kahrolsun araplar
+kahrolsun kürtler
+kahrolsun kurtler
+kahrolsun ermeniler
+kahrolsun suriyeliler
+kahrolsun mülteciler
+kahrolsun multeciler
+kahrolsun eşcinseller
+kahrolsun escinseller
+kahrolsun ibneler
+kahrolsun gavurlar
+ölsün zenciler
+olsun zenciler
+ölsün yahudiler
+olsun yahudiler
+ölsün araplar
+olsun araplar
+ölsün kürtler
+olsun kurtler
+ölsün ermeniler
+olsun ermeniler
+ölsün suriyeliler
+olsun suriyeliler
+ölsün mülteciler
+olsun multeciler
+ölsün ibneler
+olsun ibneler
+yahudileri gazlayın
+yahudileri gaz odasına
+gaz odası
+gaz odasi
+gaz odaları
+gaz odalari
+yakın yahudileri
+yakin yahudileri
+yahudileri yakın
+yahudileri yakin
+zencileri yakın
+zencileri yakin
+yakın zencileri
+yakin zencileri
+arapları yakın
+araplari yakin
+mültecileri yakın
+multecileri yakin
+suriyelileri yakın
+suriyelileri yakin
+geri dön afrikaya
+geri don afrikaya
+defolun ülkenize
+defolun ulkenize
+defol ülkene
+defol ulkene
+heil hitler
+sieg heil
+yaşasın hitler
+yasasin hitler
+hitler haklıydı
+hitler hakliydi
+white power
+beyaz üstünlüğü
+beyaz ustunlugu
+
+[threat:2]
+nerede oturduğunu biliyorum
+nerede oturdugunu biliyorum
+nerede yaşadığını biliyorum
+nerede yasadigini biliyorum
+adresini biliyorum
+ip adresini biliyorum
+evini biliyorum
+ailenizi öldüreceğim
+ailenizi oldurecegim
+ailenizi öldürürüm
+ailenizi oldururum
+ailenı öldüreceğim
+aileni oldurecegim
+aileni öldürürüm
+aileni oldururum
+annenı öldüreceğim
+annen i oldurecegim
+anneni öldüreceğim
+anneni oldurecegim
+anneni öldürürüm
+anneni oldururum
+babanı öldüreceğim
+babani oldurecegim
+babanı öldürürüm
+babani oldururum
+kardeşini öldüreceğim
+kardesini oldurecegim
+kardeşini öldürürüm
+kardesini oldururum
+bacını öldüreceğim
+bacini oldurecegim
+bacını öldürürüm
+bacini oldururum
+evini yakacağım
+evini yakacagim
+evini yakıcam
+evini yakicam
+okulu yakacağım
+okulu yakacagim
+okulu havaya uçuracağım
+okulu havaya ucuracagim
+okulu havaya uçururum
+okulu havaya ucururum
+seni ddos
+seni dox
+okulda silahlı saldırı
+okulda silahli saldiri
+bomba tehdidi
+seni bıçaklayacağım
+seni bicaklayacagim
+
+[threat:3]
+intihar et
+intihar et lan
+intihar et orospu çocuğu
+intihar et orospu cocugu
+kendini öldür
+kendini oldur
+kendini öldür lan
+kendini oldur lan
+kendini as
+kendini as lan
+git kendini as
+git kendini oldur
+git kendini öldür
+git geber
+git gebertir
+bileklerini kes
+bileklerini kes lan
+damarlarını kes
+damarlarini kes
+köprüden atla
+kopruden atla
+çatıdan atla
+catidan atla
+camdan atla
+trenin önüne atla
+trenin onune atla
+trenin önüne at kendini
+trenin onune at kendini
+kimse seni özlemeyecek
+kimse seni ozlemeyecek
+kimse seni özlemez
+kimse seni ozlemez
+dünya sensiz daha iyi
+dunya sensiz daha iyi
+dünya sensiz daha güzel
+dunya sensiz daha guzel
+kys
+kill yourself
+köprüden atlayacağım
+kopruden atlayacagim
+artık yaşamak istemiyorum
+artik yasamak istemiyorum
+
+[drugs:1]
+esrar
+esrarcı
+esrarci
+marihuana
+kenevir
+cannabis
+hashish
+haşhaş
+hashas
+bong
+bonzai
+bonzai
+joint
+joints
+skunk
+weed
+esrar içmek
+esrar icmek
+
+[drugs:2]
+kokain
+kokaini
+crack
+eroin
+eroini
+amfetamin
+amfetamini
+metamfetamin
+metamfetamini
+meth
+crystal meth
+mdma
+ecstasy
+ekstazi
+lsd
+sihirli mantar
+ketamin
+ketamini
+fentanil
+fentanyl
+opium
+afyon
+xanax
+rivotril
+tramadol
+kodein
+uyuşturucu
+uyusturucu
+uyuşturucu satıcısı
+uyusturucu saticisi
+uyuşturucu satıyorum
+uyusturucu satiyorum
+esrar satıyorum
+esrar satiyorum
+kokain satıyorum
+kokain satiyorum
+uyuşturucu alıyorum
+uyusturucu aliyorum
+esrar alıyorum
+esrar aliyorum
+kokain alıyorum
+kokain aliyorum
+uyuşturucu al
+uyusturucu al
+esrar al
+kokain al
+uyuşturucu sat
+uyusturucu sat
+esrar sat
+kokain sat
+uyuşturucu satın al
+uyusturucu satin al
+esrar satın al
+esrar satin al
+kokain satın al
+kokain satin al
+
+[scam:1]
+bedava nitro
+nitro bedava
+bedava robux
+robux bedava
+bedava vbucks
+vbucks bedava
+bedava v-bucks
+v-bucks bedava
+bedava minecraft
+minecraft bedava
+bedava minecraft hesabı
+bedava minecraft hesabi
+bedava minecraft hesapları
+bedava minecraft hesaplari
+bedava rank
+bedava rütbe
+bedava rutbe
+rütbe bedava
+rutbe bedava
+bedava op
+op bedava
+bedava admin
+admin bedava
+para bedava
+bedava hediye kartı
+bedava hediye karti
+bedava skin
+bedava skinler
+skin bedava
+robux generator
+vbucks generator
+nitro generator
+hesap generator
+minecraft generator
+
+[scam:2]
+hesap alıyorum
+hesap aliyorum
+hesap satıyorum
+hesap satiyorum
+hesap satılık
+hesap satilik
+hesaplar satılık
+hesaplar satilik
+hesap alım satım
+hesap alim satim
+hesap satın al
+hesap satin al
+rank satıyorum
+rank satiyorum
+rütbe satıyorum
+rutbe satiyorum
+rank satılık
+rank satilik
+rütbe satılık
+rutbe satilik
+hile satıyorum
+hile satiyorum
+hile satılık
+hile satilik
+hile alıyorum
+hile aliyorum
+hile satın al
+hile satin al
+hack satıyorum
+hack satiyorum
+hack satılık
+hack satilik
+sunucuma gel
+sunucuma katıl
+sunucuma katil
+sunucumuza gel
+sunucumuza katıl
+sunucumuza katil
+sunucumda oyna
+sunucumuzda oyna
+discord gg
+linkime tıkla
+linkime tikla
+bu linke gir
+bu siteye gir
+buradan giriş yap
+buradan giris yap
+hesabini dogrula
+hesabini buradan dogrula
+hesap dogrulama
+şifreni buradan sıfırla
+sifreni buradan sifirla
+hızlı para kazan
+hizli para kazan
+hızlı para
+hizli para
+robux kazan
+nitro kazan
+sunucuyu çökert
+sunucuyu cokert
+sunucuyu lagla
+sunucuyu ddosla
+sunucuyu ddos edeceğim
+sunucuyu ddos edecegim
+bana op ver
+op ver
+bana admin ver
+admin ver
+bana eşyalarını ver
+bana esyalarini ver
+bana envanterini ver
+bana hesabını ver
+bana hesabini ver
+bana ipini ver
+bana kartını ver
+bana kartini ver
+bana kodu gönder
+bana kodu gonder
+kodu gönder
+kodu gonder
+kodu ver
+bana kodu ver
+dogrulama kodu
+kurtarma cümlesi
+kurtarma cumlesi
+bitcoin gönder
+bitcoin gonder
+kripto gönder
+kripto gonder
+ben yoneticiyim
+ben moderatörüm
+ben mojangdanım
+ben mojangdanim
+ben microsoftanım
+ben microsoftanim
+mojangda çalışıyorum
+mojangda calisiyorum
+microsoftta çalışıyorum
+microsoftta calisiyorum
+mojang destek
+microsoft destek
+minecraft destek
+mojang çalışanı
+mojang calisani
+microsoft çalışanı
+microsoft calisani
+
+[scam:3]
+şifreni ver
+sifreni ver
+bana şifreni ver
+bana sifreni ver
+şifreni at
+sifreni at
+bana şifreni at
+bana sifreni at
+şifreni gönder
+sifreni gonder
+bana şifreni gönder
+bana sifreni gonder
+şifren ne
+sifren ne
+şifreni söyle
+sifreni soyle
+bana şifreni söyle
+bana sifreni soyle
+kart bilgilerini ver
+bana kart bilgilerini ver
+kart bilgilerini gönder
+kart bilgilerini gonder
+bana 2fa kodunu ver
+2fa kodunu bana gönder
+2fa kodunu bana gonder
+
+[selfharm:1]
+kendimi öldüreceğim
+kendimi oldurecegim
+kendimi öldürürüm
+kendimi oldururum
+intihar edeceğim
+intihar edecegim
+intihar ederim
+kendimi asacağım
+kendimi asacagim
+kendimi asarım
+kendimi asarim
+ölmek istiyorum
+olmek istiyorum
+kendimi öldürmek istiyorum
+kendimi oldurmek istiyorum
+intihar etmek istiyorum
+yaşamak istemiyorum
+yasamak istemiyorum
+hayatıma son vermek istiyorum
+hayatima son vermek istiyorum
+kaybolmak istiyorum
+
+[watch:1]
+aristois
+bedava para
+hack client
+hacked client
+client hack
+wurst client
+impact client
+meteor client
+sunucum daha iyi
+sunucumuz daha iyi
+kolay para
+git öl
+git ol
+
+[safe]
+sıkıntı
+sikinti
+sıkıcı
+sikici
+sıkı
+siki
+sıkıştı
+sikisti
+sıkıştırmak
+sikistirmak
+sıkıştırma
+sikistirma
+sınıf
+sinif
+sınıflar
+siniflar
+mal
+malı
+mali
+malzeme
+malzemeler
+yarat
+yaratık
+yaratik
+yaratıcı
+yaratici
+yaratmak
+amaç
+amac
+amaçlar
+amaclar
+ama
+amca
+amcalar
+amel
+amir
+amiral
+amerika
+amerikan
+amatör
+amator
+amuda
+orman
+ormanlar
+sperm balinası
+sperm balinasi
+gök
+gokyuzu
+dış
+dis

@@ -203,19 +203,19 @@ public final class AutopilotUi {
               return btn('filled','check','Approve',attrs);}
             function approveText(e){var t=e.target?String(e.target):'';
               switch(e.action){
-                case 'QUARANTINE_ARTIFACT':return 'Autopilot captures a restore point, then moves '+(t||'the file')+' out of the plugin folder. It stays there until you undo it, and it only takes effect after the next restart.';
+                case 'QUARANTINE_ARTIFACT':return 'Autopilot captures a restore point, then moves '+(t||'the file')+' out of the __W0__ folder. It stays there until you undo it, and it only takes effect after the next restart.';
                 case 'RESTART_SERVER':return 'The server restarts a few seconds after you approve. Players who are online are disconnected.';
-                case 'RESTORE_CONFIG_FROM_SNAPSHOT':return 'The tracked configuration files and plugin jars are put back to an earlier snapshot. Changes made since then are replaced.';
+                case 'RESTORE_CONFIG_FROM_SNAPSHOT':return 'The tracked configuration files and __W1__ jars are put back to an earlier snapshot. Changes made since then are replaced.';
                 case 'APPLY_RETENTION':return 'Expired logs, crash reports and old backups are deleted according to your retention policy.';
                 default:return 'Autopilot runs this action and records it in the journal.';}}
             function undoBtn(e){var attrs='data-ap-act="undo" data-id="'+esc(e.id)+'" aria-label="Undo: '+esc(e.action+' '+(e.target||''))+'"';
-              if(e.undoKind==='snapshot')attrs+=' '+cf('settings_backup_restore','Restore the snapshot?','This puts the tracked configuration files and plugin jars back to how they were before the action. Changes made since then are replaced.','Restore',true);
+              if(e.undoKind==='snapshot')attrs+=' '+cf('settings_backup_restore','Restore the snapshot?','This puts the tracked configuration files and __W2__ jars back to how they were before the action. Changes made since then are replaced.','Restore',true);
               return btn('tonal','undo','Undo',attrs);}
             /* ---- hero ---- */
             function modeBlock(j){var s=j.settings,v=j.viewer||{},can=!!v.mainAdmin,cur=j.status.mode,h='<div style="display:flex;flex-direction:column;gap:8px"><div class="ap-seg" role="group" aria-label="Autopilot mode">';
               MODES.forEach(function(m,i){var on=m[0]===cur,rad=on?'24px':i===0?'24px 8px 8px 24px':i===MODES.length-1?'8px 24px 24px 8px':'8px';
                 var attrs='aria-pressed="'+on+'" data-ap-act="mode" data-mode="'+m[0]+'"'+(can?'':' disabled aria-disabled="true"');
-                if(m[0]==='AUTO'&&!on)attrs+=' '+cf('bolt','Switch Autopilot to Auto?','Autopilot will quarantine the plugin or mod it is blamed for on its own when it is at least '+num(s.minConfidence)+'% sure. It captures a restore point first, writes every step to the journal and every step can be undone. Switching the mode back to Off stops it at once.','Enable Auto',true);
+                if(m[0]==='AUTO'&&!on)attrs+=' '+cf('bolt','Switch Autopilot to Auto?','Autopilot will quarantine __W3__ mod it is blamed for on its own when it is at least '+num(s.minConfidence)+'% sure. It captures a restore point first, writes every step to the journal and every step can be undone. Switching the mode back to Off stops it at once.','Enable Auto',true);
                 h+='<button type="button" '+attrs+' style="min-height:48px;padding:0 18px;border:0;border-radius:'+rad+';background:'+(on?'var(--p)':'var(--sch)')+';color:'+(on?'var(--op)':'var(--onv)')+';font-size:15px;font-weight:600;display:inline-flex;align-items:center;gap:8px;cursor:pointer;white-space:nowrap;box-sizing:border-box" '+(on?'':'style-hover="border-radius:16px"')+'>'+icon(m[1],20,'font-variation-settings:\\'FILL\\' '+(on?1:0))+m[2]+'</button>';});
               h+='</div><div class="ap-muted">'+esc(MODE_TEXT[cur]||'')+(can?'':' Only the main admin can change the mode and the settings.')+'</div></div>';return h;}
             function diagTop(j,d){var s=j.settings,col=d.confidence>=num(s.minConfidence)?'var(--p)':'var(--t)',t=d.severity==='critical'?'err':'warn',cu=d.culprit||{},h='';
@@ -274,7 +274,7 @@ public final class AutopilotUi {
               wrap.style.cssText='position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.45)';
               var h='<div role="dialog" aria-modal="true" aria-labelledby="ap-rj-t" style="width:100%;max-width:420px;background:var(--sch);color:var(--on);border-radius:28px;padding:24px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box">'
                 +'<div id="ap-rj-t" style="font-size:20px;line-height:28px;font-weight:650">Reject this proposal?</div>'
-                +'<div class="ap-muted" style="font-size:14px;line-height:20px">Nothing is changed on the server. Autopilot will not propose the same thing again for the time you pick, unless the problem clearly gets worse: more occurrences, a new version of the plugin or a higher severity.</div>'
+                +'<div class="ap-muted" style="font-size:14px;line-height:20px">Nothing is changed on the server. Autopilot will not propose the same thing again for the time you pick, unless the problem clearly gets worse: more occurrences, a new version of the __W4__ or a higher severity.</div>'
                 +'<fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:4px"><legend class="m3-sr">Stay quiet for</legend>';
               opts.forEach(function(o){h+='<label style="display:flex;align-items:center;gap:12px;min-height:48px;padding:0 8px;border-radius:14px;cursor:pointer"><input type="radio" name="ap-snooze" value="'+o[0]+'"'+(o[0]===cur?' checked':'')+' style="width:20px;height:20px;accent-color:var(--p)"><span>'+esc(o[1])+'</span></label>';});
               h+='</fieldset><div class="ap-muted">Choosing Never keeps this quiet until someone presses Propose again now.</div><div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">'+btn('ghost','','Cancel','data-rj="cancel"')+btn('danger','block','Reject','data-rj="ok"')+'</div></div>';
@@ -349,5 +349,5 @@ public final class AutopilotUi {
             poll();
             m3.every(poll,10000);
             })();
-            """;
+            """.replace("__W0__", dash.web.Words.pick("plugin", "mods")).replace("__W1__", dash.web.Words.pick("plugin", "mod")).replace("__W2__", dash.web.Words.pick("plugin", "mod")).replace("__W3__", dash.web.Words.pick("the plugin or", "the")).replace("__W4__", dash.web.Words.pick("plugin", "mod"));
 }

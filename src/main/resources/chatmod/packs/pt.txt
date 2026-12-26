@@ -1,0 +1,741 @@
+# Dash chat moderation word pack: Portuguese (Portugal and Brazil). Accents are folded automatically.
+version: 1
+lang: pt
+name: Português
+
+[mild:1]
+idiota
+idiotas
+estúpido
+estupido
+estúpida
+estupida
+imbecil
+imbecis
+otário
+otario
+trouxa
+babaca
+babacas
+
+[mild:2]
+merda
+merdas
+merdoso
+porra
+caralho
+cacete
+foda-se
+fodase
+foda se
+fode
+filho da mãe
+filho da mae
+desgraçado
+desgracado
+desgraçada
+desgracada
+safado
+safada
+sacana
+canalha
+cretino
+cretina
+vai à merda
+vai a merda
+vai tomar no cu
+vai pra puta que pariu
+vai se foder
+vai te foder
+vai se lascar
+vai pro inferno
+cuzão
+cuzao
+cuzona
+arrombado
+arrombada
+bosta
+cagar
+cala a boca
+
+[strong:1]
+puta
+putas
+putinha
+puto
+putos
+vadia
+vadias
+piranha
+piranhas
+prostituta
+prostitutas
+filho da puta
+filhos da puta
+filha da puta
+fdp
+corno
+cornos
+viado
+viados
+bicha
+bichas
+boiola
+boiolas
+veado
+veados
+paneleiro
+paneleiros
+maricas
+buceta
+bucetas
+xoxota
+xana
+piroca
+pirocas
+caralhos
+punheta
+punheteiro
+cabrão
+cabrao
+vagabunda
+pqp
+crl
+boceta
+
+[strong:2]
+chupa meu pau
+chupa minha rola
+chupa minha pica
+chupa meu cacete
+chupa o meu pau
+chupa a minha pica
+chupa a minha rola
+mama na minha rola
+mama no meu pau
+mama no meu cacete
+vai chupar
+vai se foder seu
+vai se foder filho da puta
+filho de uma puta
+filho da puta do caralho
+sua mãe é puta
+sua mae e puta
+tua mãe é puta
+tua mae e puta
+tua mãe a puta
+tua mae a puta
+sua irmã é puta
+sua irma e puta
+tua irmã é puta
+tua irma e puta
+enfia no cu
+enfia no teu cu
+enfia no seu cu
+come merda
+come o meu cu
+come meu cu
+come-te
+foda-te
+fode-te
+vai-te foder
+vai-te lixar
+vai para o caralho
+vai pro caralho
+vai para a puta que pariu
+
+[strong:3]
+filho de uma grande puta
+filho da grandissima puta
+tua mãe a grande puta
+tua mae a grande puta
+sua mãe a grande puta
+sua mae a grande puta
+
+[sexual:1]
+sexo
+sexy
+pornô
+porno
+pornos
+pornografia
+nudes
+vagina
+pénis
+penis
+ereção
+erecao
+orgasmo
+masturbação
+masturbacao
+masturbar
+bronha
+bronhas
+sêmen
+semen
+esperma
+tesão
+tesao
+foder
+fodendo
+transar
+transando
+trepar
+trepando
+trepada
+punhetar
+siririca
+boquete
+boquetes
+anal
+
+[sexual:2]
+manda nudes
+manda as nudes
+manda tuas nudes
+manda teus nudes
+me manda nudes
+envia nudes
+envia as nudes
+mostra os peitos
+mostra as tetas
+mostra a buceta
+mostra o pau
+mostra o cu
+mostra a pica
+quero te foder
+quero foder
+quero foder contigo
+quero transar
+quero transar contigo
+vamos foder
+vamos transar
+vou te foder
+vou te comer
+te como
+te fodo
+chupa
+chupa-me
+chupa me
+faz um boquete
+faz-me um boquete
+gangbang
+bdsm
+sexting
+sextape
+camgirl
+onlyfans
+sexo comigo
+sexo contigo
+
+[sexual:3]
+estupro
+estuprar
+estuprador
+estupradores
+estuprada
+estuprado
+vou te estuprar
+vou estuprar
+te estupro
+violar
+violador
+violadores
+vou te violar
+pedófilo
+pedofilo
+pedófila
+pedofila
+pedófilos
+pedofilos
+pedofilia
+pornografia infantil
+porno infantil
+crianças nuas
+criancas nuas
+
+[hate:2]
+preto de merda
+pretos de merda
+preta de merda
+negro de merda
+negros de merda
+crioulo
+crioulos
+neguinho
+neguinha
+negão
+negao
+sujo preto
+sujos pretos
+sujo negro
+sujos negros
+judeu de merda
+judeus de merda
+sujo judeu
+sujos judeus
+árabe de merda
+arabe de merda
+sujo árabe
+sujo arabe
+chinês de merda
+chines de merda
+baiano de merda
+nordestino de merda
+cigano de merda
+ciganos de merda
+viado de merda
+bicha de merda
+boiola de merda
+paneleiro de merda
+sapatão
+sapatao
+sapatões
+sapatoes
+traveco
+travecos
+retardado
+retardada
+retardados
+retardadas
+mongolóide
+mongoloide
+
+[hate:3]
+preto de merda
+pretos de merda
+negro de merda
+negros de merda
+macaco de merda
+macacos de merda
+sieg heil
+heil hitler
+viva hitler
+hitler tinha razão
+hitler tinha razao
+morte aos judeus
+morte aos pretos
+morte aos negros
+morte aos árabes
+morte aos arabes
+morte aos gays
+morte aos viados
+morte aos homossexuais
+morte aos imigrantes
+queimem os judeus
+queimar os judeus
+gasear os judeus
+câmara de gás
+camara de gas
+câmaras de gás
+camaras de gas
+volta para a áfrica
+volta pra áfrica
+volta para a africa
+volta pra africa
+volta para o teu país
+volta para o seu país
+volta pro seu país
+white power
+supremacia branca
+
+[threat:2]
+sei onde moras
+sei onde você mora
+sei onde voce mora
+sei onde vives
+sei onde tu moras
+sei onde vocês moram
+sei onde voces moram
+conheço o teu endereço
+conheco o teu endereco
+conheço o seu endereço
+conheco o seu endereco
+vou matar a tua família
+vou matar a tua familia
+vou matar a sua família
+vou matar a sua familia
+vou matar a tua mãe
+vou matar a tua mae
+vou matar a sua mãe
+vou matar a sua mae
+vou matar o teu pai
+vou matar o seu pai
+vou matar a tua irmã
+vou matar a tua irma
+vou queimar a tua casa
+vou queimar a sua casa
+vou te doxar
+vou te ddosar
+tiroteio na escola
+ameaça de bomba
+ameaca de bomba
+vou te esfaquear
+vou-te esfaquear
+
+[threat:3]
+suicida-te
+suicida te
+suicide-se
+suicide se
+mata-te
+mata te
+vai se matar
+enforca-te
+enforca te
+corta os pulsos
+corta-te
+corta as veias
+atira-te da ponte
+atira te da ponte
+joga-te da ponte
+pula da ponte
+pula da janela
+atira-te à frente do comboio
+atira te a frente do comboio
+joga-se na frente do trem
+ninguém vai sentir a tua falta
+ninguem vai sentir a tua falta
+ninguém vai sentir sua falta
+ninguem vai sentir sua falta
+o mundo seria melhor sem ti
+o mundo seria melhor sem você
+o mundo seria melhor sem voce
+kys
+kill yourself
+
+[drugs:1]
+maconha
+marijuana
+cannabis
+haxixe
+bong
+fumar maconha
+fumar erva
+fumar um baseado
+fumar weed
+weed
+cigarro de maconha
+
+[drugs:2]
+cocaína
+cocaina
+crack
+heroína
+heroina
+metanfetamina
+metanfetaminas
+meth
+lsd
+ácido
+acido
+ecstasy
+êxtase
+extase
+mdma
+cogumelos mágicos
+cogumelos magicos
+cetamina
+ketamina
+fentanil
+fentanyl
+ópio
+opio
+xanax
+rivotril
+tramadol
+codeína
+codeina
+anfetaminas
+anfetamina
+drogas
+traficante
+traficantes
+vendo droga
+vendo drogas
+vendo maconha
+vendo erva
+vendo coca
+vendo cocaína
+vendo cocaina
+vendo weed
+compro droga
+compro drogas
+compro maconha
+compro erva
+compro coca
+compro cocaína
+compro cocaina
+compro weed
+comprar droga
+comprar drogas
+comprar maconha
+comprar erva
+comprar coca
+comprar cocaína
+comprar cocaina
+comprar weed
+vender droga
+vender drogas
+vender maconha
+vender erva
+vender coca
+vender cocaína
+vender cocaina
+vender weed
+
+[scam:1]
+nitro grátis
+nitro gratis
+robux grátis
+robux gratis
+vbucks grátis
+vbucks gratis
+v-bucks grátis
+v-bucks gratis
+minecraft grátis
+minecraft gratis
+conta de minecraft grátis
+conta de minecraft gratis
+contas de minecraft grátis
+contas de minecraft gratis
+rank grátis
+rank gratis
+ranks grátis
+ranks gratis
+op grátis
+op gratis
+admin grátis
+admin gratis
+gift card grátis
+gift card gratis
+skins grátis
+skins gratis
+gerador de robux
+gerador de vbucks
+gerador de nitro
+gerador de contas
+gerador de minecraft
+
+[scam:2]
+compro contas
+compro conta
+vendo contas
+vendo conta
+venda de contas
+venda de conta
+contas à venda
+contas a venda
+conta à venda
+conta a venda
+vendo ranks
+vendo rank
+venda de ranks
+venda de rank
+vendo cheats
+vendo hacks
+venda de cheats
+venda de hacks
+cheats à venda
+cheats a venda
+hacks à venda
+hacks a venda
+compro cheats
+compro hacks
+discord gg
+clica no link
+clica neste link
+clica no meu link
+entra neste link
+entra neste site
+redefine a tua password aqui
+redefina sua senha aqui
+ganhar robux
+ganhar nitro
+qual é a tua password
+qual e a tua password
+qual é a sua senha
+qual e a sua senha
+dá-me op
+da me op
+me dá op
+me da op
+dá-me admin
+da me admin
+me dá admin
+me da admin
+dá-me os teus itens
+da me os teus itens
+me dá seus itens
+me da seus itens
+dá-me o teu inventário
+da me o teu inventario
+me dá seu inventário
+me da seu inventario
+dá-me a tua conta
+da me a tua conta
+me dá sua conta
+me da sua conta
+envia-me o código
+envia me o codigo
+me manda o código
+me manda o codigo
+me envia o código
+me envia o codigo
+envia bitcoin
+envia bitcoins
+manda bitcoin
+manda bitcoins
+envia cripto
+manda cripto
+sou da mojang
+sou da microsoft
+trabalho para a mojang
+trabalho na mojang
+trabalho para a microsoft
+trabalho na microsoft
+trabalho para o hypixel
+suporte da mojang
+suporte da microsoft
+suporte do minecraft
+funcionário da mojang
+funcionario da mojang
+funcionário da microsoft
+funcionario da microsoft
+
+[scam:3]
+dá-me a tua password
+da me a tua password
+dá-me a tua senha
+da me a tua senha
+me dá sua senha
+me da sua senha
+me passa sua senha
+me manda sua senha
+manda-me a tua password
+manda me a tua password
+envia-me a tua password
+envia me a tua password
+diz-me a tua password
+diz me a tua password
+me diz sua senha
+dá-me o teu cartão
+da me o teu cartao
+me dá seu cartão
+me da seu cartao
+manda-me os dados do teu cartão
+manda me os dados do teu cartao
+me manda os dados do seu cartão
+me manda os dados do seu cartao
+me dá seu código 2fa
+me da seu codigo 2fa
+me manda seu código 2fa
+manda-me o teu código 2fa
+manda me o teu codigo 2fa
+
+[selfharm:1]
+vou me matar
+vou-me matar
+vou me suicidar
+vou me enforcar
+vou me jogar
+quero morrer
+quero me matar
+quero-me matar
+quero me suicidar
+não quero viver
+nao quero viver
+não quero mais viver
+nao quero mais viver
+quero acabar com tudo
+quero acabar com a minha vida
+quero desaparecer
+
+[watch:1]
+aristois
+dinheiro grátis
+dinheiro gratis
+hack client
+hacked client
+client hack
+wurst client
+impact client
+meteor client
+entra no meu servidor
+entrem no meu servidor
+entra no nosso servidor
+entrem no nosso servidor
+junta-te ao meu servidor
+junta te ao meu servidor
+juntem-se ao meu servidor
+meu servidor é melhor
+meu servidor e melhor
+o meu servidor é melhor
+o meu servidor e melhor
+nosso servidor é melhor
+nosso servidor e melhor
+joga no meu servidor
+joguem no meu servidor
+joga no nosso servidor
+joguem no nosso servidor
+
+[safe]
+classe
+classes
+clássico
+classico
+passa
+passar
+passado
+passada
+passagem
+passageiro
+passageiros
+baixo
+baixos
+baixista
+assistente
+assistentes
+assistência
+assistencia
+associação
+associacao
+associado
+associados
+assassino
+assassinos
+cocktail
+cocktails
+analise
+análise
+analisar
+analogia
+penal
+penalti
+pênalti
+penalty
+cuba
+cubo
+cubos
+cultura
+culturas
+cultivar
+culpa
+culpado
+culpada
+pica pau
+pica-pau
+picada
+picadas
+picar
+picareta
+picaretas
+rola
+rolar
+rolo
+rolos
+pó de redstone
+oral
+pico
+picos
+puxa

@@ -1,5 +1,6 @@
 package dash.web;
 
+import dash.community.NameRules;
 import dash.security.FilePermissions;
 
 import java.nio.charset.StandardCharsets;
@@ -14,31 +15,87 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 
+/**
+ * One-time report links: a private link (created by {@code /dash report} in game or by staff in the panel) that opens the
+ * public report form exactly once. Only a hash of the secret is stored.
+ *
+ * <p><b>Who is reporting.</b> A link remembers where it came from ({@link Identity}):
+ * <ul>
+ * <li>{@link Identity#INGAME}: made by a player in game. The reporter is that player (name and UUID are recorded when the
+ * link is created). The form shows the name as locked, and the server ignores every submitted reporter value.</li>
+ * <li>{@link Identity#OPERATOR}: made in game by an operator. Same, but the name field is editable (prefilled).</li>
+ * <li>{@link Identity#PANEL}: made by staff in the panel, and every link stored before identities existed. There is no
+ * in-game identity, so the visitor may type a name (optional); it is stored as a "Public:" label.</li>
+ * </ul>
+ */
 public final class PublicReportLinks {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final long MAX_TTL_MILLIS = 7L * 24L * 60L * 60L * 1000L;
     /** One creator (a player running /dash report, or a staff member) may hold only a few open links at once. */
     private static final int MAX_OPEN_PER_CREATOR = 3;
     private static final int MAX_OPEN_LINKS = 500;
+    /** Longest report text: everything staff read (details, evidence link, contact, provenance) stays below the inbox limit. */
+    public static final int MAX_DETAILS = 6_000;
+    public static final int MIN_DETAILS = 8;
 
     private PublicReportLinks() {
     }
 
+    /** Where a link came from, which decides who the reporter is. */
+    public enum Identity {
+        /** Created by staff in the panel (or stored before identities existed): the visitor may type a name. */
+        PANEL("p"),
+        /** Created in game by a player: the reporter is that player and the name cannot be changed. */
+        INGAME("i"),
+        /** Created in game by an operator: the reporter is prefilled with that player and may be changed. */
+        OPERATOR("o");
+
+        private final String code;
+
+        Identity(String code) {
+            this.code = code;
+        }
+
+        static Identity of(String code) {
+            for (Identity identity : values()) {
+                if (identity.code.equals(code)) return identity;
+            }
+            return PANEL;
+        }
+    }
+
+    /** A link made by staff in the panel: the visitor may type their name. */
     public static synchronized CreatedLink create(Path dataDir, String createdBy, int lifetimeMinutes,
             String target, String category) {
+        return create(dataDir, createdBy, lifetimeMinutes, target, category, Identity.PANEL, "");
+    }
+
+    /**
+     * A link made in game by {@code playerName}. The player's name and UUID become the reporter of the report; an operator
+     * ({@code operator} true) may change the name on the form, everybody else cannot.
+     */
+    public static synchronized CreatedLink createIngame(Path dataDir, String playerName, String playerUuid, boolean operator,
+            int lifetimeMinutes, String target, String category) {
+        return create(dataDir, playerName, lifetimeMinutes, target, category,
+                operator ? Identity.OPERATOR : Identity.INGAME, playerUuid == null ? "" : playerUuid);
+    }
+
+    private static synchronized CreatedLink create(Path dataDir, String createdBy, int lifetimeMinutes,
+            String target, String category, Identity identity, String uuid) {
         int minutes = Math.max(5, Math.min(10_080, lifetimeMinutes));
         byte[] secret = new byte[32];
         RANDOM.nextBytes(secret);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
         long expiresAt = Instant.now().toEpochMilli() + Math.min(MAX_TTL_MILLIS, minutes * 60_000L);
-        Link link = new Link(hash(token), expiresAt, clean(createdBy, 64), clean(target, 64),
-                StaffPage.safeCategory(category), 0L);
+        String creator = NameRules.line(createdBy, 64);
+        Link link = new Link(hash(token), expiresAt, creator, clean(target, 64),
+                StaffPage.safeCategory(category), 0L, identity, uuidOrEmpty(uuid));
         List<Link> links = load(dataDir);
         links.removeIf(existing -> existing.usedAt() > 0 || existing.expiresAt() < Instant.now().toEpochMilli());
         // A link flood must neither invalidate other people's open links nor push real ones out of the file:
         // refuse the new link instead of dropping old ones.
-        String creator = clean(createdBy, 64);
         long openForCreator = links.stream().filter(existing -> existing.createdBy().equalsIgnoreCase(creator)).count();
         if (openForCreator >= MAX_OPEN_PER_CREATOR) {
             return new CreatedLink("", 0L, "You already have " + MAX_OPEN_PER_CREATOR
@@ -88,36 +145,114 @@ public final class PublicReportLinks {
         return null;
     }
 
+    /** What a submission did: the sentence for the visitor, and (on success) the ticket and who it was filed for. */
+    public record Outcome(String message, String ticketId, String reporter, String target, String statusLink) {
+        public Outcome(String message, String ticketId, String reporter, String target) {
+            this(message, ticketId, reporter, target, "");
+        }
+
+        /** The same outcome with the private link on which the reporter reads the answers and can write back. */
+        public Outcome withStatusLink(String link) {
+            return new Outcome(message, ticketId, reporter, target, link == null ? "" : link);
+        }
+
+        public boolean submitted() {
+            return message != null && (message.startsWith("Report submitted") || message.startsWith("Report created"));
+        }
+
+        /** The short number shown to the reporter and in the staff inbox ("#1a2b3c4d"). */
+        public String ticketNumber() {
+            return ticketId == null || ticketId.isBlank() ? "" : "#" + ticketId.substring(0, Math.min(8, ticketId.length()));
+        }
+
+        static Outcome refused(String message) {
+            return new Outcome(message, "", "", "");
+        }
+
+        static Outcome ofMessage(String message) {
+            return new Outcome(message == null ? "" : message, "", "", "");
+        }
+    }
+
     public static synchronized String submit(Path dataDir, String token, String title, String body,
             String category, String target, String reporter, String contact, String honeypot) {
-        if (honeypot != null && !honeypot.isBlank()) return "This report link is unavailable.";
+        return submitOutcome(dataDir, token, title, body, category, target, reporter, contact, honeypot, "").message();
+    }
+
+    /**
+     * Stores the report and closes the link. {@code reporter} is only looked at for links that allow a typed name
+     * ({@link Identity#OPERATOR}, {@link Identity#PANEL}); for an in-game link it is ignored whatever it contains.
+     */
+    public static synchronized Outcome submitOutcome(Path dataDir, String token, String title, String body,
+            String category, String target, String reporter, String contact, String honeypot, String evidence) {
+        if (honeypot != null && !honeypot.isBlank()) return Outcome.refused("This report link is unavailable.");
         Link valid = inspect(dataDir, token);
-        if (valid == null) return "This report link is invalid, expired, or has already been used.";
-        String safeReporter = clean(reporter, 64).replace("|", "/");
-        String safeContact = clean(contact, 160);
-        String details = body == null ? "" : body.trim();
-        // The browser form says 8-8000 characters; the server enforces it (and leaves room for the added contact line).
-        if (details.length() < 8 || details.length() > 7_700) return "Details must be 8-7700 characters.";
-        if (!safeContact.isBlank()) details += "\n\nReply contact: " + safeContact;
-        // The reporter name is free text from an anonymous visitor: it is stored as a label ("Public: Name") and
-        // can never match the author of a real panel account.
-        String result = StaffPage.createDetailed(dataDir, title, details, "normal",
-                valid.target().isBlank() ? target : valid.target(),
-                safeReporter.isBlank() ? "Public report link" : "Public: " + safeReporter,
-                category == null || category.isBlank() ? valid.category() : category);
-        if (!result.toLowerCase().contains("created")) return result;
+        if (valid == null) return Outcome.refused("This report link is invalid, expired, or has already been used.");
+        // The browser form says 8-6000 characters; the server enforces it (and leaves room for the lines added below).
+        String details = NameRules.text(body, MAX_DETAILS + 1);
+        if (details.length() < MIN_DETAILS || details.length() > MAX_DETAILS) {
+            return Outcome.refused("Details must be " + MIN_DETAILS + "-" + MAX_DETAILS + " characters.");
+        }
+        String safeEvidence = NameRules.line(evidence, 300);
+        if (!safeEvidence.isEmpty() && !safeEvidence.matches("https?://[^\\s<>\"']{4,280}")) {
+            return Outcome.refused("The evidence link must start with http:// or https:// and contain no spaces.");
+        }
+        String safeContact = NameRules.line(contact, 160);
+        String safeTarget = valid.target().isBlank() ? clean(target, 64) : valid.target();
+        String cat = StaffPage.safeCategory(category == null || category.isBlank() ? valid.category() : category);
+        String safeTitle = NameRules.line(title, 160);
+        if (safeTitle.isEmpty()) {
+            safeTitle = StaffPage.categoryLabel(cat) + " report" + (safeTarget.isBlank() ? "" : ": " + safeTarget);
+        }
+        String label = reporterLabel(valid, reporter);
+
+        StringBuilder text = new StringBuilder(details);
+        if (!safeEvidence.isEmpty()) text.append("\n\nEvidence: ").append(safeEvidence);
+        if (!safeContact.isEmpty()) text.append("\n\nReply contact: ").append(safeContact);
+        if (valid.identity() != Identity.PANEL && !valid.creatorUuid().isEmpty()) {
+            // Provenance for staff: the link was made by this account in game (the name alone can change, the UUID cannot).
+            text.append("\n\nFiled in game by ").append(valid.createdBy()).append(" (").append(valid.creatorUuid()).append(")");
+        }
+        String id = StaffPage.createDetailedId(dataDir, safeTitle, text.toString(), "normal", safeTarget, label, cat);
+        if (id.startsWith("ERR:")) return Outcome.refused(id.substring(4));
 
         long now = System.currentTimeMillis();
         List<Link> links = load(dataDir);
         List<Link> updated = new ArrayList<>(links.size());
         for (Link link : links) {
             updated.add(constantEquals(valid.tokenHash(), link.tokenHash())
-                    ? new Link(link.tokenHash(), link.expiresAt(), link.createdBy(), link.target(), link.category(), now)
+                    ? new Link(link.tokenHash(), link.expiresAt(), link.createdBy(), link.target(), link.category(), now,
+                            link.identity(), link.creatorUuid())
                     : link);
         }
-        if (!save(dataDir, updated)) return "Report created, but the one-time link could not be closed. Contact staff.";
-        return "Report submitted. This one-time link is now closed.";
+        if (!save(dataDir, updated)) {
+            return new Outcome("Report created, but the one-time link could not be closed. Contact staff.", id, label, safeTarget);
+        }
+        return new Outcome("Report submitted. This one-time link is now closed.", id, label, safeTarget);
     }
+
+    /**
+     * The reporter as staff see it. In-game links always report as their player; an operator may type another name; a
+     * panel link takes the typed text and marks it "Public:" so it can never be mistaken for a panel account.
+     */
+    static String reporterLabel(Link link, String typedName) {
+        switch (link.identity()) {
+            case INGAME:
+                return "Ingame: " + link.createdBy();
+            case OPERATOR: {
+                String typed = NameRules.line(typedName, 32).replace("|", "/");
+                return typed.isEmpty() || typed.equalsIgnoreCase(link.createdBy())
+                        ? "Ingame: " + link.createdBy()
+                        : "Ingame: " + typed + " (filed by operator " + link.createdBy() + ")";
+            }
+            default: {
+                String typed = clean(typedName, 64).replace("|", "/");
+                return typed.isBlank() ? "Public report link" : "Public: " + typed;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ pages
 
     public static String render(Path dataDir, String token, String message) {
         return render(dataDir, token, message, "/report");
@@ -125,56 +260,19 @@ public final class PublicReportLinks {
 
     /** {@code action} is the path the form posts to (the public site may serve the report page under another path). */
     public static String render(Path dataDir, String token, String message, String action) {
-        String formAction = action == null || !action.matches("/[a-z0-9][a-z0-9_-]{0,31}") ? "/report" : action;
-        Link link = inspect(dataDir, token);
-        boolean available = link != null;
-        boolean submitted = message != null && message.startsWith("Report submitted");
-        String content;
-        if (submitted) {
-            content = state("task_alt", "var(--okc)", "var(--onokc)", "Report received", "Thank you",
-                    "Your report is now in the private staff inbox. This one-time link has been closed.", "No dashboard account was created or required.");
-        } else if (!available) {
-            content = state("link_off", "var(--ec)", "var(--oec)", "Secure report", "Link unavailable",
-                    "This one-time link is invalid, expired, or has already been used.", "Request a new link from the server team or use /dash report in-game.");
-        } else {
-            String notice = message == null || message.isBlank() ? "" : AuthUi.notice("error", message, true);
-            String target = link.target().isBlank()
-                    ? AuthUi.field("Player involved (optional)", "<input name='target_player' maxlength='64' placeholder='Player name' autocomplete='off'>")
-                    : "<input type='hidden' name='target_player' value='" + esc(link.target()) + "'><div style=\"display:flex;align-items:center;gap:12px;height:56px;padding:0 16px;border-radius:12px;background:var(--sc2);color:var(--osc2)\"><span class=\"material-symbols-rounded\">person</span><span style=\"font-size:12px;font-weight:600\">Linked player</span><b style=\"margin-left:auto\">" + esc(link.target()) + "</b></div>";
-            content = "<div style=\"margin:auto;width:100%;max-width:640px;background:var(--bg);border-radius:48px;padding:40px;display:flex;flex-direction:column;gap:24px;position:relative;overflow:hidden;box-sizing:border-box;animation:m3pop .5s var(--exp)\">"
-                    + M3.shapeSvg(2, 280, "var(--pc)", "position:absolute;right:-110px;top:-110px;pointer-events:none")
-                    + "<div style=\"position:relative;display:flex;align-items:center;gap:16px\"><div style=\"position:relative;width:64px;height:64px;flex:none\">" + M3.shapeSvg(0, 64, "var(--p)", "position:absolute;inset:0")
-                    + "<span class=\"material-symbols-rounded\" style=\"position:absolute;inset:0;display:grid;place-items:center;color:var(--op);font-size:30px;font-variation-settings:'FILL' 1\">flag</span></div>"
-                    + "<span style=\"height:32px;padding:0 14px;border-radius:16px;background:var(--okc);color:var(--onokc);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600\"><span class=\"material-symbols-rounded\" style=\"font-size:18px\">lock</span>One-time link</span></div>"
-                    + "<div style=\"position:relative\"><h1 style=\"margin:0;font-size:36px;line-height:44px;font-weight:650;font-variation-settings:'wdth' 118;letter-spacing:-.5px\">Submit a report</h1>"
-                    + "<p style=\"margin:8px 0 0;font-size:16px;line-height:24px;color:var(--onv)\">Send details directly to the private staff inbox. No account or dashboard access is required.</p></div>"
-                    + notice
-                    + "<form method='post' action='" + esc(formAction) + "' id='report-form' style=\"position:relative;display:flex;flex-direction:column;gap:20px;margin:0\"><input type='hidden' name='token' value='" + esc(token) + "'>"
-                    + "<div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:20px 12px\">"
-                    + AuthUi.field("Your Minecraft name", "<input name='reporter' maxlength='64' autocomplete='nickname' placeholder='Player name'>")
-                    + AuthUi.field("Category", "<select name='category'>" + StaffPage.categoryOptions(link.category()) + "</select>") + "</div>"
-                    + AuthUi.field("Short title", "<input name='title' required maxlength='160' placeholder='Briefly describe what happened' autocomplete='off'>")
-                    + "<div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:20px 12px\">" + target
-                    + AuthUi.field("Reply contact (optional)", "<input name='contact' maxlength='160' placeholder='Discord or email' autocomplete='off'>") + "</div>"
-                    + "<div>" + M3.field("Details", "<textarea name='body' required minlength='8' maxlength='7700' rows='7' placeholder='Include the time, place, people involved, and anything staff should verify.'></textarea>", "var(--bg)")
-                    + "<div style=\"font-size:12px;color:var(--onv);padding:4px 16px 0\">Minimum 8 characters. Never include passwords, access tokens or private addresses.</div></div>"
-                    + "<label aria-hidden='true' style=\"position:absolute;left:-10000px\">Website <input name='website' tabindex='-1' autocomplete='off'></label>"
-                    + "<button id='submit-report' type='submit' style=\"height:56px;border:0;border-radius:28px;background:var(--p);color:var(--op);font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer\" style-hover=\"border-radius:18px\" style-active=\"border-radius:12px\"><span class=\"material-symbols-rounded\">send</span><span class='button-label'>Submit report</span></button>"
-                    + "</form></div>"
-                    + "<script>(function(){var form=document.getElementById('report-form');if(!form)return;form.addEventListener('submit',function(){var b=document.getElementById('submit-report');if(!b)return;b.disabled=true;b.style.opacity='.7';b.querySelector('.button-label').textContent='Submitting…';});})();</script>";
-        }
-        return HtmlTemplate.authPage("Secure report", content);
+        return render(dataDir, token, Outcome.ofMessage(message), action, Map.of());
     }
 
-    private static String state(String icon, String bg, String fg, String eyebrow, String title, String body, String meta) {
-        return "<div style=\"margin:auto;width:100%;max-width:520px;background:var(--bg);border-radius:48px;padding:40px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:16px;position:relative;overflow:hidden;box-sizing:border-box;animation:m3pop .5s var(--exp)\">"
-                + "<div style=\"position:relative;width:88px;height:88px\">" + M3.shapeSvg(5, 88, bg, "position:absolute;inset:0;animation:m3spin 20s linear infinite")
-                + "<span class=\"material-symbols-rounded\" style=\"position:absolute;inset:0;display:grid;place-items:center;color:" + fg + ";font-size:40px\">" + icon + "</span></div>"
-                + "<div style=\"font-size:12px;font-weight:700;letter-spacing:.6px;color:var(--p);text-transform:uppercase\">" + esc(eyebrow) + "</div>"
-                + "<h1 style=\"margin:-8px 0 0;font-size:36px;line-height:44px;font-weight:650;font-variation-settings:'wdth' 118\">" + esc(title) + "</h1>"
-                + "<p style=\"margin:0;font-size:16px;line-height:24px;color:var(--onv)\">" + esc(body) + "</p>"
-                + "<div style=\"font-size:13px;color:var(--onv);padding-top:12px;border-top:1px solid var(--olv);align-self:stretch\">" + esc(meta) + "</div></div>";
+    /**
+     * The report page for {@code token}. {@code outcome} is null on a plain visit, else the answer to a submission;
+     * {@code form} holds what the visitor typed so a refused submission keeps it.
+     */
+    public static String render(Path dataDir, String token, Outcome outcome, String action, Map<String, String> form) {
+        String formAction = action == null || !action.matches("/[a-z0-9][a-z0-9_-]{0,31}") ? "/report" : action;
+        return ReportPage.render(inspect(dataDir, token), token, outcome, formAction, form == null ? Map.of() : form);
     }
+
+    // ------------------------------------------------------------------ storage
 
     private static List<Link> load(Path dataDir) {
         List<Link> out = new ArrayList<>();
@@ -185,7 +283,13 @@ public final class PublicReportLinks {
                     || Files.size(file) > 2L * 1024L * 1024L) return out;
             for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
                 String[] p = line.split("\\|", -1);
-                if (p.length >= 6) out.add(new Link(p[0], Long.parseLong(p[1]), dec(p[2]), dec(p[3]), dec(p[4]), Long.parseLong(p[5])));
+                // 6 fields: written before identities existed (a staff-style link); 8 fields: identity code and UUID follow.
+                if (p.length >= 8) {
+                    out.add(new Link(p[0], Long.parseLong(p[1]), dec(p[2]), dec(p[3]), dec(p[4]), Long.parseLong(p[5]),
+                            Identity.of(p[6]), uuidOrEmpty(dec(p[7]))));
+                } else if (p.length >= 6) {
+                    out.add(new Link(p[0], Long.parseLong(p[1]), dec(p[2]), dec(p[3]), dec(p[4]), Long.parseLong(p[5])));
+                }
                 if (out.size() >= 1000) break;
             }
         } catch (Exception ignored) {
@@ -202,7 +306,8 @@ public final class PublicReportLinks {
             temp = dataDir.resolve("public-report-links.txt.tmp");
             List<String> lines = links.stream().limit(1000)
                     .map(link -> String.join("|", link.tokenHash(), Long.toString(link.expiresAt()), enc(link.createdBy()),
-                            enc(link.target()), enc(link.category()), Long.toString(link.usedAt())))
+                            enc(link.target()), enc(link.category()), Long.toString(link.usedAt()),
+                            link.identity().code, enc(link.creatorUuid())))
                     .toList();
             Files.write(temp, lines, StandardCharsets.UTF_8);
             try {
@@ -237,17 +342,18 @@ public final class PublicReportLinks {
         return cleaned.length() <= max ? cleaned : cleaned.substring(0, max);
     }
 
+    /** The dashed lower-case form of a UUID, or "" when there is none (or it is not one). */
+    private static String uuidOrEmpty(String raw) {
+        String uuid = NameRules.normalizeUuid(raw);
+        return uuid == null ? "" : uuid;
+    }
+
     private static String enc(String value) {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(clean(value, 256).getBytes(StandardCharsets.UTF_8));
     }
 
     private static String dec(String value) {
         return new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8);
-    }
-
-    private static String esc(String value) {
-        return value == null ? "" : value.replace("&", "&amp;").replace("<", "&lt;")
-                .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
     }
 
     public record CreatedLink(String token, long expiresAt, String reason) {
@@ -258,6 +364,25 @@ public final class PublicReportLinks {
         public boolean success() { return token != null && !token.isBlank(); }
     }
 
-    public record Link(String tokenHash, long expiresAt, String createdBy, String target, String category, long usedAt) {
+    /**
+     * An open or used link. {@code createdBy} is the player (in-game links) or staff member who made it,
+     * {@code creatorUuid} the player's UUID ("" when there is none).
+     */
+    public record Link(String tokenHash, long expiresAt, String createdBy, String target, String category, long usedAt,
+            Identity identity, String creatorUuid) {
+        /** A link as stored before identities existed: no in-game identity, the visitor may type a name. */
+        public Link(String tokenHash, long expiresAt, String createdBy, String target, String category, long usedAt) {
+            this(tokenHash, expiresAt, createdBy, target, category, usedAt, Identity.PANEL, "");
+        }
+
+        /** True when the name on the form belongs to the link and cannot be changed. */
+        public boolean nameLocked() {
+            return identity == Identity.INGAME;
+        }
+
+        /** True when the link carries an in-game identity (locked or editable for an operator). */
+        public boolean ingame() {
+            return identity != Identity.PANEL;
+        }
     }
 }

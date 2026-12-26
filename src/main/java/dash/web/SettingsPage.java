@@ -1,13 +1,12 @@
 package dash.web;
 
 import org.bukkit.Bukkit;
-import org.bukkit.GameRule;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.World;
 import dash.Dash;
 import dash.FeatureFlags;
 import dash.data.BackupManager;
 import dash.data.DatapackManager;
+import dash.web.adp.AdpUi;
 
 import java.io.*;
 import java.lang.reflect.Method;
@@ -19,34 +18,6 @@ import java.util.Locale;
 
 /** Settings screen of the "Dash M3 Expressive v2" design (masonry of setting sections). */
 public class SettingsPage {
-
-    /** Rule id, description and current value of a boolean gamerule. */
-    private record Rule(String id, String description, boolean value) {
-    }
-
-    private static List<Rule> gamerules() {
-        List<Rule> rules = new ArrayList<>();
-        World overworld = Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0);
-        if (overworld == null) {
-            return rules;
-        }
-        Object[][] booleanRules = {
-                {GameRule.DO_DAYLIGHT_CYCLE, "doDaylightCycle", "Advance time of day"},
-                {GameRule.DO_WEATHER_CYCLE, "doWeatherCycle", "Weather changes over time"},
-                {GameRule.KEEP_INVENTORY, "keepInventory", "Keep items after death"},
-                {GameRule.MOB_GRIEFING, "mobGriefing", "Mobs can change blocks"},
-                {GameRule.DO_FIRE_TICK, "doFireTick", "Fire spreads and burns out"},
-                {GameRule.DO_MOB_SPAWNING, "doMobSpawning", "Mobs spawn naturally"},
-                {GameRule.NATURAL_REGENERATION, "naturalRegeneration", "Players regenerate health"}
-        };
-        for (Object[] rule : booleanRules) {
-            @SuppressWarnings("unchecked")
-            GameRule<Boolean> gameRule = (GameRule<Boolean>) rule[0];
-            Boolean value = overworld.getGameRuleValue(gameRule);
-            rules.add(new Rule((String) rule[1], (String) rule[2], value != null && value));
-        }
-        return rules;
-    }
 
     private static List<String> whitelisted() {
         List<String> names = new ArrayList<>();
@@ -62,6 +33,11 @@ public class SettingsPage {
     }
 
     public static String render(String sessionUser, boolean isMainAdmin, String message) {
+        return render(sessionUser, isMainAdmin, message, null);
+    }
+
+    /** {@code gameruleWorld}: the world chosen in the gamerule card (query parameter {@code gr_world}), null for the default. */
+    public static String render(String sessionUser, boolean isMainAdmin, String message, String gameruleWorld) {
         ServerSettingsPage.ServerType serverType = ServerSettingsPage.detectServerType();
         boolean supportsPaperExtras = ServerSettingsPage.supportsPaperExtras(serverType);
         boolean supportsSparkUi = ServerSettingsPage.supportsSparkUi(serverType);
@@ -80,30 +56,13 @@ public class SettingsPage {
         boolean canFiles = HtmlTemplate.can("dash.web.files.read");
 
         StringBuilder html = new StringBuilder(30_000);
-        html.append("<div data-screen-label=\"Settings\" style=\"columns:340px;column-gap:16px\">");
+        int[] cut = new int[8];
 
-        // Gamerules
-        html.append("<section style=\"break-inside:avoid;margin-bottom:16px;background:var(--scl);border-radius:32px;padding:20px 8px 8px\">")
-                .append(head("rule", "Gamerules", "padding:0 12px 8px"));
-        List<Rule> rules = gamerules();
-        for (Rule r : rules) {
-            boolean can = canSettingWrite(permissionForGamerule(r.id()));
-            html.append("<div style=\"display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:20px\" style-hover=\"background:var(--sch)\">")
-                    .append("<div style=\"flex:1;min-width:0\"><div style=\"font:500 14px 'JetBrains Mono',monospace\">").append(r.id()).append("</div><div style=\"font-size:12px;color:var(--onv)\">")
-                    .append(r.description()).append("</div></div>");
-            if (can) {
-                html.append(M3.actionForm("gamerule", "data-toast=\"" + r.id() + " " + (r.value() ? "disabled" : "enabled") + "\"",
-                        M3.switchButton(r.value(), "Toggle " + r.id(), "data-m3-nobusy", true), "rule", r.id(), "value", String.valueOf(!r.value())));
-            } else {
-                html.append(M3.switchButton(r.value(), r.id(), "disabled", false));
-            }
-            html.append("</div>");
-        }
-        if (rules.isEmpty()) {
-            html.append("<div style=\"padding:12px;color:var(--onv)\">No world is loaded yet.</div>");
-        }
-        html.append("</section>");
+        // Gamerules (every rule the server reports) and the custom switches module
+        html.append(GameRulesSection.render(dash.gamerules.PlatformGameRules.get(), gameruleWorld, HtmlTemplate::can));
+        html.append(dash.switches.CustomSwitchesModule.settingsCard(sessionUser, HtmlTemplate::can));
 
+        cut[1] = html.length();
         // View distance
         int viewDistance = Bukkit.getViewDistance();
         int simDistance = getSimulationDistanceSafe();
@@ -179,6 +138,7 @@ public class SettingsPage {
         }
         html.append("</div></section>");
 
+        cut[2] = html.length();
         // Backups
         BackupManager backupMgr = Dash.getBackupManager();
         List<BackupManager.BackupInfo> backups = backupMgr == null ? List.of() : backupMgr.listBackups();
@@ -228,6 +188,7 @@ public class SettingsPage {
         html.append(" · keeps the last ").append(keep).append("</div></section>");
 
 
+        cut[3] = html.length();
         // Datapacks & integrations
         List<String[]> rows = new ArrayList<>();
         for (DatapackManager.DatapackInfo dp : DatapackManager.listDatapacks()) {
@@ -270,6 +231,7 @@ public class SettingsPage {
         html.append(integrationRow("link", "NeoDash bridge", bridgeUrl == null || bridgeUrl.isBlank() ? "Not linked" : "Linked", bridgeUrl != null && !bridgeUrl.isBlank(), M3.stackRadius(idx, total), ""));
         html.append("</section>");
 
+        cut[4] = html.length();
         // Server config files
         List<String> files = ServerSettingsPage.getConfigFilesForType(serverType);
         html.append("<section style=\"break-inside:avoid;margin-bottom:16px;background:var(--scl);border-radius:32px;padding:20px;display:flex;flex-direction:column;gap:8px\">")
@@ -291,10 +253,52 @@ public class SettingsPage {
                     .append(link ? "</a>" : "</div>");
         }
         html.append("</section>");
+        cut[5] = html.length();
+        String all = html.toString();
+        html.setLength(0);
+        html.append(AdpUi.styles("adp-settings.css")).append("<div class=\"adp\" data-screen-label=\"Settings\">")
+                .append(hero(whitelistEnabled, viewDistance, backups.size(), rows.size(), supportsPaperExtras ? simDistance : -1, ServerSettingsPage.readServerPropertySafe("motd", "")))
+                .append(tabBar(backups.size(), rows.size(), files.size()));
+        // the gamerules and switches lead the "Gamerules" tab; everything else keeps its card
+        html.append(pane("general", all.substring(cut[1], cut[2]), false));
+        html.append(pane("gamerules", all.substring(0, cut[1]), true));
+        html.append(pane("backups", all.substring(cut[2], cut[3]), true));
+        html.append(pane("datapacks", all.substring(cut[3], cut[4]), true));
+        html.append(pane("files", all.substring(cut[4], cut[5]), true));
+        if (HtmlTemplate.can("dash.web.settings.write")) {
+            html.append("<section class=\"adp-tabpanel\" data-adp-panel=\"pages\" hidden>").append(pageSetup().replace("margin:20px 0 0;padding:16px;border-radius:24px;background:var(--bg)", "margin:0;padding:20px;border-radius:32px;background:var(--scl)")).append("</section>");
+        }
         html.append("</div>");
         html.append(script(canDistanceViewWrite, canDistanceSimulationWrite && simSupported, canMotdWrite, canIconWrite, canDatapacksWrite,
-                canBackupsSchedule && backupMgr != null, sparkInstalled && canToolsSpark));
+                canBackupsSchedule && backupMgr != null, sparkInstalled && canToolsSpark)).append(AdpUi.script("adp-settings.js"));
         return HtmlTemplate.page("Settings", "/settings", html.toString());
+    }
+
+    private static String hero(boolean whitelist, int viewDistance, int backupCount, int datapackCount, int simDistance, String motd) {
+        String firstLine = motd == null ? "" : motd.replaceAll("\\u00a7.", "").replace("\\n", " ").trim();
+        String tiles = AdpUi.tile("verified_user", whitelist ? "On" : "Off", "Whitelist", null)
+                + AdpUi.tile("visibility", String.valueOf(viewDistance), "View distance in chunks", null)
+                + AdpUi.tile("backup", String.valueOf(backupCount), "Backups on disk", null)
+                + AdpUi.tile("inventory_2", String.valueOf(datapackCount), "Datapacks", null);
+        return AdpUi.hero("secondary", "settings", firstLine.isEmpty() ? "Minecraft settings" : firstLine,
+                M3.esc("Rules, message of the day, whitelist, backups and datapacks of this server."),
+                AdpUi.chip(whitelist ? "Whitelist on" : "Whitelist off", whitelist ? "ok" : "neutral", "verified_user"), null, tiles);
+    }
+
+    private static String tabBar(int backups, int datapacks, int files) {
+        String[][] t = {{"general", "tune", "General", ""}, {"gamerules", "sports_esports", "Gamerules", ""}, {"backups", "backup", "Backups", String.valueOf(backups)},
+                {"datapacks", "hub", "Datapacks & integrations", String.valueOf(datapacks)}, {"files", "dns", "Config files", String.valueOf(files)}, {"pages", "checklist", "Pages", ""}};
+        StringBuilder b = new StringBuilder("<div class=\"adp-tabs\"><div class=\"adp-seg\" role=\"tablist\" aria-label=\"Settings sections\">");
+        for (String[] x : t) {
+            if ("pages".equals(x[0]) && !HtmlTemplate.can("dash.web.settings.write")) continue;
+            b.append("<button type=\"button\" role=\"tab\" data-adp-tab=\"").append(x[0]).append("\" aria-selected=\"false\">").append(AdpUi.icon(x[1])).append("<span>").append(x[2]).append("</span>")
+                    .append(x[3].isEmpty() ? "" : "<i>" + x[3] + "</i>").append("</button>");
+        }
+        return b.append("</div></div>").toString();
+    }
+
+    private static String pane(String id, String body, boolean hidden) {
+        return "<section class=\"adp-tabpanel\" data-adp-panel=\"" + id + "\"" + (hidden ? " hidden" : "") + "><div class=\"adp-cols\">" + body + "</div></section>";
     }
 
     private static String head(String icon, String title, String padding) {
@@ -390,8 +394,19 @@ public class SettingsPage {
         for (String[] f : features) {
             html.append(featureRow(f[1], f[2], f[4], "feature_" + f[0], FeatureFlags.configured(f[0]), canWrite));
         }
-        html.append("</form></section>");
+        html.append("</form>");
+        if (canWrite) html.append(pageSetup());
+        html.append("</section>");
         return html.toString();
+    }
+
+    /** The page selection of the first setup, to be repeated at any time: on the settings page and next to the feature switches. */
+    private static String pageSetup() {
+        return "<form id=\"page-setup\" action=\"/action\" method=\"post\" data-m3-full style=\"margin:20px 0 0;padding:16px;border-radius:24px;background:var(--bg);display:flex;flex-direction:column;gap:12px\" "
+                + M3.confirm("restart_alt", "Set up the pages again?", "The menu and the feature switches are set to this selection. Your data and all other settings stay.", "Apply", false) + ">" + M3.hidden("action", "apply_page_setup") + ""
+                + "<div><b style=\"display:block;font-size:16px\">Set up the pages again</b><span style=\"display:block;margin-top:2px;font-size:13px;line-height:18px;color:var(--onv)\">Choose which pages the menu shows, like in the first setup. You can change this as often as you like.</span></div>"
+                + SetupPage.profileOptions(FeatureFlags.setupProfile())
+                + "<div>" + M3.button("filled", "restart_alt", "Apply selection", null) + "</div></form>";
     }
 
     private static String featureRow(String icon, String name, String sub, String field, boolean on, boolean canWrite) {
@@ -405,22 +420,6 @@ public class SettingsPage {
     public static String featureControlPanel(boolean canWrite) {
         return "<div style=\"columns:1\">" + featureSection(canWrite) + "</div>"
                 + "<script>(function(){var f=document.getElementById('feature-form');if(!f||f.__bound)return;f.__bound=1;f.addEventListener('click',function(e){var sw=e.target.closest('[data-feature-switch]');if(!sw)return;var box=sw.previousElementSibling;box.checked=!box.checked;},true);})();</script>";
-    }
-
-    private static String permissionForGamerule(String ruleName) {
-        if (ruleName == null || ruleName.isBlank()) {
-            return "";
-        }
-        return switch (ruleName) {
-            case "keepInventory" -> "dash.web.settings.gamerule.keep_inventory";
-            case "doMobSpawning" -> "dash.web.settings.gamerule.mob_spawning";
-            case "doDaylightCycle" -> "dash.web.settings.gamerule.daylight_cycle";
-            case "doWeatherCycle" -> "dash.web.settings.gamerule.weather_cycle";
-            case "mobGriefing" -> "dash.web.settings.gamerule.mob_griefing";
-            case "doFireTick" -> "dash.web.settings.gamerule.fire_tick";
-            case "naturalRegeneration" -> "dash.web.settings.gamerule.natural_regeneration";
-            default -> "";
-        };
     }
 
     private static boolean canSettingWrite(String permission) {

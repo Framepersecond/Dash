@@ -1,0 +1,63 @@
+/* sec-people.css (security pages) */
+
+/* ---------- users ---------- */
+.sx-stack.tight{gap:8px}
+.sx-inline-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0}
+.sx-inline-form.grow>.sx-field{flex:1 1 150px;min-width:0}
+.sx-select,.sx-input{height:40px;border-radius:12px;border:1px solid var(--ol);background:transparent;color:var(--on);padding:0 12px;font:inherit}
+.sx-input{width:190px}
+.sx-actions.end{justify-content:flex-end}
+.sx-ticket{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:20px 26px;border-radius:32px;background:var(--tb);color:var(--tf);animation:sx-in .5s var(--exp) both}
+.sx-ticket .big{font-size:34px;color:var(--ta)}
+.sx-ticket .tx{flex:1;min-width:200px}
+.sx-ticket small{font-size:11.5px;font-weight:700;letter-spacing:.6px;opacity:.8}
+.sx-ticket .code{font:700 32px/42px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.2em;user-select:all;overflow-wrap:anywhere}
+.sx-ticket p{font-size:13px;opacity:.9}
+.sx-pend{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px 14px;align-items:center;padding:14px 16px;border-radius:24px;background:var(--bg)}
+.sx-pend .ic .sx-badge{width:52px;height:52px}
+.sx-pend .tx b{display:block;font-size:15px;line-height:22px;overflow-wrap:anywhere}
+.sx-pend .tx small{display:block;font-size:12.5px;line-height:18px;color:var(--onv);overflow-wrap:anywhere}
+.sx-pend .rid{font:500 11.5px 'JetBrains Mono',ui-monospace,monospace;color:var(--onv)}
+@media (max-width:700px){.sx-pend{grid-template-columns:auto minmax(0,1fr)}.sx-pend>.sx-actions{grid-column:1/-1}}
+.sx-people{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:12px}
+.sx-person-card{background:var(--bg);border-radius:26px;padding:16px;display:flex;flex-direction:column;gap:12px;transition:border-radius .3s var(--std),background .2s}
+.sx-person-card:hover{border-radius:32px;background:var(--scn)}
+.sx-person-card[data-tone="warn"]{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--warn) 55%,transparent)}
+.sx-person-card .head{display:flex;gap:12px;align-items:center}
+.sx-person-card .tx{min-width:0;flex:1}
+.sx-person-card .nm{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sx-person-card .nm b{font-size:16.5px;line-height:24px;font-weight:650;overflow-wrap:anywhere}
+.sx-person-card small{display:block;font-size:12.5px;color:var(--onv)}
+.sx-person-card .facts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sx-person-card .facts>div{background:var(--scl);border-radius:16px;padding:9px 12px}
+.sx-person-card .facts small{font-size:11px;font-weight:700;letter-spacing:.5px}
+.sx-person-card .facts b{font-size:14px}
+.sx-person-card .facts .role{color:var(--p)}
+.sx-otp-box{display:flex;flex-direction:column;gap:8px;padding:16px 18px;border-radius:24px;background:var(--bg)}
+.sx-otp-box .code{font:800 34px/42px 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.3em;color:var(--p);user-select:all}
+.sx-otp-box .bar{height:6px;border-radius:3px;background:color-mix(in srgb,var(--p) 18%,transparent);overflow:hidden}
+.sx-otp-box .bar i{display:block;height:100%;border-radius:3px;background:var(--p);transition:width 1s linear}
+
+/* ---------- permissions: role matrix ---------- */
+.sx-matrix-wrap{overflow-x:auto;border-radius:20px;background:var(--bg);padding:6px 4px 10px}
+.sx-matrix{border-collapse:separate;border-spacing:0;min-width:100%;font-size:12.5px}
+.sx-matrix th,.sx-matrix td{padding:5px 3px;text-align:center}
+.sx-matrix thead th{vertical-align:bottom;font-weight:650;color:var(--onv);height:128px;min-width:30px}
+.sx-matrix thead th span{display:inline-block;writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;max-height:120px}
+.sx-matrix th.role{position:sticky;left:0;z-index:1;text-align:left;background:var(--bg);min-width:128px;padding:5px 12px 5px 12px}
+.sx-matrix thead th.role{vertical-align:bottom;height:auto}
+.sx-matrix th.role a{text-decoration:none;display:flex;flex-direction:column;border-radius:14px;padding:6px 10px;margin:-6px -10px;transition:background .2s}
+.sx-matrix th.role a:hover{background:var(--sch)}
+.sx-matrix th.role b{font-size:13.5px;font-weight:650;color:var(--on);overflow-wrap:anywhere}
+.sx-matrix th.role small{font-size:11px;color:var(--onv);font-weight:500}
+.sx-matrix tr.sel th.role a{background:var(--sc2);color:var(--osc2)}
+.sx-matrix tr.sel th.role b,.sx-matrix tr.sel th.role small{color:var(--osc2)}
+.sx-matrix tbody tr:hover td{background:color-mix(in srgb,var(--on) 5%,transparent)}
+.cell{display:inline-block;width:20px;height:20px;border-radius:7px;vertical-align:middle}
+.cell.all{background:var(--ok)}
+.cell.some{background:linear-gradient(90deg,var(--warn) 50%,color-mix(in srgb,var(--warn) 22%,transparent) 50%);border-radius:50%}
+.cell.none{background:transparent;box-shadow:inset 0 0 0 2px var(--olv)}
+.sx-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--onv);margin-top:8px}
+.sx-legend span{display:inline-flex;align-items:center;gap:6px}
+.sx-legend .cell{width:14px;height:14px;border-radius:5px}
+.sx-legend .cell.some{border-radius:50%}

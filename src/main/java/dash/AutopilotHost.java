@@ -199,7 +199,7 @@ public final class AutopilotHost {
         @Override
         public java.util.OptionalDouble tps() {
             try {
-                double[] tps = Bukkit.getTPS();
+                double[] tps = Compat.tps();
                 return tps.length == 0 ? java.util.OptionalDouble.empty() : java.util.OptionalDouble.of(Math.min(20.0, tps[0]));
             } catch (RuntimeException | LinkageError ex) {
                 return java.util.OptionalDouble.empty();
@@ -222,7 +222,7 @@ public final class AutopilotHost {
         try {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 WebActionLogger.log("RESTART", "Server restart initiated by the Autopilot (" + actor + ")", actor, null);
-                Bukkit.spigot().restart();
+                Compat.restart();
             }, 20L * 5L);
             return ActionOutcome.ok("Restart scheduled in 5 seconds.");
         } catch (RuntimeException ex) {
@@ -294,7 +294,7 @@ public final class AutopilotHost {
         Bukkit.getScheduler().runTask(plugin, () -> {
             for (Player online : Bukkit.getOnlinePlayers()) {
                 if (!view.wants(online)) continue;
-                online.sendMessage(Component.text("[Dash] ", NamedTextColor.AQUA)
+                Compat.send(online, Component.text("[Dash] ", NamedTextColor.AQUA)
                         .append(Component.text("Autopilot · " + text, tone)));
             }
         });

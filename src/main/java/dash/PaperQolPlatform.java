@@ -44,7 +44,7 @@ final class PaperQolPlatform implements QolPlatform {
             if (target == null) {
                 return Result.fail("Player is not online.");
             }
-            target.kick(Component.text(reason == null || reason.isBlank() ? "Kicked by an admin" : reason));
+            Compat.kick(target, Component.text(reason == null || reason.isBlank() ? "Kicked by an admin" : reason));
             return Result.ok("Kicked");
         });
     }
@@ -65,7 +65,7 @@ final class PaperQolPlatform implements QolPlatform {
             if (target == null) {
                 return Result.fail("Player is not online.");
             }
-            target.sendMessage(Component.text("[Staff] " + text));
+            Compat.send(target, Component.text("[Staff] " + text));
             return Result.ok("Message sent");
         });
     }
@@ -73,7 +73,7 @@ final class PaperQolPlatform implements QolPlatform {
     @Override
     public Result broadcast(String scope, String text) {
         return onMain(() -> {
-            Bukkit.getServer().broadcast(Component.text(text));
+            Compat.broadcast(Component.text(text));
             return Result.ok("Sent");
         });
     }

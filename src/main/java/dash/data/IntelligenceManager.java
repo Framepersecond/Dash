@@ -452,7 +452,7 @@ public final class IntelligenceManager {
         List<Path> changed = recentlyChangedStateFiles(TimeUnit.HOURS.toMillis(24), 12);
         for (Path path : changed) evidence.add("Changed recently: " + relative(path));
         String category = diagnoses.isEmpty() ? "" : diagnoses.get(0).category();
-        if ("MEMORY".equals(category)) recommendations.add("Increase the memory ceiling only after checking plugin resource attribution.");
+        if ("MEMORY".equals(category)) recommendations.add(dash.web.Words.pick("Increase the memory ceiling only after checking plugin resource attribution.", "Increase the memory ceiling only after checking mod resource attribution."));
         if ("DEPENDENCY".equals(category) || "MIXIN".equals(category)) recommendations.add("Review the Dependency & Impact Map and Supply Chain Center before restart.");
         if ("PORT".equals(category)) recommendations.add("Choose a free server port or stop the conflicting process.");
         if ("DISK".equals(category)) recommendations.add("Open Storage Intelligence and apply the retention preview.");
@@ -1073,7 +1073,7 @@ public final class IntelligenceManager {
     /** Quarantines an artifact and reports the quarantine id as {@code ref}, the token needed to undo it. */
     public synchronized AutopilotModels.ActionOutcome quarantineArtifactTracked(String artifactName, String actor) {
         String safeName = safeArtifactName(artifactName);
-        if (safeName.isBlank()) return AutopilotModels.ActionOutcome.fail("Choose a valid plugin or mod JAR.");
+        if (safeName.isBlank()) return AutopilotModels.ActionOutcome.fail(dash.web.Words.pick("Choose a valid plugin or mod JAR.", "Choose a valid mod JAR."));
         String lower = safeName.toLowerCase(Locale.ROOT);
         if (lower.contains("dash") || lower.contains("fabric-loader") || lower.contains("neoforge")) {
             return AutopilotModels.ActionOutcome.fail("The dashboard and loader artifacts cannot be quarantined from their own interface.");
@@ -1081,7 +1081,7 @@ public final class IntelligenceManager {
         Path source = artifactPaths().stream()
                 .filter(path -> path.getFileName().toString().equalsIgnoreCase(safeName))
                 .findFirst().orElse(null);
-        if (source == null) return AutopilotModels.ActionOutcome.fail("Artifact was not found in plugins or mods.");
+        if (source == null) return AutopilotModels.ActionOutcome.fail(dash.web.Words.pick("Artifact was not found in plugins or mods.", "Artifact was not found in the mods folder."));
         String id = UUID.randomUUID().toString();
         Path target = quarantineDir.resolve(id).resolve(source.getParent().getFileName()).resolve(safeName).normalize();
         if (!target.startsWith(quarantineDir)) return AutopilotModels.ActionOutcome.fail("Safe Mode path was rejected.");
@@ -2994,7 +2994,7 @@ public final class IntelligenceManager {
         if (lower.contains("distance")) return "positive server distance";
         if (lower.contains("percent") || lower.contains("ratio")) return "bounded numeric value";
         if ("boolean".equals(inferType(value))) return "true or false";
-        return "preserve the documented plugin value format";
+        return dash.web.Words.pick("preserve the documented plugin value format", "preserve the documented mod value format");
     }
 
     private static double averageTps(List<PerformanceSample> rows) {

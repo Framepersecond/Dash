@@ -1,0 +1,73 @@
+/* Security check, account security (2FA, recovery codes, passkeys), IP allow-list, secret rotation, audit integrity. */
+
+/* ---------- security check ---------- */
+.sx-stats-col{flex-direction:column;gap:8px}
+.sx-stats-col .sx-stat{flex-direction:row;align-items:baseline;gap:10px;min-width:150px;padding:10px 18px}
+.sx-stats-col .sx-stat b{font-size:26px;line-height:30px;min-width:28px}
+.sx-checklist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.sx-check{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;padding:14px 16px 14px 20px;border-radius:22px;background:var(--bg);overflow:hidden}
+.sx-check .stripe{position:absolute;left:0;top:12px;bottom:12px;width:4px;border-radius:0 4px 4px 0;background:var(--ta)}
+.sx-check .sx-ico{background:var(--tb);color:var(--tf)}
+.sx-check .tx{min-width:0}
+.sx-check .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sx-check .top b{font-size:15.5px;line-height:22px;font-weight:650}
+.sx-check .tx p{margin-top:2px;font-size:13.5px;line-height:20px;color:var(--onv);max-width:78ch}
+.sx-check .fix{display:flex;justify-content:flex-end}
+.sx-check[data-status="ok"] .stripe,.sx-check[data-status="info"] .stripe{opacity:.55}
+@media (max-width:820px){.sx-check{grid-template-columns:auto minmax(0,1fr)}.sx-check .fix{grid-column:1/-1;justify-content:flex-start}}
+.sx-queue{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;counter-reset:q}
+.sx-queue li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:4px 12px;align-items:start;padding:14px 16px;border-radius:22px;background:var(--bg)}
+.sx-queue .n{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;background:var(--e);color:var(--oe)}
+.sx-queue li[data-status="warn"] .n{background:var(--warn);color:var(--warnc)}
+.sx-queue .tx b{display:block;font-size:14.5px;line-height:20px;font-weight:650}
+.sx-queue .tx small{display:block;margin-top:2px;font-size:12.5px;line-height:18px;color:var(--onv)}
+.sx-queue .sx-btn{grid-column:2;justify-self:start;margin-top:6px}
+
+/* ---------- /security: methods, passkeys, recovery dots, policy ---------- */
+.sx-form{display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.sx-form .sx-field{align-self:stretch}
+.sx-dots{display:flex;gap:7px;flex-wrap:wrap}
+.sx-dots span{width:22px;height:22px;border-radius:50%;background:color-mix(in srgb,var(--ta) 16%,transparent);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--ta) 35%,transparent);transition:transform .3s var(--exp)}
+.sx-dots span.on{background:var(--ta);box-shadow:none}
+.sx-dots span.on:nth-child(odd){border-radius:36%}
+.sx-keys{display:flex;flex-direction:column;gap:10px}
+.sx-key{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:14px 16px;border-radius:24px;background:var(--bg)}
+.sx-key .ic .sx-badge{width:52px;height:52px}
+.sx-key .ic .sx-badge>.material-symbols-rounded{font-size:26px}
+.sx-key .tx b{display:block;font-size:15.5px;line-height:22px;font-weight:650;overflow-wrap:anywhere}
+.sx-key .tx small{display:block;font-size:12.5px;line-height:18px;color:var(--onv)}
+.sx-key-rm{grid-column:1/-1;justify-self:end;text-align:right}
+.sx-key-rm summary{list-style:none;cursor:pointer;width:max-content;margin-left:auto}
+.sx-key-rm summary::-webkit-details-marker{display:none}
+.sx-key-rm[open] summary{display:none}
+.sx-key-rm .sx-form{margin-top:4px;min-width:min(340px,100%);text-align:left}
+.sx-key:has(.sx-key-rm:not([open])){grid-template-columns:auto minmax(0,1fr) auto}
+@media (min-width:700px){.sx-key:has(.sx-key-rm:not([open])) .sx-key-rm{grid-column:3;grid-row:1;justify-self:end}}
+.sx-pk-add{display:flex;flex-direction:column;gap:12px;align-items:flex-start;padding:16px;border-radius:24px;background:var(--bg)}
+.sx-pk-add[hidden]{display:none}
+.sx-pk-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-self:stretch}
+.sx-pk-codes{padding:16px;border-radius:24px;background:var(--warnc);color:var(--onwarnc);display:flex;flex-direction:column;gap:10px}
+.sx-pk-codes pre{margin:0;padding:14px;border-radius:16px;background:var(--bg);color:var(--on);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:14px;line-height:24px;user-select:all}
+.sx-opt{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:20px;background:var(--bg);cursor:pointer;transition:background .2s,box-shadow .2s;align-self:stretch}
+.sx-opt input{margin-top:3px;width:18px;height:18px;accent-color:var(--p);flex:none}
+.sx-opt b{display:block;font-size:14.5px;line-height:20px;font-weight:650}
+.sx-opt small{display:block;font-size:12.5px;line-height:18px;color:var(--onv)}
+.sx-opt:has(input:checked){background:var(--pc);color:var(--opc);box-shadow:inset 0 0 0 1.5px var(--p)}
+.sx-opt:has(input:checked) small{color:inherit;opacity:.8}
+.sx-picks{display:flex;flex-wrap:wrap;gap:6px;align-self:stretch}
+.sx-pick{cursor:pointer}
+.sx-pick input{position:absolute!important;opacity:0!important;pointer-events:none}
+.sx-pick span{display:inline-flex;align-items:center;height:34px;padding:0 14px;border-radius:17px;background:var(--bg);font-size:13.5px;font-weight:600;box-shadow:inset 0 0 0 1px var(--olv);transition:background .2s}
+.sx-pick input:checked+span{background:var(--sc2);color:var(--osc2);box-shadow:none}
+.sx-pick input:focus-visible+span{outline:2px solid var(--p);outline-offset:2px}
+.sx-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:16px;align-items:start}
+.sx-qr{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.sx-qr .code{background:#fff;border-radius:24px;padding:10px;line-height:0}
+.sx-key-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sx-key-line code{padding:10px 14px;border-radius:14px;background:var(--bg);font-size:14px;overflow-wrap:anywhere;user-select:all}
+.sx-otp{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:24px!important;letter-spacing:6px;font-weight:600}
+.sx-codes-card{max-width:760px}
+.sx-codes{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.sx-codes li{padding:12px 14px;border-radius:16px;background:var(--bg);text-align:center}
+.sx-codes code{font-size:16px;letter-spacing:1px;font-weight:600;user-select:all}
+.sx-codes-card .sx-actions{margin-top:6px}

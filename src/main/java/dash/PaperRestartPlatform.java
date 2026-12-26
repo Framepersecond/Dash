@@ -43,10 +43,10 @@ final class PaperRestartPlatform implements RestartPlatform {
                 : Title.title(LEGACY.deserialize(clean(title)), LEGACY.deserialize(clean(subtitle)),
                         Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(2), Duration.ofMillis(600)));
         Bukkit.getScheduler().runTask(plugin, () -> {
-            Bukkit.getServer().broadcast(line);
+            Compat.broadcast(line);
             if (shown != null) {
                 for (Player player : Bukkit.getOnlinePlayers()) {
-                    player.showTitle(shown);
+                    Compat.title(player, shown);
                 }
             }
         });
@@ -61,7 +61,7 @@ final class PaperRestartPlatform implements RestartPlatform {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 WebActionLogger.log("RESTART", "Server restart initiated by the restart module (" + actor + ")",
                         actor == null || actor.isBlank() ? null : actor, null);
-                Bukkit.spigot().restart();
+                Compat.restart();
             }, 20L);
             return true;
         } catch (RuntimeException ex) {

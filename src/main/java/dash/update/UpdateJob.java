@@ -74,6 +74,7 @@ public final class UpdateJob {
     private List<String> evidence = new ArrayList<>();
     private List<String> changes = new ArrayList<>();
     private boolean overridden;
+    private boolean trialSkipped;
     private String overrideBy = "";
     private long createdAt;
     private long updatedAt;
@@ -111,6 +112,20 @@ public final class UpdateJob {
             this.finishedAt = now;
         }
         note(now, passed ? "Trial passed" : "Trial failed");
+    }
+
+    /**
+     * The isolated test boot was skipped because the plugin's source is trusted (an admin setting): the download was still
+     * verified (hash, plugin descriptor), the job counts as ready to roll out, and the rollback path is unchanged.
+     */
+    public synchronized void trialSkipped(long now, String summaryText, List<String> changeLines) {
+        require(state == State.TRIAL_RUNNING, "trial is not running");
+        this.state = State.TRIAL_PASSED;
+        this.trialSkipped = true;
+        this.summary = summaryText == null ? "" : summaryText;
+        this.evidence = new ArrayList<>();
+        this.changes = new ArrayList<>(changeLines == null ? List.of() : changeLines);
+        note(now, "Test boot skipped (trusted source)");
     }
 
     /** Whether the rollout may start; {@code override} is the typed confirmation to go on after a failed trial. */
@@ -304,6 +319,7 @@ public final class UpdateJob {
     public synchronized List<String> evidence() { return List.copyOf(evidence); }
     public synchronized List<String> changes() { return List.copyOf(changes); }
     public synchronized boolean overridden() { return overridden; }
+    public synchronized boolean trialSkipped() { return trialSkipped; }
     public synchronized String overrideBy() { return overrideBy; }
     public synchronized long createdAt() { return createdAt; }
     public synchronized long updatedAt() { return updatedAt; }
@@ -328,7 +344,7 @@ public final class UpdateJob {
                 "versionId", versionId, "projectId", projectId, "sha512", sha512, "sha256", sha256, "url", url,
                 "published", published, "createdBy", createdBy, "batchId", batchId, "summary", summary,
                 "evidence", new ArrayList<Object>(evidence), "changes", new ArrayList<Object>(changes),
-                "overridden", overridden, "overrideBy", overrideBy, "createdAt", createdAt, "updatedAt", updatedAt,
+                "overridden", overridden, "trialSkipped", trialSkipped, "overrideBy", overrideBy, "createdAt", createdAt, "updatedAt", updatedAt,
                 "armedAt", armedAt, "swapDone", swapDone, "watchStart", watchStart, "watchUntil", watchUntil,
                 "starts", (long) starts, "baselineTps", baselineTps, "rollbackKind", rollbackKind,
                 "rollbackReason", rollbackReason, "rollbackDone", rollbackDone, "archiveId", archiveId,
@@ -351,6 +367,7 @@ public final class UpdateJob {
         j.evidence = strings(m.get("evidence"));
         j.changes = strings(m.get("changes"));
         j.overridden = Boolean.TRUE.equals(m.get("overridden"));
+        j.trialSkipped = Boolean.TRUE.equals(m.get("trialSkipped"));
         j.overrideBy = str(m, "overrideBy");
         j.updatedAt = lng(m, "updatedAt");
         j.armedAt = lng(m, "armedAt");

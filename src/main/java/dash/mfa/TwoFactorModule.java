@@ -1,5 +1,6 @@
 package dash.mfa;
 
+import dash.adm.SecUi;
 import dash.feature.FeatureHost;
 import dash.feature.FeatureModule;
 import dash.feature.FeatureRequest;
@@ -214,141 +215,170 @@ public final class TwoFactorModule implements FeatureModule {
     private FeatureResponse page(String user, String message, boolean error) {
         TwoFactorService s = svc();
         if (s == null || user == null || user.isBlank()) {
-            return FeatureResponse.page("Security", M3.banner("info", "This page is not available right now.", "info"));
+            return FeatureResponse.page("Security", SecUi.page("security", SecUi.note("info", "info", "This page is not available right now.")));
         }
         boolean main = host.isMainAdmin(user);
         TwoFactorService.Directory d = s.directory();
         TwoFactorPolicy.Standing standing = s.standing(user, d.roleOf(user), d.bridgeUser(user));
         TwoFactorPolicy policy = s.policy();
-        StringBuilder html = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:860px\">");
+        boolean totp = s.hasTotp(user);
+        List<TwoFactorService.PasskeyInfo> keys = s.passkeys(user);
+        int left = s.recoveryRemaining(user);
+        boolean protectedAccount = totp || !keys.isEmpty();
+        StringBuilder html = new StringBuilder(24_000).append(SecUi.open("security"));
         if (message != null && MESSAGES.containsKey(message)) {
-            html.append(M3.banner(error ? "error" : "check_circle", M3.esc(MESSAGES.get(message)), error ? "err" : "ok"));
+            html.append(SecUi.note(error ? "err" : "ok", error ? "error" : "check_circle", M3.esc(MESSAGES.get(message))));
         }
         if (!s.usable()) {
-            html.append(M3.banner("error", "The two-step verification store cannot be read. Run /dash 2fa reset-all in the server console.", "err"));
+            html.append(SecUi.note("err", "error", "The two-step verification store cannot be read. Run /dash 2fa reset-all in the server console."));
         }
         if (standing == TwoFactorPolicy.Standing.ENFORCED) {
-            html.append(M3.banner("lock", "Your administrators require two-step verification. Set up an authenticator app or a passkey to continue using the panel.", "warn"));
+            html.append(SecUi.note("warn", "lock", "Your administrators require two-step verification. Set up an authenticator app or a passkey to continue using the panel."));
         } else if (standing == TwoFactorPolicy.Standing.GRACE) {
-            html.append(M3.banner("schedule", "Two-step verification will be required for your account after "
-                    + M3.esc(STAMP.format(Instant.ofEpochMilli(policy.graceUntil()))) + ". Please set it up now.", "warn"));
+            html.append(SecUi.note("warn", "schedule", "Two-step verification will be required for your account after "
+                    + M3.esc(STAMP.format(Instant.ofEpochMilli(policy.graceUntil()))) + ". Please set it up now."));
         } else if (standing == TwoFactorPolicy.Standing.SATISFIED) {
-            html.append(M3.banner("verified_user", "Two-step verification is required for your account and you have it set up.", "ok"));
+            html.append(SecUi.note("ok", "verified_user", "Two-step verification is required for your account and you have it set up."));
         }
+        String stats = SecUi.stat(totp ? "On" : "Off", "Authenticator app", totp ? "ok" : "")
+                + SecUi.stat(Integer.toString(keys.size()), keys.size() == 1 ? "Passkey" : "Passkeys", keys.isEmpty() ? "" : "ok")
+                + SecUi.stat(protectedAccount ? Integer.toString(left) : "0", "Recovery codes left", protectedAccount && left > 2 ? "ok" : (protectedAccount ? "warn" : ""));
+        if (protectedAccount) {
+            boolean both = totp && !keys.isEmpty();
+            SecUi.heroArt("shield");
+            html.append(SecUi.hero("ok", "verified_user", 1, "Your sign-in", both ? "Two-step verification is on, twice" : "Two-step verification is on",
+                    both ? "A password alone cannot open your account. You can also sign in with a passkey, and the recovery codes cover a lost phone."
+                            : "A password alone cannot open your account. Add a second method so that one lost device never locks you out.",
+                    null, stats));
+        } else {
+            SecUi.heroArt("shield-warn");
+            html.append(SecUi.hero("warn", "gpp_maybe", 1, "Your sign-in", "Only a password protects your account",
+                    "If someone learns the password, they are in. An authenticator app or a passkey takes a minute to set up and stops that.",
+                    null, stats));
+        }
+        html.append("<div class=\"sx-cols\"><div class=\"sx-stack\">");
         html.append(totpSection(user, s));
-        html.append(recoverySection(user, s));
         html.append(passkeySection(user, s));
+        html.append(recoverySection(user, s));
+        html.append("</div><aside class=\"sx-stack\">");
         if (main) {
             html.append(policySection(s)).append(resetSection(s));
+        } else {
+            html.append(SecUi.card("help", "Why two steps?", "info", null,
+                    "<p class=\"sx-note\">The panel can restart the server, read files and change who may join. Two-step verification keeps all of that "
+                            + "safe when a password leaks, is guessed or is typed into a fake page.</p>"
+                            + "<p class=\"sx-note\">Passkeys are the strongest choice: they cannot be typed into a fake page at all.</p>"));
         }
-        return FeatureResponse.page("Security", html.append("</div>").toString());
+        html.append("</aside></div>").append(SecUi.close());
+        return FeatureResponse.page("Security", html.toString());
     }
 
     private static String passwordField() {
-        return M3.field("Your password", "<input type=\"password\" name=\"password\" required autocomplete=\"current-password\" maxlength=\"256\">", "var(--scl)");
+        return SecUi.passwordField("Your password", "password", null);
     }
 
     private String totpSection(String user, TwoFactorService s) {
         boolean on = s.hasTotp(user);
         StringBuilder b = new StringBuilder();
-        b.append("<div style=\"color:var(--onv);font-size:14px\">Use an authenticator app (Google Authenticator, Aegis, 1Password, Microsoft Authenticator and others) to confirm your sign-in with a 6-digit code.</div>");
+        b.append("<p class=\"sx-note\">Use an authenticator app (Google Authenticator, Aegis, 1Password, Microsoft Authenticator and others) to confirm your sign-in with a 6-digit code.</p>");
         if (on) {
-            b.append("<form action=\"/security/totp/disable\" method=\"post\" style=\"display:flex;flex-direction:column;gap:12px\">")
-                    .append(passwordField())
-                    .append(M3.button("danger", "no_encryption", "Remove the authenticator app", M3.confirm("no_encryption",
-                            "Remove the authenticator app?", "Your recovery codes stop working too. You can set it up again later.", "Remove", true)))
-                    .append("</form>");
+            b.append(SecUi.note("ok", "check_circle", "The app is linked. The panel asks for its code after the password."));
+            b.append(SecUi.danger("Remove the authenticator app", "Your recovery codes stop working too. You can set it up again later.",
+                    "<form action=\"/security/totp/disable\" method=\"post\" class=\"sx-form\">" + passwordField()
+                            + SecUi.button("danger", "no_encryption", "Remove the authenticator app", M3.confirm("no_encryption",
+                                    "Remove the authenticator app?", "Your recovery codes stop working too. You can set it up again later.", "Remove", true))
+                            + "</form>", false));
         } else {
-            b.append("<form action=\"/security/totp/start\" method=\"post\" style=\"display:flex;flex-direction:column;gap:12px\">")
-                    .append(passwordField()).append(M3.button("filled", "qr_code_2", "Set up an authenticator app", null)).append("</form>");
+            b.append("<form action=\"/security/totp/start\" method=\"post\" class=\"sx-form\">").append(passwordField())
+                    .append(SecUi.button("filled", "qr_code_2", "Set up an authenticator app", null)).append("</form>");
         }
-        return M3.section("pin", "Authenticator app", M3.chip(on ? "On" : "Off", on ? "ok" : "neutral"), b.toString());
+        return SecUi.card("pin", "Authenticator app", on ? "ok" : "info", SecUi.dotChip(on ? "On" : "Off", on ? "ok" : "neutral"), b.toString());
     }
 
     private String recoverySection(String user, TwoFactorService s) {
         int left = s.recoveryRemaining(user);
         boolean any = s.hasAnyMethod(user);
         StringBuilder b = new StringBuilder();
-        b.append("<div style=\"color:var(--onv);font-size:14px\">Each recovery code works once, if you lose your phone or passkey. Keep them somewhere safe and offline.</div>");
+        b.append("<p class=\"sx-note\">Each recovery code works once, if you lose your phone or passkey. Keep them somewhere safe and offline.</p>");
         if (any) {
-            b.append("<form action=\"/security/recovery/regenerate\" method=\"post\" style=\"display:flex;flex-direction:column;gap:12px\">")
-                    .append(passwordField())
-                    .append(M3.button("outline", "autorenew", "Create new recovery codes", M3.confirm("autorenew", "Create new recovery codes?",
+            b.append("<div class=\"sx-dots\" role=\"img\" aria-label=\"").append(left).append(" of 10\">");
+            for (int i = 0; i < 10; i++) {
+                b.append("<span").append(i < left ? " class=\"on\"" : "").append("></span>");
+            }
+            b.append("</div><p class=\"sx-small\">").append(left).append(" of 10 codes left").append(left <= 2 ? ". Create new ones soon." : "").append("</p>");
+            b.append("<form action=\"/security/recovery/regenerate\" method=\"post\" class=\"sx-form\">").append(passwordField())
+                    .append(SecUi.button("outline", "autorenew", "Create new recovery codes", M3.confirm("autorenew", "Create new recovery codes?",
                             "The old codes stop working immediately. The new ones are shown once.", "Create", false)))
                     .append("</form>");
         } else {
-            b.append(M3.empty("password_2", "No recovery codes yet", "They are created when you turn on an authenticator app or a passkey."));
+            b.append(SecUi.empty("password_2", "No recovery codes yet", "They are created when you turn on an authenticator app or a passkey.", null));
         }
-        return M3.section("password_2", "Recovery codes", any ? M3.chip(left + " left", left <= 2 ? "warn" : "info") : "", b.toString());
+        return SecUi.card("password_2", "Recovery codes", any && left <= 2 ? "warn" : "sec", any ? SecUi.chip(left + " left", left <= 2 ? "warn" : "info") : "", b.toString());
     }
 
     private String passkeySection(String user, TwoFactorService s) {
         List<TwoFactorService.PasskeyInfo> keys = s.passkeys(user);
         StringBuilder b = new StringBuilder();
-        b.append("<div style=\"color:var(--onv);font-size:14px\">A passkey lets you sign in with your fingerprint, face, screen lock or a security key. It replaces the password and the code, and cannot be phished.</div>");
+        b.append("<p class=\"sx-note\">A passkey lets you sign in with your fingerprint, face, screen lock or a security key. It replaces the password and the code, and cannot be phished.</p>");
         if (keys.isEmpty()) {
-            b.append(M3.empty("passkey", "No passkeys yet", "Add this device or a security key below."));
+            b.append(SecUi.empty("passkey", "No passkeys yet", "Add this device or a security key below.", null));
+        } else {
+            b.append("<div class=\"sx-keys\">");
         }
         for (TwoFactorService.PasskeyInfo k : keys) {
-            String sub = "Added " + STAMP.format(Instant.ofEpochMilli(k.created())) + " &middot; "
-                    + (k.lastUsed() == 0 ? "never used" : "last used " + STAMP.format(Instant.ofEpochMilli(k.lastUsed())))
+            String sub = "Added " + SecUi.time(k.created()) + " &middot; "
+                    + (k.lastUsed() == 0 ? "never used" : "last used " + SecUi.time(k.lastUsed()))
                     + " &middot; " + (k.alg() == WebAuthn.ALG_ES256 ? "ES256" : "RS256");
-            String remove = "<form action=\"/security/passkey/remove\" method=\"post\" style=\"display:flex;gap:8px;align-items:center;flex-wrap:wrap\">"
-                    + M3.hidden("id", k.id())
-                    + "<input type=\"password\" name=\"password\" required placeholder=\"Password\" aria-label=\"Your password\" autocomplete=\"current-password\" maxlength=\"256\" "
-                    + "style=\"height:40px;border-radius:12px;border:1px solid var(--ol);background:transparent;padding:0 12px;color:var(--on);width:150px\">"
-                    + M3.button("danger", "delete", "Remove", M3.confirm("delete", "Remove this passkey?", "You will no longer be able to sign in with it.", "Remove", true))
-                    + "</form>";
-            b.append(M3.row("passkey", M3.esc(k.name()), sub, remove, null));
+            String remove = "<details class=\"sx-key-rm\"><summary class=\"sx-btn outline sm\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">delete</span>Remove</summary>"
+                    + "<form action=\"/security/passkey/remove\" method=\"post\" class=\"sx-form\">" + M3.hidden("id", k.id()) + passwordField()
+                    + SecUi.button("danger", "delete", "Remove", M3.confirm("delete", "Remove this passkey?", "You will no longer be able to sign in with it.", "Remove", true))
+                    + "</form></details>";
+            b.append("<article class=\"sx-key\" data-tone=\"ok\"><div class=\"ic\">").append(SecUi.badge("passkey", 3)).append("</div><div class=\"tx\"><b>")
+                    .append(M3.esc(k.name())).append("</b><small>").append(sub).append("</small></div>").append(remove).append("</article>");
         }
-        b.append("<div id=\"pk-add\" hidden style=\"display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap\">")
-                .append("<div style=\"flex:1 1 200px\">").append(M3.field("Name (for example Laptop)", "<input id=\"pk-name\" maxlength=\"40\" autocomplete=\"off\" placeholder=\"Passkey\">", "var(--scl)")).append("</div>")
-                .append("<div style=\"flex:1 1 200px\">").append(M3.field("Your password", "<input id=\"pk-pw\" type=\"password\" maxlength=\"256\" autocomplete=\"current-password\">", "var(--scl)")).append("</div>")
-                .append(M3.button("filled", "add", "Add a passkey", "type=\"button\" id=\"pk-btn\""))
-                .append("</div><div id=\"pk-msg\" role=\"status\" hidden></div><div id=\"pk-codes\" hidden></div>")
-                .append("<div id=\"pk-unsupported\" hidden>").append(M3.banner("info", "This browser or connection cannot create passkeys. Passkeys need HTTPS (or localhost).", "info")).append("</div>")
-                .append(PasskeyScript.SCRIPT)
-                .append("<script>(function(){var add=document.getElementById('pk-add'),btn=document.getElementById('pk-btn'),msg=document.getElementById('pk-msg'),")
-                .append("codes=document.getElementById('pk-codes'),un=document.getElementById('pk-unsupported');")
-                .append("if(!window.DashPasskey||!DashPasskey.supported||!navigator.credentials.create){un.hidden=false;return;}add.hidden=false;")
-                .append("function say(t,err){msg.hidden=false;msg.textContent=t;msg.style.cssText='padding:12px 16px;border-radius:16px;font-weight:500;background:'+(err?'var(--ec)':'var(--okc)')+';color:'+(err?'var(--oec)':'var(--onokc)');}")
-                .append("btn.addEventListener('click',function(){btn.disabled=true;DashPasskey.register(document.getElementById('pk-name').value,document.getElementById('pk-pw').value).then(function(r){btn.disabled=false;")
-                .append("if(!r||!r.ok){say(r&&r.reason==='cancelled'?'Cancelled.':(r&&r.reason==='limit'?'You reached the limit of passkeys.':(r&&r.reason==='password'?'That password is not correct.':'The passkey could not be added.')),true);return;}")
-                .append("say('Passkey added: '+r.name,false);if(r.recoveryCodes&&r.recoveryCodes.length){codes.hidden=false;codes.textContent='';")
-                .append("var h=document.createElement('div');h.style.fontWeight='600';h.textContent='Your recovery codes (shown once, save them now)';codes.appendChild(h);")
-                .append("var pre=document.createElement('pre');pre.style.cssText='margin:8px 0;padding:14px 16px;border-radius:16px;background:var(--bg);user-select:all;font-family:monospace';")
-                .append("pre.textContent=r.recoveryCodes.join(String.fromCharCode(10));codes.appendChild(pre);var a=document.createElement('a');a.href='/security';a.textContent='Done';a.style.fontWeight='600';codes.appendChild(a);}")
-                .append("else{setTimeout(function(){location.href=(window.dashUrl?window.dashUrl('/security'):'/security');},900);}});});})();</script>");
-        return M3.section("passkey", "Passkeys", M3.chip(keys.size() + (keys.size() == 1 ? " passkey" : " passkeys"), keys.isEmpty() ? "neutral" : "ok"), b.toString());
+        if (!keys.isEmpty()) {
+            b.append("</div>");
+        }
+        b.append("<div id=\"pk-add\" class=\"sx-pk-add\" hidden><div class=\"sx-pk-fields\">")
+                .append(SecUi.field("Name (for example Laptop)", "<input id=\"pk-name\" maxlength=\"40\" autocomplete=\"off\" placeholder=\"Passkey\">"))
+                .append(SecUi.passwordField("Your password", "pk-password", "id=\"pk-pw\" data-sx-plain"))
+                .append("</div>")
+                .append(SecUi.button("filled", "add", "Add a passkey", "type=\"button\" id=\"pk-btn\""))
+                .append("</div><div id=\"pk-msg\" class=\"sx-ban\" role=\"status\" hidden></div><div id=\"pk-codes\" class=\"sx-pk-codes\" hidden></div>")
+                .append("<div id=\"pk-unsupported\" hidden>").append(SecUi.note("info", "info", "This browser or connection cannot create passkeys. Passkeys need HTTPS (or localhost).")).append("</div>")
+                .append(PasskeyScript.SCRIPT);
+        return SecUi.card("passkey", "Passkeys", keys.isEmpty() ? "info" : "ok", SecUi.chip(keys.size() + (keys.size() == 1 ? " passkey" : " passkeys"), keys.isEmpty() ? "neutral" : "ok"), b.toString());
     }
 
     private String policySection(TwoFactorService s) {
         TwoFactorPolicy p = s.policy();
         TwoFactorService.Directory d = s.directory();
         StringBuilder b = new StringBuilder();
-        b.append("<form action=\"/security/policy\" method=\"post\" style=\"display:flex;flex-direction:column;gap:12px\">");
-        b.append("<div style=\"color:var(--onv);font-size:14px\">Require two-step verification. Users without it are sent to this page after signing in; once the grace period is over they can do nothing else.</div>");
-        b.append(radio("off", "Not required", p.mode() == TwoFactorPolicy.Mode.OFF))
-                .append(radio("all", "Required for everybody", p.mode() == TwoFactorPolicy.Mode.ALL))
-                .append(radio("roles", "Required for these roles", p.mode() == TwoFactorPolicy.Mode.ROLES));
-        b.append("<div style=\"display:flex;gap:16px;flex-wrap:wrap;padding-left:30px\">");
+        b.append("<form action=\"/security/policy\" method=\"post\" class=\"sx-form\">");
+        b.append("<p class=\"sx-note\">Require two-step verification. Users without it are sent to this page after signing in; once the grace period is over they can do nothing else.</p>");
+        b.append(radio("off", "Not required", "Everybody can sign in with the password alone.", p.mode() == TwoFactorPolicy.Mode.OFF))
+                .append(radio("all", "Required for everybody", "Every account needs an authenticator app or a passkey.", p.mode() == TwoFactorPolicy.Mode.ALL))
+                .append(radio("roles", "Required for these roles", "Only the roles ticked below.", p.mode() == TwoFactorPolicy.Mode.ROLES));
+        b.append("<div class=\"sx-picks\">");
         for (String role : d.roles()) {
-            b.append("<label style=\"display:flex;gap:6px;align-items:center\"><input type=\"checkbox\" name=\"role\" value=\"").append(M3.esc(role)).append("\"")
-                    .append(p.roles().contains(role.toUpperCase(java.util.Locale.ROOT)) ? " checked" : "").append("> ").append(M3.esc(role)).append("</label>");
+            b.append("<label class=\"sx-pick\"><input type=\"checkbox\" name=\"role\" value=\"").append(M3.esc(role)).append("\"")
+                    .append(p.roles().contains(role.toUpperCase(java.util.Locale.ROOT)) ? " checked" : "").append("><span>").append(M3.esc(role)).append("</span></label>");
         }
         b.append("</div>");
-        b.append(M3.field("Grace period in days (0 = enforce at once)", "<input name=\"grace\" type=\"number\" min=\"0\" max=\"90\" value=\"7\">", "var(--scl)"));
-        b.append("<label style=\"display:flex;gap:8px;align-items:center\"><input type=\"checkbox\" name=\"exempt_bridge\" value=\"1\"")
-                .append(p.exemptBridgeUsers() ? " checked" : "").append("> Users who sign in through NeoDash (single sign-on) are exempt, because NeoDash authenticates them</label>");
-        b.append(M3.button("filled", "save", "Save the policy", null)).append("</form>");
-        b.append("<div style=\"font-size:13px;color:var(--onv)\">").append(s.usersWithMethod().size()).append(" account(s) have a second factor set up.")
+        b.append(SecUi.field("Grace period in days (0 = enforce at once)", "<input name=\"grace\" type=\"number\" min=\"0\" max=\"90\" value=\"7\">"));
+        b.append("<label class=\"sx-tick\"><input type=\"checkbox\" name=\"exempt_bridge\" value=\"1\"").append(p.exemptBridgeUsers() ? " checked" : "")
+                .append("><span>Users who sign in through NeoDash (single sign-on) are exempt, because NeoDash authenticates them</span></label>");
+        b.append(SecUi.button("filled", "save", "Save the policy", null)).append("</form>");
+        b.append("<p class=\"sx-small\">").append(s.usersWithMethod().size()).append(" account(s) have a second factor set up.")
                 .append(p.mode() != TwoFactorPolicy.Mode.OFF && p.graceUntil() > 0
-                        ? " Grace period ends " + M3.esc(STAMP.format(Instant.ofEpochMilli(p.graceUntil()))) + "." : "").append("</div>");
-        return M3.section("policy", "Two-step verification policy", M3.chip(p.mode() == TwoFactorPolicy.Mode.OFF ? "Optional" : "Required", p.mode() == TwoFactorPolicy.Mode.OFF ? "neutral" : "warn"), b.toString());
+                        ? " Grace period ends " + M3.esc(STAMP.format(Instant.ofEpochMilli(p.graceUntil()))) + "." : "").append("</p>");
+        boolean off = p.mode() == TwoFactorPolicy.Mode.OFF;
+        return SecUi.card("policy", "Two-step verification policy", off ? "info" : "warn", SecUi.chip(off ? "Optional" : "Required", off ? "neutral" : "warn"), b.toString());
     }
 
-    private static String radio(String value, String label, boolean checked) {
-        return "<label style=\"display:flex;gap:10px;align-items:center\"><input type=\"radio\" name=\"mode\" value=\"" + value + "\"" + (checked ? " checked" : "") + "> " + M3.esc(label) + "</label>";
+    private static String radio(String value, String label, String hint, boolean checked) {
+        return "<label class=\"sx-opt\"><input type=\"radio\" name=\"mode\" value=\"" + value + "\"" + (checked ? " checked" : "") + "><span><b>" + M3.esc(label)
+                + "</b><small>" + M3.esc(hint) + "</small></span></label>";
     }
 
     private String resetSection(TwoFactorService s) {
@@ -357,46 +387,53 @@ public final class TwoFactorModule implements FeatureModule {
             options.append("<option value=\"").append(M3.esc(name)).append("\">").append(M3.esc(name)).append("</option>");
         }
         if (options.length() == 0) {
-            return M3.section("lock_reset", "Reset a user's second factor", "", "<div style=\"color:var(--onv)\">Nobody has a second factor set up yet.</div>");
+            return SecUi.card("lock_reset", "Reset a user's second factor", "info", null, "<p class=\"sx-note\">Nobody has a second factor set up yet.</p>");
         }
-        String form = "<div style=\"color:var(--onv);font-size:14px\">If somebody lost their phone and their recovery codes, remove their authenticator app and passkeys. They sign in with the password and set it up again.</div>"
-                + "<form action=\"/security/reset\" method=\"post\" style=\"display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap\"><div style=\"flex:1 1 220px\">"
-                + M3.field("User", "<select name=\"user\">" + options + "</select>", "var(--scl)") + "</div>"
-                + M3.button("danger", "lock_reset", "Reset", M3.confirm("lock_reset", "Reset this user's second factor?",
+        String form = "<form action=\"/security/reset\" method=\"post\" class=\"sx-form\">"
+                + SecUi.field("User", "<select name=\"user\">" + options + "</select>")
+                + SecUi.button("danger", "lock_reset", "Reset", M3.confirm("lock_reset", "Reset this user's second factor?",
                         "Their authenticator app, recovery codes and passkeys are removed.", "Reset", true)) + "</form>";
-        return M3.section("lock_reset", "Reset a user's second factor", "", form);
+        return SecUi.danger("Reset a user's second factor", "If somebody lost their phone and their recovery codes, remove their authenticator app and passkeys. They sign in with the password and set it up again.", form, false);
     }
 
     private FeatureResponse enrolmentPage(TwoFactorService.TotpEnrolment e, boolean wrongCode) {
         QrCode qr = QrCode.encode(e.uri());
         String secret = e.secretBase32().replaceAll("(.{4})", "$1 ").trim();
-        StringBuilder b = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:620px\">");
+        StringBuilder b = new StringBuilder(6_000).append(SecUi.open("security"));
         if (wrongCode) {
-            b.append(M3.banner("error", "That code was not accepted. Wait for the next code and try again.", "err"));
+            b.append(SecUi.note("err", "error", "That code was not accepted. Wait for the next code and try again."));
         }
-        b.append("<ol style=\"margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;color:var(--onv)\">")
-                .append("<li>Open your authenticator app and add an account by scanning this code.</li>")
-                .append("<li>Enter the 6-digit code the app shows to finish.</li></ol>")
-                .append("<div style=\"background:#fff;border-radius:20px;padding:8px;align-self:flex-start;line-height:0\">").append(qr.toSvg(240)).append("</div>")
-                .append("<div style=\"font-size:13px;color:var(--onv)\">Cannot scan? Enter this key by hand (time-based, 6 digits):</div>")
-                .append("<code style=\"padding:12px 16px;border-radius:16px;background:var(--scl);user-select:all;font-size:15px;overflow-wrap:anywhere\">")
-                .append(M3.esc(secret)).append("</code>")
-                .append("<form action=\"/security/totp/confirm\" method=\"post\" style=\"display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap\"><div style=\"flex:1 1 200px\">")
-                .append(M3.field("Code from the app", "<input name=\"code\" required inputmode=\"numeric\" autocomplete=\"one-time-code\" pattern=\"[0-9 ]{6,7}\" maxlength=\"7\" autofocus>", "var(--bg)"))
-                .append("</div>").append(M3.button("filled", "check", "Confirm and turn on", null)).append("</form>")
-                .append("<div>").append(M3.linkButton("text", "arrow_back", "Cancel", PAGE, null)).append("</div></div>");
+        b.append(SecUi.hero("info", "qr_code_2", 2, "Authenticator app", "Link your authenticator app",
+                "Two short steps: scan the code, then type the 6 digits the app shows.", SecUi.link("text", "arrow_back", "Cancel", PAGE, null), null));
+        String scan = "<div class=\"sx-qr\"><div class=\"code\">" + qr.toSvg(220) + "</div><p class=\"sx-small\">Cannot scan? Enter this key by hand (time-based, 6 digits):</p>"
+                + "<div class=\"sx-key-line\"><code id=\"tk\">" + M3.esc(secret) + "</code>"
+                + SecUi.smallButton("tonal", "content_copy", "Copy", "type=\"button\" data-sx-copy=\"#tk\"") + "</div></div>";
+        String code = "<form action=\"/security/totp/confirm\" method=\"post\" class=\"sx-form\">"
+                + SecUi.field("Code from the app", "<input name=\"code\" class=\"sx-otp\" required inputmode=\"numeric\" autocomplete=\"one-time-code\" pattern=\"[0-9 ]{6,7}\" maxlength=\"7\" autofocus placeholder=\"123 456\">")
+                + SecUi.button("filled", "check", "Confirm and turn on", null) + "</form>";
+        b.append("<div class=\"sx-steps\">")
+                .append(SecUi.card("looks_one", "Scan the code", "info", null, "<p class=\"sx-note\">Open your authenticator app and add an account by scanning this code.</p>" + scan))
+                .append(SecUi.card("looks_two", "Enter the code", "ok", null, "<p class=\"sx-note\">Enter the 6-digit code the app shows to finish.</p>" + code))
+                .append("</div>").append(SecUi.close());
         return FeatureResponse.page("Set up an authenticator app", b.toString());
     }
 
     private static String recoveryCodesBody(String heading, List<String> codes) {
-        StringBuilder b = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:620px\">");
-        b.append(M3.banner("key", "Save these recovery codes now. They are shown only once. Each one works a single time if you lose your authenticator or passkey.", "warn"))
-                .append("<section style=\"background:var(--scl);border-radius:28px;padding:20px;display:flex;flex-direction:column;gap:12px\"><h2 style=\"margin:0;font-size:16px\">")
-                .append(M3.esc(heading)).append("</h2><pre id=\"rc\" style=\"margin:0;padding:14px 16px;border-radius:16px;background:var(--bg);user-select:all;font-family:'JetBrains Mono',monospace;font-size:15px;line-height:26px\"><code>")
-                .append(M3.esc(String.join("\n", codes))).append("</code></pre>")
-                .append("<div style=\"display:flex;gap:8px;flex-wrap:wrap\">")
-                .append(M3.button("tonal", "content_copy", "Copy", "type=\"button\" onclick=\"navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('rc').innerText)\""))
-                .append(M3.linkButton("filled", "check", "I have saved them", PAGE, null)).append("</div></section></div>");
+        StringBuilder b = new StringBuilder(4_000).append(SecUi.open("security"));
+        b.append(SecUi.hero("warn", "key", 4, "Recovery codes", heading,
+                "Save these recovery codes now. They are shown only once. Each one works a single time if you lose your authenticator or passkey.", null, null));
+        b.append("<div class=\"sx-codes-card\">");
+        StringBuilder grid = new StringBuilder("<ol class=\"sx-codes\">");
+        for (String c : codes) {
+            grid.append("<li><code>").append(M3.esc(c)).append("</code></li>");
+        }
+        grid.append("</ol>");
+        b.append(SecUi.card("password_2", "Your codes", "warn", SecUi.chip(codes.size() + " codes", "warn"),
+                grid + "<pre id=\"rc\" class=\"sr\">" + M3.esc(String.join("\n", codes)) + "</pre><div class=\"sx-actions\">"
+                        + SecUi.button("tonal", "content_copy", "Copy", "type=\"button\" data-sx-copy=\"#rc\"")
+                        + SecUi.button("tonal", "download", "Download .txt", "type=\"button\" data-sx-download=\"#rc\" data-sx-file=\"dash-recovery-codes.txt\"")
+                        + SecUi.link("filled", "check", "I have saved them", PAGE, null) + "</div>"));
+        b.append("</div>").append(SecUi.close());
         return b.toString();
     }
 

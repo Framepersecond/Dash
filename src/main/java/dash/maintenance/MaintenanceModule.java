@@ -6,6 +6,7 @@ import dash.feature.FeatureRequest;
 import dash.feature.FeatureResponse;
 import dash.mcp.McpJson;
 import dash.mcp.McpResult;
+import dash.ops.OpsUi;
 import dash.ops.PropsFile;
 import dash.restart.Countdown;
 import dash.web.M3;
@@ -285,79 +286,18 @@ public final class MaintenanceModule implements FeatureModule {
         if (e == null || host == null) {
             return FeatureResponse.page("Maintenance mode", M3.banner("info", "This page is not available right now.", "info"));
         }
-        boolean admin = r.isMainAdmin();
-        boolean write = r.can(WRITE);
-        MaintenanceEngine.Status s = e.status();
-        MaintenanceEngine.Settings set = e.settings();
-        StringBuilder html = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:900px\">");
         String code = r.query("m");
         String text = r.query("t");
         boolean err = r.query("e") != null;
+        String flash = "";
         if (text != null && !text.isBlank()) {
-            html.append(M3.banner(err ? "error" : "check_circle", M3.esc(PropsFile.clean(text, 300)), err ? "err" : "ok"));
+            flash = OpsUi.flash(PropsFile.clean(text, 300), err);
         } else if (code != null && MESSAGES.containsKey(code)) {
-            html.append(M3.banner(err ? "error" : "check_circle", M3.esc(MESSAGES.get(code)), err ? "err" : "ok"));
+            flash = OpsUi.flash(MESSAGES.get(code), err);
         }
-        html.append(switchSection(s, set, write));
-        html.append(settingsSection(set, admin));
-        return FeatureResponse.page("Maintenance mode", html.append("</div>").toString());
-    }
-
-    private String switchSection(MaintenanceEngine.Status s, MaintenanceEngine.Settings set, boolean write) {
-        StringBuilder b = new StringBuilder();
-        if (s.active()) {
-            b.append(M3.row("construction", "Maintenance mode is on", "Since " + M3.esc(STAMP.format(Instant.ofEpochMilli(s.since()))) + " &middot; switched on by " + M3.esc(s.by())
-                    + (s.reason().isBlank() ? "" : " &middot; " + M3.esc(s.reason())), M3.chip("On", "warn"), null));
-            b.append(M3.row("lock", "Whitelist", "Was " + (s.prevWhitelist() ? "on" : "off") + " before; it goes back to that when maintenance ends. The list of names is not changed.", null, null));
-            b.append(M3.row("campaign", "Server list text", M3.esc(set.motd().replace("\n", " / ")) + (s.prevMotd().isBlank() ? "" : " &middot; before: " + M3.esc(s.prevMotd().replace("\n", " / "))), null, null));
-            b.append(M3.row("group_off", "Players", s.onlineStaff() + " staff online &middot; " + s.onlineOthers() + " other players online"
-                    + (set.kick() ? (s.kicked() ? " &middot; others were disconnected" : " &middot; others are disconnected " + (s.kickAt() > 0 ? "at " + M3.esc(STAMP.format(Instant.ofEpochMilli(s.kickAt()))) : "soon")) : " &middot; kicking is off"), null, null));
-            b.append(M3.row("timer", s.autoOffAt() > 0 ? "Ends automatically at " + M3.esc(STAMP.format(Instant.ofEpochMilli(s.autoOffAt()))) : "No automatic end", null, null, null));
-            if (write) {
-                b.append("<form action=\"").append(PAGE).append("/off\" method=\"post\" style=\"margin:0\">")
-                        .append(M3.button("filled", "power_settings_new", "Turn maintenance mode off", M3.confirm("power_settings_new", "Turn maintenance mode off?",
-                                "The whitelist goes back to its earlier state and the normal server list text returns.", "Turn off", false))).append("</form>");
-            }
-        } else {
-            b.append(M3.row("construction", "Maintenance mode is off", "Switching it on turns the whitelist on, shows the maintenance text in the server list and "
-                    + (set.kick() ? "disconnects everybody who is not staff after " + set.kickDelaySeconds() + " seconds." : "keeps the players who are online (kicking is off)."),
-                    M3.chip("Off", "neutral"), null));
-            if (write) {
-                b.append("<form action=\"").append(PAGE).append("/on\" method=\"post\" style=\"display:flex;flex-direction:column;gap:12px;margin:0\">")
-                        .append(M3.field("Ends by itself after (minutes, 0 = never)", "<input name=\"auto_off\" inputmode=\"numeric\" value=\"" + set.autoOffMinutes() + "\">", "var(--scl)"))
-                        .append(M3.field("Reason (audit log)", "<input name=\"reason\" maxlength=\"200\" autocomplete=\"off\">", "var(--scl)"))
-                        .append("<div>").append(M3.button("filled", "construction", "Turn maintenance mode on", M3.confirm("construction", "Turn maintenance mode on?",
-                                "Players who are not staff are warned and disconnected, and nobody but staff can join.", "Turn on", true))).append("</div></form>");
-            }
-        }
-        b.append("<div style=\"font-size:13px;color:var(--onv)\">Staff stay and can join: everybody with the permission dash.maintenance.bypass (operators have it) and the linked players of panel users"
-                + (set.linkedStay() ? "" : " (switched off in the settings)") + ". The console command is /dash maintenance on | off | status.</div>");
-        return M3.section("construction", "Maintenance mode", s.active() ? M3.chip("On", "warn") : M3.chip("Off", "neutral"), b.toString());
-    }
-
-    private String settingsSection(MaintenanceEngine.Settings set, boolean admin) {
-        StringBuilder b = new StringBuilder();
-        if (!admin) {
-            b.append("<div style=\"color:var(--onv);font-size:14px\">Only the main admin can change these settings.</div>");
-        }
-        String dis = admin ? "" : " disabled";
-        b.append("<form action=\"").append(PAGE).append("/settings\" method=\"post\" style=\"display:flex;flex-direction:column;gap:12px;margin:0\">")
-                .append(M3.field("Server list text while maintenance is on (two lines at most, & colour codes work)", "<textarea name=\"motd\" rows=\"2\" maxlength=\"260\"" + dis + ">"
-                        + M3.esc(set.motd()) + "</textarea>", "var(--scl)"))
-                .append("<label style=\"display:flex;gap:8px;align-items:center\"><input type=\"checkbox\" name=\"kick\" value=\"1\"").append(set.kick() ? " checked" : "").append(dis)
-                .append("> Disconnect players who are not staff</label>")
-                .append(M3.field("Disconnect after (seconds)", "<input name=\"kick_delay\" inputmode=\"numeric\" value=\"" + set.kickDelaySeconds() + "\"" + dis + ">", "var(--scl)"))
-                .append(M3.field("Warnings before the disconnect (for example 5m,1m,30s,10s)", "<input name=\"marks\" maxlength=\"120\" value=\"" + M3.esc(Countdown.formatMarks(set.marks())) + "\"" + dis + ">", "var(--scl)"))
-                .append(M3.field("Warning text ({time} is replaced)", "<input name=\"announce\" maxlength=\"240\" value=\"" + M3.esc(set.announce()) + "\"" + dis + ">", "var(--scl)"))
-                .append(M3.field("Message the disconnected player sees", "<input name=\"kick_message\" maxlength=\"200\" value=\"" + M3.esc(set.kickMessage()) + "\"" + dis + ">", "var(--scl)"))
-                .append(M3.field("Usual automatic end (minutes, 0 = never)", "<input name=\"auto_off_default\" inputmode=\"numeric\" value=\"" + set.autoOffMinutes() + "\"" + dis + ">", "var(--scl)"))
-                .append("<label style=\"display:flex;gap:8px;align-items:center\"><input type=\"checkbox\" name=\"linked\" value=\"1\"").append(set.linkedStay() ? " checked" : "").append(dis)
-                .append("> Linked players of panel users may stay and join</label>");
-        if (admin) {
-            b.append("<div>").append(M3.button("filled", "save", "Save settings", null)).append("</div>");
-        }
-        b.append("</form>");
-        return M3.section("tune", "Settings", null, b.toString());
+        long now = clock.getAsLong();
+        MaintenanceView.Model model = new MaintenanceView.Model(e.status(), e.settings(), r.isMainAdmin(), r.can(WRITE), now);
+        return FeatureResponse.page("Maintenance mode", OpsUi.page("maintenance", now, flash + MaintenanceView.body(model)));
     }
 
     private String card() {
@@ -432,5 +372,6 @@ public final class MaintenanceModule implements FeatureModule {
 
     static {
         TEXTS.addAll(MESSAGES.values());
+        TEXTS.addAll(MaintenanceView.texts());
     }
 }

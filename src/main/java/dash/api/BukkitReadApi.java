@@ -50,7 +50,7 @@ public final class BukkitReadApi implements DashReadApi {
     public PerformanceSnapshot performance() {
         double tps = 20.0;
         try {
-            double[] samples = Bukkit.getTPS();
+            double[] samples = dash.Compat.tps();
             if (samples != null && samples.length > 0) {
                 tps = Math.min(20.0, samples[0]);
             }

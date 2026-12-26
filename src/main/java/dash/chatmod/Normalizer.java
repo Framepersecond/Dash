@@ -16,6 +16,8 @@ import java.util.Locale;
  *   <li>Leetspeak classes: i/l/1/!/| are one letter, o/0, e/3, a/4/@, s/5/$, t/7/+, b/8, g/9, z/2 likewise. Rules go through the
  *       same mapping, so the two always meet.</li>
  *   <li>Spacing: single letters separated by spaces or punctuation ("f u c k", "f.u.c.k") are also offered as one joined token.</li>
+ *   <li>Fragments: short pieces of a word ("fi ck", "hu.ren.sohn", "sch e i s s e") are offered as joined tokens, and words with masked
+ *       letters ("f*ck", "sch**sse") as tokens with a "?" for every mask (the word packs decide what they match).</li>
  *   <li>Stretching: a token with a run of three or more equal letters ("fuuuuck") also matches by its collapsed form.</li>
  * </ul>
  *
@@ -29,7 +31,15 @@ public final class Normalizer {
     }
 
     /** One word of the cleaned text: its span in {@link Result#clean()} and its canonical forms. */
-    public record Token(int start, int end, String canon, String collapsed, boolean stretched, boolean joined) {
+    public record Token(int start, int end, String canon, String collapsed, boolean stretched, boolean joined, boolean fragments, boolean masked) {
+        public Token(int start, int end, String canon, String collapsed, boolean stretched, boolean joined) {
+            this(start, end, canon, collapsed, stretched, joined, false, false);
+        }
+
+        /** True for tokens that only the word packs read (words joined from fragments, words with masked letters); owner rules ignore them. */
+        public boolean extra() {
+            return fragments || masked;
+        }
     }
 
     /**
@@ -85,7 +95,7 @@ public final class Normalizer {
         StringBuilder out = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
             char c = lookAlike(Character.toLowerCase(text.charAt(i)));
-            if (Character.isLetterOrDigit(c) || isLeetSymbol(c)) {
+            if (Character.isLetterOrDigit(c) || isLeetSymbol(c) || c == '(') {
                 out.append(canonChar(c));
             }
         }
@@ -149,7 +159,7 @@ public final class Normalizer {
     // ------------------------------------------------------------------ character classes
 
     static boolean isLeetSymbol(char c) {
-        return c == '@' || c == '$' || c == '!' || c == '|' || c == '+';
+        return c == '@' || c == '$' || c == '!' || c == '|' || c == '+' || c == '\u20AC' || c == '\u00A2';
     }
 
     /** Cyrillic and Greek letters that look like Latin ones. */
@@ -176,6 +186,8 @@ public final class Normalizer {
             case 'ł': return 'l';
             case 'ø': return 'o';
             case 'ß': return 's';
+            case 'ф': case 'φ': return 'f';
+            case '\u00A2': return 'c';
             default: return c;
         }
     }
@@ -189,6 +201,8 @@ public final class Normalizer {
             case '4': case '@': return 'a';
             case '5': case '$': return 's';
             case '7': case '+': return 't';
+            case '\u20AC': return 'e';
+            case '(': return 'c';
             case '8': return 'b';
             case '9': return 'g';
             case '2': return 'z';
@@ -199,28 +213,73 @@ public final class Normalizer {
     // ------------------------------------------------------------------ tokens
 
     private static boolean tokenChar(char c) {
-        return Character.isLetterOrDigit(c) || c == '@' || c == '$' || c == '!' || c == '|' || c == '+' || c == '_';
+        return Character.isLetterOrDigit(c) || c == '@' || c == '$' || c == '!' || c == '|' || c == '+' || c == '_' || c == '\u20AC' || c == '\u00A2';
     }
 
     private static boolean plainLetterOrDigit(char c) {
         return Character.isLetterOrDigit(c);
     }
 
+    /** A "(" or "*" belongs to the word when a letter or digit stands on both sides ("fu(k", "f*ck", "sch**sse"); "*" may repeat. */
+    private static boolean insideWord(String clean, int i) {
+        char c = clean.charAt(i);
+        if (c != '(' && c != '*') {
+            return false;
+        }
+        int a = i - 1;
+        int b = i + 1;
+        if (c == '*') {
+            while (a >= 0 && clean.charAt(a) == '*') {
+                a--;
+            }
+            while (b < clean.length() && clean.charAt(b) == '*') {
+                b++;
+            }
+        }
+        return a >= 0 && b < clean.length() && Character.isLetterOrDigit(clean.charAt(a)) && Character.isLetterOrDigit(clean.charAt(b));
+    }
+
+    private static final int MAX_WINDOW_LETTERS = 24;
+    private static final int MAX_WINDOW_WORDS = 8;
+
     static List<Token> tokens(String clean) {
         List<Token> out = new ArrayList<>();
         List<int[]> singles = new ArrayList<>();
+        List<int[]> words = new ArrayList<>();
         int n = clean.length();
         int i = 0;
         while (i < n) {
-            if (!tokenChar(clean.charAt(i))) {
+            if (!tokenChar(clean.charAt(i)) && !insideWord(clean, i)) {
                 i++;
                 continue;
             }
             int start = i;
-            while (i < n && tokenChar(clean.charAt(i))) {
+            boolean masked = false;
+            boolean paren = false;
+            while (i < n && (tokenChar(clean.charAt(i)) || insideWord(clean, i))) {
+                masked |= clean.charAt(i) == '*';
+                paren |= clean.charAt(i) == '(';
                 i++;
             }
+            if (masked) {
+                addMasked(out, clean, start, i);
+                flushSingles(out, clean, singles);
+                words.add(null);
+                continue;
+            }
             addVariants(out, clean, start, i);
+            if (paren) {
+                // "Spieler(in)" stays "Spieler" and "in" as well
+                int from = start;
+                for (int k = start; k <= i; k++) {
+                    if (k == i || clean.charAt(k) == '(') {
+                        if (k > from) {
+                            addVariants(out, clean, from, k);
+                        }
+                        from = k + 1;
+                    }
+                }
+            }
             int trimmedStart = start;
             int trimmedEnd = i;
             while (trimmedStart < trimmedEnd && !plainLetterOrDigit(clean.charAt(trimmedStart)) && clean.charAt(trimmedStart) != '@'
@@ -235,12 +294,83 @@ public final class Normalizer {
             } else {
                 flushSingles(out, clean, singles);
             }
+            words.add(trimmedEnd > trimmedStart ? new int[] {trimmedStart, trimmedEnd} : null);
             if (out.size() > 600) {
                 break;
             }
         }
         flushSingles(out, clean, singles);
+        windows(out, clean, words);
         return out;
+    }
+
+    /**
+     * "fi ck", "hu.ren.sohn", "sch e i s s e": neighbouring pieces joined into one token (at most one piece longer than three
+     * letters, at least four letters in all, bounded in length and count, so the work stays linear in the message).
+     */
+    private static void windows(List<Token> out, String clean, List<int[]> words) {
+        int made = 0;
+        for (int a = 0; a < words.size() - 1 && made < 200 && out.size() < 900; a++) {
+            if (words.get(a) == null || !allLetters(clean, words.get(a))) {
+                continue;
+            }
+            StringBuilder joined = new StringBuilder();
+            int letters = 0;
+            int longer = 0;
+            boolean allSingle = true;
+            for (int b = a; b < words.size() && b - a < MAX_WINDOW_WORDS; b++) {
+                int[] w = words.get(b);
+                if (w == null || !allLetters(clean, w)) {
+                    break;
+                }
+                int len = w[1] - w[0];
+                letters += len;
+                if (len > 3) {
+                    longer++;
+                }
+                if (len > 1) {
+                    allSingle = false;
+                }
+                if (letters > MAX_WINDOW_LETTERS || longer > 1) {
+                    break;
+                }
+                joined.append(clean, w[0], w[1]);
+                if (b > a && !allSingle && letters >= 4) {
+                    String canon = canonWord(joined.toString());
+                    if (canon.length() >= 4) {
+                        boolean stretched = hasLongRun(canon);
+                        out.add(new Token(words.get(a)[0], w[1], canon, stretched ? collapse(canon) : canon, stretched, true, true, false));
+                        made++;
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean allLetters(String clean, int[] span) {
+        for (int i = span[0]; i < span[1]; i++) {
+            if (!Character.isLetter(clean.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** A word with masked letters: every "*" becomes "?" in the canonical form. */
+    private static void addMasked(List<Token> out, String clean, int start, int end) {
+        StringBuilder canon = new StringBuilder(end - start);
+        for (int i = start; i < end; i++) {
+            char c = lookAlike(Character.toLowerCase(clean.charAt(i)));
+            if (c == '*') {
+                canon.append('?');
+            } else if (Character.isLetterOrDigit(c) || isLeetSymbol(c) || c == '(') {
+                canon.append(canonChar(c));
+            }
+        }
+        String text = canon.toString();
+        if (text.length() >= 4 && text.length() <= 24) {
+            out.add(new Token(start, end, text, text, false, false, false, true));
+        }
     }
 
     private static void addVariants(List<Token> out, String clean, int start, int end) {
@@ -270,19 +400,51 @@ public final class Normalizer {
     /** Three or more single letters in a row ("f u c k") are one extra token spanning all of them. */
     private static void flushSingles(List<Token> out, String clean, List<int[]> singles) {
         if (singles.size() >= 3) {
-            StringBuilder joined = new StringBuilder();
-            for (int[] span : singles) {
-                joined.append(clean, span[0], span[1]);
+            emitRun(out, clean, singles, 0, singles.size());
+            // "f.u.c.k y.o.u": dots inside the words, spaces between them: every group on its own as well
+            boolean dotted = false;
+            boolean spaced = false;
+            for (int k = 1; k < singles.size(); k++) {
+                boolean blank = true;
+                for (int i = singles.get(k - 1)[1]; i < singles.get(k)[0]; i++) {
+                    blank &= Character.isWhitespace(clean.charAt(i));
+                }
+                dotted |= !blank;
+                spaced |= blank;
             }
-            int start = singles.get(0)[0];
-            int end = singles.get(singles.size() - 1)[1];
-            String canon = canonWord(joined.toString());
-            if (!canon.isEmpty()) {
-                boolean stretched = hasLongRun(canon);
-                out.add(new Token(start, end, canon, stretched ? collapse(canon) : canon, stretched, true));
+            if (dotted && spaced) {
+                int from = 0;
+                for (int k = 1; k <= singles.size(); k++) {
+                    boolean cut = k == singles.size();
+                    if (!cut) {
+                        boolean blank = true;
+                        for (int i = singles.get(k - 1)[1]; i < singles.get(k)[0]; i++) {
+                            blank &= Character.isWhitespace(clean.charAt(i));
+                        }
+                        cut = blank;
+                    }
+                    if (cut) {
+                        if (k - from >= 3 && !(from == 0 && k == singles.size())) {
+                            emitRun(out, clean, singles, from, k);
+                        }
+                        from = k;
+                    }
+                }
             }
         }
         singles.clear();
+    }
+
+    private static void emitRun(List<Token> out, String clean, List<int[]> singles, int from, int to) {
+        StringBuilder joined = new StringBuilder();
+        for (int k = from; k < to; k++) {
+            joined.append(clean, singles.get(k)[0], singles.get(k)[1]);
+        }
+        String canon = canonWord(joined.toString());
+        if (!canon.isEmpty()) {
+            boolean stretched = hasLongRun(canon);
+            out.add(new Token(singles.get(from)[0], singles.get(to - 1)[1], canon, stretched ? collapse(canon) : canon, stretched, true));
+        }
     }
 
     /** The lower-case form used for caps checks and similarity: letters only, original case kept by the caller. */

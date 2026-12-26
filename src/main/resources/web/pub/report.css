@@ -1,0 +1,31 @@
+/* Report page (role: error - serious, not scary). Shared parts live in kit.css. */
+
+/* the reported player, when the link already names one, sits in the form on the section's own tone */
+.pk-report .pk-sec .pk-id { background: var(--scn); box-shadow: none; padding: 12px 16px 12px 12px; }
+.pk-report .pk-sec .pk-id .pk-head { --s: 56px; border-width: 2px; }
+.pk-report .pk-sec .pk-id-name { font-size: 22px; line-height: 28px; }
+
+/* the identity card floats on the hero band */
+.pk-report .pk-hero-side { width: min(420px, 100%); }
+
+
+/* summary and details sit closer together than the sections */
+.pk-report .pk-help { background: var(--tc); color: var(--otc); }
+
+/* the sticky side column leaves a little air under the top edge */
+.pk-report .pk-aside { top: 4px; }
+
+/* the sending button bar */
+.pk-report .pk-actions { padding: 6px 6px 0; }
+.pk-report .pk-actions .pk-btn { min-width: 220px; }
+
+/* success */
+.pk-report .pk-next .pk-tl-text { color: var(--onv); }
+.pk-report .pk-success .pk-card { color: var(--on); }
+
+@media (max-width: 720px) {
+  .pk-report .pk-hero-side { width: 100%; }
+  .pk-report .pk-sec .pk-id-name { font-size: 18px; line-height: 24px; }
+  .pk-report .pk-sec .pk-id .pk-head { --s: 46px; }
+  .pk-report .pk-actions .pk-btn { width: 100%; }
+}

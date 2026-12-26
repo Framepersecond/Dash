@@ -1,0 +1,9 @@
+/* Notifications: destination cards. */
+.nt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:8px}
+.nt-card{display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:24px;background:var(--bg);border:2px solid transparent;transition:border-radius .3s var(--exp,ease)}
+.nt-card:hover{border-radius:32px 12px 32px 12px}
+.nt-card.ok{border-color:color-mix(in srgb,var(--ok) 45%,transparent)}.nt-card.err{border-color:var(--e)}
+.nt-h{display:flex;gap:12px;align-items:center}
+.nt-ico{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:var(--pc);color:var(--opc);flex:none}
+.nt-t{display:flex;flex-direction:column;min-width:0}
+.nt-t code{font-size:12px;color:var(--onv);overflow-wrap:anywhere}

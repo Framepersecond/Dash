@@ -1,13 +1,22 @@
 # Dash
 
-**Version 5.0 - Material 3 Expressive, Autopilot, MCP, security and operations**
+**Version 5.1 - Minecraft 26.4, Spigot and CraftBukkit, guided setup**
 
 Dash is a self-hosted web admin dashboard for one Minecraft server. It combines live operations, player care, files, backups, plugins, Guardian investigations, an evidence-driven Intelligence Center and a careful Autopilot without giving up direct Paper-side control. FabricDash and ForgeDash bring it to Fabric and NeoForge, NeoDash manages a whole fleet.
 
-[![Version](https://img.shields.io/badge/version-5.0.0-22d3ee)](#release-status)
-[![Minecraft](https://img.shields.io/badge/Minecraft-1.21.x%20%7C%2026.2%20%7C%2026.3-22c55e)](#requirements)
+[![Version](https://img.shields.io/badge/version-5.1.0-22d3ee)](#release-status)
+[![Minecraft](https://img.shields.io/badge/Minecraft-1.21.x%20%7C%2026.2%20%7C%2026.3%20%7C%2026.4-22c55e)](#requirements)
 [![Java](https://img.shields.io/badge/Java-21%2B-f97316)](#requirements)
-[![License](https://img.shields.io/badge/license-BSD--3--Clause-blue)](#license)
+[![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](#license)
+
+## New in 5.1
+
+- **Minecraft 26.4 and 26.4.1** for Paper, Spigot, CraftBukkit, Purpur, Fabric and NeoForge
+- **Spigot and CraftBukkit**: every Dash module works there, not only on Paper
+- **Guided setup**: a "Set up" button leads you through a page step by step, as often as you like, and the [documentation](https://github.com/Framepersecond/Dash/tree/main/docs) explains the rest
+- **Players and entities**: slot and item editor, attributes, health and hunger, entity list with map and cleanup
+- **Your panel**: grouped navigation, themes, dashboard editor, all game rules and your own switches
+- **All 14 languages** are translated
 
 ## New in 5.0
 
@@ -141,7 +150,7 @@ If Dash saves you time, you can support its development on [Buy Me a Coffee](htt
 
 ## Installation
 
-1. Download `dash-5.0.0.jar` from the release page.
+1. Download `dash-5.1.0.jar` from the release page.
 2. Put it in the server's `plugins` folder.
 3. Restart once to create the configuration.
 4. Configure `plugins/Dash/config.yml` when a different port or public panel URL is needed.
@@ -159,6 +168,10 @@ backups:
   max-backups: 10
 ```
 
+
+## Documentation
+
+Step-by-step guides for what most servers set up after the first sign-in (public pages, appeals, tickets, backups, 2FA, reverse proxy with nginx and Caddy, Discord, restarts, NeoDash, MCP) are in the [`docs/`](docs/README.md) folder. The same guides are inside the panel under **Setup guide**.
 
 ## Hosting behind a reverse proxy
 
@@ -185,16 +198,16 @@ Run Dash behind TLS or a trusted reverse proxy and limit it to staff networks.
 
 ## Requirements
 
-- Minecraft 1.21.x, 26.2 or 26.3
-- Paper, Spigot, Purpur, Bukkit or a compatible fork
-- Java 21 for 1.21.x, Java 25 for 26.2 and 26.3
+- Minecraft 1.21.x, 26.2, 26.3 or 26.4 (Paper only has a beta build for 26.4.1 so far)
+- Paper, Purpur, Spigot, CraftBukkit or a compatible fork
+- Java 21 for 1.21.x, Java 25 for 26.x
 
 ## Release Status
 
-Current release: **Dash 5.0.0**
+Current release: **Dash 5.1.0**
 
-See [RELEASE_NOTES.md](./RELEASE_NOTES.md), [GITHUB_RELEASE_5.0.md](./GITHUB_RELEASE_5.0.md) and [MODRINTH_README.md](./MODRINTH_README.md).
+See [RELEASE_NOTES.md](./RELEASE_NOTES.md) and the [releases](https://github.com/Framepersecond/Dash/releases).
 
 ## License
 
-BSD 3-Clause. See `LICENSE` for details.
+GNU Affero General Public License v3.0. See `LICENSE` for details.

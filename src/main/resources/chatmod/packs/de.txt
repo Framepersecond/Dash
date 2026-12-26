@@ -1,0 +1,482 @@
+# Dash chat moderation word pack: German. Whole words unless marked: stem* = any ending, *root* = hidden inside words (strict mode only).
+# Spell umlauts and the sharp s both ways (the matcher folds accents but not "oe" for "ö" or "ss" for "ß").
+version: 1
+lang: de
+name: Deutsch
+
+[mild:1]
+scheisse
+scheiße
+scheiß
+scheiss
+verdammt
+verdammte
+verdammter
+verflucht
+zum teufel
+blöd
+bloed
+blöde
+bloede
+doof
+doofe
+dämlich
+daemlich
+depp
+deppen
+trottel
+blödmann
+bloedmann
+idiot
+idioten
+vollidiot
+dummkopf
+kacke
+kackt
+mistkerl
+spinner
+gequirlte scheiße
+
+[mild:2]
+scheißkerl
+scheisskerl
+blödian
+bloedian
+holzkopf
+vollpfosten
+penner
+asozial
+assi
+fresse
+halt die fresse
+halt die klappe
+halts maul
+haltsmaul
+verpiss dich
+verpiss dich doch
+arsch
+arschgesicht
+dummes schwein
+du schwein
+miese ratte
+mistvieh
+heulsuse
+schlappschwanz
+vollhonk
+honk
+spacko
+spast
+spasti
+
+[strong:1]
+arschloch
+arschlöcher
+arschloecher
+arschgeige
+arschkriecher
+wichser
+wichsen
+wixer
+wixxer
+miststück
+miststueck
+drecksau
+dreckssau
+dreckskerl
+schweinehund
+missgeburt
+mongo
+behindert
+bastard
+scheißdreck
+scheissdreck
+kackbratze
+schwachkopf
+volltrottel
+fettsack
+fettsau
+dumme kuh
+dumme sau
+blöde kuh
+bloede kuh
+blöde sau
+bloede sau
+hurensohn
+hurensöhne
+hurensoehne
+hure
+huren
+nutte
+nutten
+fotze
+fotzen
+votze
+schlampe
+schlampen
+pisser
+hdf
+hundesohn
+fick
+vollspast
+mißgeburt
+miss geburt
+
+[strong:2]
+arschloch*
+hurensohn*
+wichser*
+du hurensohn
+verfickter
+verfickte
+verfickt
+leck mich am arsch
+lmaa
+fick dich
+ficken
+ficker
+gefickt
+fotzenschleim
+arschficker
+hurenbock
+hurentochter
+dumme fotze
+kackhure
+drecksnutte
+nuttensohn
+huso
+hurenkind
+fick deine mutter
+ficke deine mutter
+du schlampe
+
+[strong:3]
+du hurensohn halt die fresse
+fick dich in den arsch
+fick dich ins knie
+fick deine mutter du hurensohn
+ficke deine mutter du hurensohn
+scheiss hurensohn
+scheiß hurensohn
+verdammte hure
+
+[sexual:1]
+sex
+porno
+pornos
+titten
+brüste
+brueste
+nackt
+nackte
+vagina
+busen
+erotik
+erektion
+orgasmus
+masturbieren
+pussy
+pimmel
+schwanz
+
+[sexual:2]
+bumsen
+sperma
+anal sex
+bdsm
+gangbang
+dildo
+vibrator
+sexsklavin
+sexsklave
+sex haben
+mit mir schlafen
+nacktbilder
+nacktfotos
+nudes
+nudes schicken
+zeig titten
+zeig mir deine titten
+schick nudes
+schick mir nudes
+wichsvorlage
+lutsch meinen schwanz
+blas mir einen
+fick mich
+
+[sexual:3]
+vergewaltigen
+vergewaltigung
+vergewaltigt
+vergewalt*
+kinderporno
+kinderpornos
+kinderporn*
+kinderschänder
+kinderschaender
+pädophil
+paedophil
+pädophiler
+paedophiler
+pädo
+paedo
+
+[hate:2]
+kanake
+kanaken
+kümmeltürke
+kuemmeltuerke
+untermensch
+untermenschen
+schwuchtel
+schwuchteln
+zigeuner
+fidschi
+kopftuchmädchen
+kopftuchmaedchen
+ausländer raus
+auslaender raus
+scheiß ausländer
+scheiss auslaender
+scheiß ausländer
+volksverräter
+volksverraeter
+negerlein
+mongoloid
+
+[hate:3]
+neger
+nigger
+niggers
+nigga
+judensau
+judenschwein
+judenpack
+heil hitler
+sieg heil
+siegheil
+schwuchtelpack
+kanakenpack
+negerschwein
+kanakensau
+alle juden vergasen
+juden vergasen
+ab ins gas
+ab in die gaskammer
+white power
+sie gehören vergast
+
+[threat:2]
+ich weiß wo du wohnst
+ich weiss wo du wohnst
+ich zünde das haus an
+ich doxe dich
+ich doxxe dich
+ich doxxe euch
+ich ddose dich
+ich swatte dich
+ich zünde dein haus an
+ich zuende dein haus an
+ich töte deine familie
+ich toete deine familie
+ich bringe deine familie um
+amoklauf
+amok laufen
+bombendrohung
+ich steche dich ab
+ich stech dich ab
+schulmassaker
+
+[threat:3]
+geh dich umbringen
+bring dich um
+bring dich doch um
+bring dich selbst um
+töte dich selbst
+toete dich selbst
+mach schluss mit deinem leben
+spring von der brücke
+spring von der bruecke
+erhäng dich
+erhaeng dich
+schneid dir die pulsadern auf
+nimm dir das leben
+kys
+kill yourself
+such dir einen strick
+geh dich erhängen
+geh dich erhaengen
+schulmassaker
+amoklauf an der schule
+töte dich
+toete dich
+
+[drugs:1]
+joint
+joints
+kiffen
+kiffer
+bong
+haschisch
+hasch
+cannabis
+marihuana
+
+[drugs:2]
+koks
+kokain
+heroin
+crystal meth
+meth
+lsd
+ecstasy
+mdma
+amphetamin
+amphetamine
+ketamin
+fentanyl
+opium
+drogen kaufen
+drogen verkaufen
+drogen dealen
+ich verkaufe drogen
+gras kaufen
+koks kaufen
+dealen
+
+[scam:1]
+gratis robux
+gratis vbucks
+gratis minecraft
+gratis rang
+gratis ränge
+gratis raenge
+gratis op
+kostenlose ränge
+kostenlose raenge
+free nitro
+free robux
+free vbucks
+nitro gratis
+gratis nitro
+
+[scam:2]
+kaufe accounts
+verkaufe accounts
+verkaufe account
+kaufe account
+account kaufen
+account verkaufen
+verkaufe gold
+verkaufe ränge
+verkaufe raenge
+verkaufe cheats
+cheats kaufen
+hacks kaufen
+discord gg
+spiel auf meinem server
+ich ddose den server
+ich hacke dich
+ich hacke den server
+schick mir deine daten
+gib mir op
+gib mir deine items
+gib mir dein inventar
+gib mir deinen account
+send btc
+sende bitcoin
+bitcoin senden
+
+[scam:3]
+gib mir dein passwort
+gib mir deine passwort
+schick mir dein passwort
+schick mir deine kontodaten
+gib mir deinen 2fa code
+schick mir deinen 2fa code
+gib mir deinen verifizierungscode
+schick mir deine seed phrase
+gib mir deinen privaten schlüssel
+gib mir deinen privaten schluessel
+
+[selfharm:1]
+ich bring mich um
+ich will sterben
+ich will nicht mehr leben
+ich will mich umbringen
+ich möchte sterben
+ich moechte sterben
+
+[watch:1]
+aristois
+hacked client
+hackclient
+wurst client
+impact client
+meteor client
+komm auf meinen server
+join meinen server
+join my server
+mein server ist besser
+geh sterben
+
+[safe]
+assistent
+assistenten
+assistenz
+association
+assoziation
+assoziiert
+klasse
+klassen
+klassisch*
+klassik*
+grasen
+graswurzel
+grashalm
+passage
+passagen
+passagier*
+bassist
+bomber
+cocktail
+cocktails
+schein
+scheinbar
+scheinen
+scheint
+scheine
+scheitern
+scheiterhaufen
+schwanger
+schwangerschaft
+schwanken
+analyse
+analysen
+analytisch
+analog
+analogie
+halbinsel
+speedrun
+speedruns
+mongolei
+mongole
+mongolen
+mongolisch
+juden
+jude
+judentum
+jüdisch
+jüdische
+nacktschnecke
+nacktschnecken
+blasen
+blasenentzündung
+heil
+heilen
+heilung
+heilig*
+sieg
+sieger
+siegen
+siegt
+siegel

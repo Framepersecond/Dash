@@ -86,7 +86,7 @@ public final class BackupDiffModule implements FeatureModule {
             return FeatureResponse.page("Restore preview", M3.banner("hourglass_top", M3.esc("A preview is already running. Try again in a moment."), "warn")).withStatus(429)
                     .withHeader("Retry-After", "5");
         }
-        return FeatureResponse.page("Restore preview", BackupDiffUi.body(o.result, back, "Back to the backup explorer"))
+        return FeatureResponse.page("Restore preview", dash.ops.OpsUi.page("diff", System.currentTimeMillis(), BackupDiffUi.body(o.result, back, "Back to the backup explorer")))
                 .withStatus(o.result.ok() ? 200 : 404).withHeader("Cache-Control", "no-store");
     }
 

@@ -1,5 +1,7 @@
 package dash.web;
 
+import dash.adm.SecUi;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,6 +35,10 @@ public class PermissionsPage {
             "dash.web.players.ban",
             "dash.web.players.notes",
             "dash.web.players.inventory.write",
+            "dash.web.players.inventory.edit",
+            "dash.web.players.stats.edit",
+            "dash.web.entities.read",
+            "dash.web.entities.manage",
             "dash.web.files.read",
             "dash.web.files.write",
             "dash.web.plugins.read",
@@ -47,6 +53,7 @@ public class PermissionsPage {
             "dash.web.settings.gamerule.mob_griefing",
             "dash.web.settings.gamerule.fire_tick",
             "dash.web.settings.gamerule.natural_regeneration",
+            "dash.web.settings.gamerule.all",
             "dash.web.settings.distance.view",
             "dash.web.settings.distance.simulation",
             "dash.web.settings.motd.write",
@@ -79,6 +86,7 @@ public class PermissionsPage {
             "dash.web.api.tokens.read",
             "dash.web.api.tokens.write",
             "dash.web.mcp.read",
+            "dash.web.guide.read",
             "dash.web.restart.read",
             "dash.web.restart.write",
             "dash.web.maintenance.read",
@@ -87,12 +95,15 @@ public class PermissionsPage {
             "dash.web.lag.write",
             "dash.web.status.read",
             "dash.web.status.write",
+            "dash.web.status.address",
             "dash.web.applications.read",
             "dash.web.applications.write",
             "dash.web.appeals.read",
             "dash.web.appeals.write",
             "dash.web.chatmod.read",
-            "dash.web.chatmod.write");
+            "dash.web.chatmod.write",
+            "dash.web.switches.toggle",
+            "dash.web.switches.manage");
 
     /** Rights that are always granted and revoked together with the key (the extra nodes mean the same thing). */
     private static final Map<String, List<String>> LINKED = Map.of(
@@ -107,7 +118,7 @@ public class PermissionsPage {
             Map.entry("guardian", "Guardian"), Map.entry("pluginsettings", HtmlTemplate.PLUGIN_WORD + " settings"), Map.entry("tasks", "Scheduled tasks"),
             Map.entry("api", "API access"), Map.entry("mcp", "AI access"),
             Map.entry("restart", "Restarts"), Map.entry("maintenance", "Maintenance mode"), Map.entry("lag", "Lag detective"),
-            Map.entry("chatmod", "Chat moderation"));
+            Map.entry("chatmod", "Chat moderation"), Map.entry("switches", "Custom switches"), Map.entry("entities", "Entities"));
 
     private static final Map<String, String> LABELS = Map.ofEntries(
             Map.entry("dash.web.*", "Full access to everything"),
@@ -121,6 +132,10 @@ public class PermissionsPage {
             Map.entry("dash.web.players.ban", "Ban players"),
             Map.entry("dash.web.players.notes", "Write player notes"),
             Map.entry("dash.web.players.inventory.write", "Edit inventories and ender chests"),
+            Map.entry("dash.web.players.inventory.edit", "Change single inventory slots and give items with components"),
+            Map.entry("dash.web.players.stats.edit", "Change health, food and attributes of players"),
+            Map.entry("dash.web.entities.read", "See the list of loaded entities"),
+            Map.entry("dash.web.entities.manage", "Remove entities and teleport players to them"),
             Map.entry("dash.web.files.read", "View and download files"),
             Map.entry("dash.web.files.write", "Upload, edit and delete files"),
             Map.entry("dash.web.plugins.read", "View installed " + HtmlTemplate.PLUGINS_WORD.toLowerCase(Locale.ROOT)),
@@ -135,6 +150,7 @@ public class PermissionsPage {
             Map.entry("dash.web.settings.gamerule.mob_griefing", "Change gamerule mobGriefing"),
             Map.entry("dash.web.settings.gamerule.fire_tick", "Change gamerule doFireTick"),
             Map.entry("dash.web.settings.gamerule.natural_regeneration", "Change gamerule naturalRegeneration"),
+            Map.entry("dash.web.settings.gamerule.all", "Change any gamerule"),
             Map.entry("dash.web.settings.distance.view", "Change the view (render) distance"),
             Map.entry("dash.web.settings.distance.simulation", "Change the simulation distance"),
             Map.entry("dash.web.settings.motd.write", "Change the MOTD"),
@@ -144,8 +160,8 @@ public class PermissionsPage {
             Map.entry("dash.web.backups.create", "Create backups"),
             Map.entry("dash.web.backups.delete", "Delete backups"),
             Map.entry("dash.web.backups.schedule", "Schedule automatic backups"),
-            Map.entry("dash.web.updates.read", "View plugin updates and their tests"),
-            Map.entry("dash.web.updates.write", "Test, install and roll back plugin updates"),
+            Map.entry("dash.web.updates.read", dash.web.Words.pick("View plugin updates and their tests", "View mod updates and their history")),
+            Map.entry("dash.web.updates.write", dash.web.Words.pick("Test, install and roll back plugin updates", "Install and roll back mod updates")),
             Map.entry("dash.web.datapacks.write", "Manage datapacks"),
             Map.entry("dash.web.chat.send", "Send chat messages"),
             Map.entry("dash.web.tools.spark", "Run the spark profiler"),
@@ -167,6 +183,7 @@ public class PermissionsPage {
             Map.entry("dash.web.api.tokens.read", "See and manage your own API tokens"),
             Map.entry("dash.web.api.tokens.write", "Create API tokens with write rights"),
             Map.entry("dash.web.mcp.read", "Open the AI access page (MCP connection details and call log)"),
+            Map.entry("dash.web.guide.read", "Open the setup guide and see its card and help buttons"),
             Map.entry("dash.web.restart.read", "See the restart schedule and the countdown"),
             Map.entry("dash.web.restart.write", "Start, cancel and skip restarts (the schedule itself is main admin only)"),
             Map.entry("dash.web.maintenance.read", "See the maintenance mode state"),
@@ -175,12 +192,52 @@ public class PermissionsPage {
             Map.entry("dash.web.lag.write", "Run a lag diagnosis"),
             Map.entry("dash.web.status.read", "See the public status page settings and incidents"),
             Map.entry("dash.web.status.write", "Write status page incidents"),
+            Map.entry("dash.web.status.address", "Set the public address by hand"),
             Map.entry("dash.web.applications.read", "See whitelist applications"),
             Map.entry("dash.web.applications.write", "Approve or reject whitelist applications"),
             Map.entry("dash.web.appeals.read", "See ban appeals"),
             Map.entry("dash.web.appeals.write", "Accept or reject ban appeals"),
             Map.entry("dash.web.chatmod.read", "See chat moderation, the log and suspicious players"),
-            Map.entry("dash.web.chatmod.write", "Change chat rules and settings, warn and mute players"));
+            Map.entry("dash.web.chatmod.write", "Change chat rules and settings, warn and mute players"),
+            Map.entry("dash.web.switches.toggle", "Use custom switches"),
+            Map.entry("dash.web.switches.manage", "Create and edit custom switches (needs the console right)"));
+
+    /** Role by area overview: every cell says whether the role has all, some or none of the rights of that area (wildcards count). */
+    private static String matrix(Map<String, List<String>> rolePermissions, Map<String, Integer> roleValues, List<String> roles, String selectedRole) {
+        Map<String, List<String>> groups = new LinkedHashMap<>();
+        for (String permission : KNOWN_PERMISSIONS) {
+            String key = permission.equals("dash.web.*") ? "everything" : permission.substring("dash.web.".length()).split("\\.")[0];
+            groups.computeIfAbsent(key, k -> new ArrayList<>()).add(permission);
+        }
+        groups.remove("everything");
+        StringBuilder t = new StringBuilder("<div class=\"sx-matrix-wrap\"><table class=\"sx-matrix\"><thead><tr><th class=\"role\">Role</th>");
+        for (String g : groups.keySet()) {
+            t.append("<th><span>").append(M3.esc(GROUP_LABELS.getOrDefault(g, g))).append("</span></th>");
+        }
+        t.append("</tr></thead><tbody>");
+        for (String role : roles) {
+            List<String> grants = rolePermissions.getOrDefault(role, List.of());
+            boolean full = grants.contains("dash.web.*") || grants.contains("*");
+            t.append("<tr").append(role.equalsIgnoreCase(selectedRole) ? " class=\"sel\"" : "").append("><th class=\"role\" scope=\"row\"><a href=\"/permissions?role=")
+                    .append(M3.esc(java.net.URLEncoder.encode(role, java.nio.charset.StandardCharsets.UTF_8))).append("\" data-m3-soft><b>").append(M3.esc(role)).append("</b><small>value ")
+                    .append(roleValues.getOrDefault(role, 0)).append("</small></a></th>");
+            for (Map.Entry<String, List<String>> g : groups.entrySet()) {
+                int have = 0;
+                for (String p : g.getValue()) {
+                    if (full || grants.contains(p) || wildcardCover(grants, p) != null) {
+                        have++;
+                    }
+                }
+                String state = have == 0 ? "none" : have == g.getValue().size() ? "all" : "some";
+                String label = state.equals("all") ? "all" : state.equals("some") ? have + " of " + g.getValue().size() : "none";
+                t.append("<td><span class=\"cell ").append(state).append("\" title=\"").append(M3.esc(role + ": " + GROUP_LABELS.getOrDefault(g.getKey(), g.getKey()) + ", " + label))
+                        .append("\"><span class=\"sr\">").append(M3.esc(label)).append("</span></span></td>");
+            }
+            t.append("</tr>");
+        }
+        t.append("</tbody></table></div><div class=\"sx-legend\"><span><i class=\"cell all\"></i>All rights of the area</span><span><i class=\"cell some\"></i>Some</span><span><i class=\"cell none\"></i>None</span></div>");
+        return SecUi.card("grid_view", "Role matrix", "info", SecUi.chip(roles.size() + (roles.size() == 1 ? " role" : " roles"), "info"), t.toString());
+    }
 
     public static String render(Map<String, List<String>> rolePermissions, Map<String, Integer> roleValues,
             String selectedRole, String message, boolean isMainAdmin, int actorRoleValue) {
@@ -203,7 +260,19 @@ public class PermissionsPage {
             readOnlyReason = "MAIN_ADMIN is a system role and is not editable.";
         }
 
-        StringBuilder html = new StringBuilder(24_000);
+        StringBuilder html = new StringBuilder(48_000);
+        html.append(SecUi.open("permissions"));
+        int totalGrants = 0;
+        for (List<String> grants : rolePermissions.values()) {
+            totalGrants += grants.size();
+        }
+        SecUi.heroSlim();
+        html.append(SecUi.hero("info", "rule", 0, "Permissions", "Who may do what",
+                "Each role is a set of rights. The matrix shows every role against every area of the panel; pick a role to change its rights below.",
+                null, SecUi.stat(Integer.toString(roles.size()), roles.size() == 1 ? "Role" : "Roles", "")
+                        + SecUi.stat(Integer.toString(KNOWN_PERMISSIONS.size()), "Rights", "")
+                        + SecUi.stat(selectedRole == null || selectedRole.isBlank() ? "-" : selectedRole, "Selected role", "")));
+        html.append(matrix(rolePermissions, roleValues, roles, selectedRole));
         html.append("<div data-screen-label=\"Permissions\" style=\"display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);gap:16px;align-items:start\" class=\"perm-layout\">")
                 .append("<style>@media(max-width:900px){.perm-layout{grid-template-columns:1fr!important}}.perm-row.is-pending{background:var(--tc)!important;color:var(--otc)}.perm-row.is-pending .perm-state{display:inline-flex!important}</style>");
 
@@ -311,6 +380,7 @@ public class PermissionsPage {
                 .append("function prev(){if(!input)return;var n=norm(input.value),row=document.getElementById('role-name-row');if(row)row.hidden=!n;preview.textContent=n||'-';if(!n){hint.textContent='Enter a rank name.';hint.style.color='var(--onv)';}else if(n.length>64){hint.textContent='Too long ('+n.length+'/64).';hint.style.color='var(--e)';}else{hint.textContent='Valid name.';hint.style.color='var(--ok)';}}\n")
                 .append("if(input){input.addEventListener('input',prev);prev();}\n")
                 .append("sync();})();</script>");
+        html.append(SecUi.close());
         return HtmlTemplate.page("Permissions", "/permissions", html.toString());
     }
 }

@@ -1,0 +1,74 @@
+/* Ban appeal (role: tertiary - calm and warm). One soft gradient surface instead of a flat card: the introduction and the
+   "what happens next" timeline on the left, a sheet with the form on the right. Shared parts live in kit.css. */
+
+.pk-appeal { max-width: 1140px; }
+
+.pk-appeal-shell {
+  position: relative; isolation: isolate; overflow: hidden; border-radius: 48px; padding: 40px;
+  display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 40px; align-items: start;
+  background: linear-gradient(150deg, var(--pk-hero-a), var(--pk-hero-b) 52%, color-mix(in srgb, var(--warnc) 58%, var(--bg)));
+  color: var(--pk-hero-fg);
+}
+.pk-appeal-shell > .pk-hero-art svg { opacity: .42; }
+
+/* ---------- left: introduction, timeline, cooldown ---------- */
+.pk-appeal-side { display: flex; flex-direction: column; gap: 20px; min-width: 0; position: sticky; top: 4px; }
+.pk-appeal-intro { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.pk-appeal-intro .pk-badge { margin-bottom: 4px; filter: drop-shadow(0 10px 18px rgb(0 0 0 / .18)); }
+.pk-appeal-intro h1 { margin: 0; font-size: clamp(34px, 4.4vw, 48px); line-height: 1.05; font-weight: 750; font-variation-settings: 'wdth' 125; letter-spacing: -.7px; overflow-wrap: anywhere; }
+.pk-appeal-intro p { margin: 0; max-width: 40ch; font-size: 16px; line-height: 25px; opacity: .9; white-space: pre-line; overflow-wrap: anywhere; }
+.pk-appeal-next { padding: 22px 22px 24px; border-radius: 30px; background: color-mix(in srgb, var(--bg) 64%, transparent); color: var(--on); backdrop-filter: blur(8px); }
+.pk-appeal-next h2 { margin: 0 0 18px; display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 24px; font-weight: 700; }
+.pk-appeal-next h2 .material-symbols-rounded { color: var(--pk-strong); font-size: 22px; }
+.pk-appeal-side .pk-banner { background: color-mix(in srgb, var(--bg) 64%, transparent); color: var(--on); backdrop-filter: blur(8px); }
+.pk-appeal-side .pk-banner-icon { background: var(--pk-soft); color: var(--pk-on-soft); }
+.pk-appeal-side .pk-banner b { color: var(--pk-strong); }
+.pk-appeal-side .pk-banner > div > b:first-child { color: var(--on); }
+.pk-appeal-side .pk-banner p b { color: var(--pk-strong); }
+.pk-appeal-side .pk-tl li.is-now .pk-tl-dot { background: var(--pk-strong); color: var(--pk-on-strong); }
+
+/* tips under the timeline */
+.pk-appeal-tips .pk-help { background: color-mix(in srgb, var(--bg) 64%, transparent); color: var(--on); backdrop-filter: blur(8px); }
+.pk-appeal-tips .pk-help .material-symbols-rounded { color: var(--pk-strong); }
+
+/* ---------- right: the sheet ---------- */
+.pk-appeal-sheet { position: relative; display: flex; flex-direction: column; gap: 26px; padding: 36px; border-radius: 38px; background: var(--bg); color: var(--on); min-width: 0; --pk-surface: var(--bg);
+  box-shadow: 0 34px 70px -38px rgb(0 0 0 / .6); }
+.pk-appeal-head h2 { margin: 0; font-size: 30px; line-height: 36px; font-weight: 750; font-variation-settings: 'wdth' 118; letter-spacing: -.4px; }
+.pk-appeal-head p { margin: 6px 0 0; color: var(--onv); font-size: 15px; line-height: 22px; }
+.pk-appeal-sheet .pk-banner { background: var(--scn); color: var(--on); }
+.pk-appeal-sheet .pk-banner-icon { background: var(--pk-soft); color: var(--pk-on-soft); }
+.pk-appeal-part { display: flex; flex-direction: column; gap: 14px; }
+.pk-appeal-part h3 { margin: 0; display: flex; align-items: center; gap: 12px; font-size: 18px; line-height: 26px; font-weight: 700; font-variation-settings: 'wdth' 110; }
+.pk-part-n { width: 30px; height: 30px; flex: none; border-radius: 11px; display: grid; place-items: center; background: var(--pk-soft); color: var(--pk-on-soft); font-size: 14px; font-weight: 800; }
+.pk-appeal-part .pk-field textarea { min-height: 112px; }
+.pk-appeal-actions { padding-top: 4px; }
+.pk-appeal-actions .pk-btn { min-width: 220px; }
+
+/* ---------- prompts under the text areas ---------- */
+.pk-prompts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -4px; }
+.pk-prompts-cap { margin-right: 2px; font-size: 12.5px; line-height: 18px; font-weight: 650; color: var(--onv); }
+.pk-prompt {
+  height: 36px; padding: 0 14px 0 8px; border-radius: 18px; border: 1px solid var(--olv); background: transparent; color: var(--on); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px; font: 600 13.5px/18px 'Roboto Flex', system-ui, sans-serif; text-align: left;
+}
+.pk-prompt .material-symbols-rounded { font-size: 18px; color: var(--pk-strong); }
+.pk-prompt:hover { background: var(--pk-soft); color: var(--pk-on-soft); border-color: transparent; border-radius: 12px; }
+.pk-prompt:focus-visible { outline: 3px solid var(--p); outline-offset: 2px; }
+
+/* ---------- status link ---------- */
+.pk-appeal-status { gap: 14px; }
+.pk-appeal-status .pk-banner a { color: inherit; font-weight: 700; }
+
+@media (max-width: 980px) {
+  .pk-appeal-shell { grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 30px; }
+  .pk-appeal-side { position: static; }
+}
+@media (max-width: 720px) {
+  .pk-appeal-shell { padding: 22px 16px 16px; border-radius: 34px; gap: 22px; }
+  .pk-appeal-intro { padding: 0 6px; }
+  .pk-appeal-intro .pk-badge { --s: 68px; }
+  .pk-appeal-sheet { padding: 24px 18px; border-radius: 28px; gap: 24px; }
+  .pk-appeal-head h2 { font-size: 25px; line-height: 31px; }
+  .pk-appeal-actions .pk-btn { width: 100%; }
+}

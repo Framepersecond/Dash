@@ -3,7 +3,20 @@ package dash.web;
 /** First-run setup and invite registration, styled like the design's login card. */
 public class SetupPage {
 
+    /** Setup page for somebody who came from NeoDash before the owner claimed this panel in the game. */
+    public static String renderUnclaimed(String neoDashUrl) {
+        String url = neoDashUrl == null ? "" : neoDashUrl.trim();
+        boolean safe = url.regionMatches(true, 0, "http://", 0, 7) || url.regionMatches(true, 0, "https://", 0, 8);
+        String back = !safe ? "" : "<a href=\"" + M3.esc(url) + "\" class=\"m3b\" style=\"height:56px;border-radius:28px;background:var(--sch);color:var(--p);font-size:15px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:20px\">"
+                + M3.icon("arrow_back", 20) + "<span>Open this server in NeoDash</span></a>";
+        return render(null, true, "This panel has no owner yet. Join the server as an operator and open the setup link from the chat, or run /dash register in the game. NeoDash accounts can sign in after that.", back);
+    }
+
     public static String render(String codePrefill, boolean setupRequired, String message) {
+        return render(codePrefill, setupRequired, message, "");
+    }
+
+    private static String render(String codePrefill, boolean setupRequired, String message, String extra) {
         String headline = setupRequired ? "Dash Initial Setup" : "Dash Invite Registration";
         String note = setupRequired
                 ? "Create the owner account, choose a starting feature profile."
@@ -13,6 +26,7 @@ public class SetupPage {
 
         String content = AuthUi.cardStart("verified_user", headline, note)
                 + msgBox
+                + extra
                 + "<form action=\"/action\" method=\"post\" id=\"dash-setup-form\" data-m3-full style=\"display:flex;flex-direction:column;gap:20px;margin:0;position:relative\">"
                 + "<input type=\"hidden\" name=\"action\" value=\"register_code\">"
                 + AuthUi.field("Registration code", "<input type=\"text\" name=\"code\" required value=\"" + M3.esc(safeCode) + "\" autocomplete=\"one-time-code\" spellcheck=\"false\">")
@@ -39,10 +53,15 @@ public class SetupPage {
     }
 
     private static String setupProfiles() {
+        return profileOptions("normal");
+    }
+
+    /** The three page selections; {@code current} is preselected (first setup and "Set up the pages again" in the settings). */
+    public static String profileOptions(String current) {
         return "<fieldset style=\"border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:8px\"><legend style=\"padding:0 4px 8px;font-size:12px;font-weight:600;letter-spacing:.6px;color:var(--onv);text-transform:uppercase\">Feature profile</legend>"
-                + profile("minimal", "Light", "Dashboard, console, players, files, plugins, updates and essential settings.", false)
-                + profile("normal", "Normal", "Light pages plus tickets, notifications, graphs, users, audit and plugin settings.", true)
-                + profile("full", "Full functionality", "Normal pages plus every advanced administration workspace.", false)
+                + profile("minimal", "Light", "Dashboard, console, players, files, plugins, updates and essential settings.", "minimal".equals(current))
+                + profile("normal", "Normal", "Light pages plus tickets, notifications, graphs, users, audit and plugin settings.", "normal".equals(current))
+                + profile("full", "Full functionality", "Normal pages plus every advanced administration workspace.", "full".equals(current))
                 + "</fieldset>";
     }
 
@@ -50,7 +69,7 @@ public class SetupPage {
         return "<label style=\"display:flex;align-items:flex-start;gap:12px;border-radius:20px;background:var(--scl);padding:14px 16px;cursor:pointer\" style-hover=\"background:var(--sch)\"><input type='radio' name='setup_profile' value='" + value + "'"
                 + (selected ? " checked" : "")
                 + " class=\"m3-check m3-radio\" style=\"margin-top:2px\"><span><b style=\"display:flex;align-items:center;gap:8px;font-size:15px\">"
-                + title + (selected ? "<span style=\"height:20px;padding:0 8px;border-radius:10px;background:var(--pc);color:var(--opc);font-size:10px;font-weight:700;letter-spacing:.4px;display:flex;align-items:center\">RECOMMENDED</span>" : "")
+                + title + ("normal".equals(value) ? "<span style=\"height:20px;padding:0 8px;border-radius:10px;background:var(--pc);color:var(--opc);font-size:10px;font-weight:700;letter-spacing:.4px;display:flex;align-items:center\">RECOMMENDED</span>" : "")
                 + "</b><small style=\"display:block;margin-top:2px;font-size:13px;line-height:18px;color:var(--onv)\">" + description + "</small></span></label>";
     }
 }

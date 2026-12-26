@@ -104,6 +104,19 @@ public final class Uptime {
         return Math.floor(up * 10000.0 / (up + down)) / 100.0;
     }
 
+    /** Minutes of the last {@code windowMinutes} in which the server was seen running (up or planned maintenance). */
+    public long runningMinutes(long nowMinute, int windowMinutes) {
+        long n = 0;
+        int window = Math.min(windowMinutes, CAPACITY);
+        for (int i = 0; i < window; i++) {
+            byte s = stateAt(nowMinute - i);
+            if (s == UP || s == PLANNED) {
+                n++;
+            }
+        }
+        return n;
+    }
+
     /** Daily availability for the last {@code days} days, oldest first: percent or -1 for a day without data. */
     public List<Double> dailyBars(long nowMinute, int days) {
         List<Double> out = new ArrayList<>();

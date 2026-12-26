@@ -1,0 +1,13 @@
+/* Waiting room: inlined into the signed-out page (no authenticated assets are reachable there). */
+.sxw-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.sxw-steps li{position:relative;display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;padding:4px 0 14px;align-items:start}
+.sxw-steps li:not(:last-child)::before{content:"";position:absolute;left:17px;top:40px;bottom:0;width:2px;background:var(--olv);border-radius:1px}
+.sxw-steps .nd{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--sch);color:var(--onv)}
+.sxw-steps .nd .material-symbols-rounded{font-size:20px}
+.sxw-steps li.done .nd{background:var(--okc);color:var(--onokc)}
+.sxw-steps li.now .nd{background:var(--warnc);color:var(--onwarnc);animation:sxw-pulse 1.8s ease-in-out infinite}
+.sxw-steps b{display:block;font-size:14.5px;line-height:20px;font-weight:650}
+.sxw-steps small{display:block;font-size:12.5px;line-height:18px;color:var(--onv)}
+.sxw-steps li.wait b,.sxw-steps li.wait small{opacity:.6}
+@keyframes sxw-pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--warn) 45%,transparent)}50%{box-shadow:0 0 0 8px transparent}}
+@media (prefers-reduced-motion:reduce){.sxw-steps li.now .nd{animation:none}}

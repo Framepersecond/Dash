@@ -1,0 +1,37 @@
+/* teleport: a live map of the world with the players as dots, plus the two ways to send somebody */
+.adp-tp{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;align-items:start}
+@media(max-width:1000px){.adp-tp{grid-template-columns:minmax(0,1fr)}}
+.adp-col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.adp-map{position:relative;width:100%;aspect-ratio:1/1;max-height:640px;border-radius:30px;overflow:hidden;cursor:crosshair;background-color:var(--bg);
+  background-image:linear-gradient(var(--olv) 1px,transparent 1px),linear-gradient(90deg,var(--olv) 1px,transparent 1px);background-size:12.5% 12.5%;background-position:-1px -1px;box-shadow:inset 0 0 0 1px var(--olv)}
+.adp-map::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,transparent 55%,color-mix(in srgb,var(--bg) 70%,transparent));pointer-events:none}
+.adp-map[data-ro]{cursor:default}
+.adp-map-c{position:absolute;font:600 11px 'JetBrains Mono',monospace;color:var(--onv);z-index:2;pointer-events:none;background:var(--scl);padding:2px 8px;border-radius:8px}
+.adp-map-nw{left:10px;top:10px}.adp-map-se{right:10px;bottom:10px}
+.adp-dot{position:absolute;transform:translate(-50%,-50%);border:0;padding:0;background:none;cursor:pointer;z-index:3;border-radius:50%;transition:transform .25s var(--exp)}
+.adp-dot:hover,.adp-dot[data-sel]{transform:translate(-50%,-50%) scale(1.25);z-index:5}
+.adp-dot[data-sel] .adp-av{filter:drop-shadow(0 0 0 var(--p));outline:3px solid var(--p);outline-offset:2px;border-radius:50%}
+.adp-dot[data-self]{cursor:default;z-index:4}
+.adp-dot[data-self]::before{content:"";position:absolute;inset:-10px;border-radius:50%;border:3px solid var(--ok);animation:adp-pulse 2s ease-in-out infinite}
+.adp-dot-n{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:2px;font-size:11px;font-weight:700;background:var(--scl);color:var(--on);padding:1px 7px;border-radius:8px;white-space:nowrap;pointer-events:none}
+.adp-pin{position:absolute;transform:translate(-50%,-100%);color:var(--e);z-index:6;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.adp-pin .material-symbols-rounded{font-size:38px;font-variation-settings:'FILL' 1}
+.adp-tp-now{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:24px;background:var(--bg);margin-bottom:12px}
+.adp-tp-pt{display:flex;flex-direction:column;min-width:0;flex:1}
+.adp-tp-pt b{font-size:15px;font-weight:700}
+.adp-tp-pt small{color:var(--onv);font-size:12px}
+.adp-tp-pt code{font:12px 'JetBrains Mono',monospace}
+.adp-tp-form{display:flex;flex-direction:column;gap:14px;margin:0}
+.adp-tp-xyz{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.adp-tp-list{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow-y:auto;padding:2px}
+.adp-tp-p{display:flex;align-items:center;gap:12px;width:100%;padding:8px 14px 8px 8px;border:0;border-radius:24px;background:var(--bg);color:var(--on);cursor:pointer;text-align:left;transition:background .2s}
+.adp-tp-p:hover{background:var(--sch)}
+.adp-tp-p[data-sel]{background:var(--pc);color:var(--opc)}
+.adp-tp-p[data-sel] small{color:inherit}
+.adp-tp-p:disabled{opacity:.6;cursor:default}
+.adp-tp-d{font-size:12px;color:var(--onv);white-space:nowrap}
+.adp-tp-go{margin-top:12px}
+#tp-pform{margin-top:12px}
+.adp-dot{overflow:visible}
+.adp-dot .adp-av-dot{display:none}
+.adp-map{max-width:620px}

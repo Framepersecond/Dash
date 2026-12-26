@@ -143,7 +143,7 @@ public class HtmlTemplate {
     /** Server software chip on the dashboard hero, e.g. "Paper 1.21.3". */
     public static String platformLabel() {
         try {
-            return Bukkit.getName() + " " + Bukkit.getMinecraftVersion();
+            return Bukkit.getName() + " " + dash.Compat.minecraftVersion();
         } catch (Throwable ignored) {
             return "Minecraft";
         }
@@ -282,7 +282,7 @@ public class HtmlTemplate {
 
     /** Autopilot count (pending approvals plus open findings) on the Intelligence entry; empty for every other entry. */
     private static String navBadge(String path) {
-        return "/intelligence".equals(path) ? AutopilotUi.navBadge() : FeatureUi.navBadge(path);
+        return "/intelligence".equals(path) ? AutopilotUi.navBadge() : "/staff".equals(path) ? StaffPage.attentionBadge() : FeatureUi.navBadge(path);
     }
 
     private static boolean navActive(String itemPath, String currentPath) {
@@ -307,9 +307,9 @@ public class HtmlTemplate {
             html.append("<div style=\"height:16px;flex:none\"></div>");
         }
         for (String[] item : nav) {
-            if (!"1".equals(item[5])) continue;
+            boolean inRail = "1".equals(item[5]);
             boolean active = navActive(item[2], currentPath);
-            html.append("<a href=\"").append(item[2]).append("\" data-m3-nav=\"").append(item[2]).append("\" class=\"m3b m3-rail-item")
+            html.append("<a href=\"").append(item[2]).append("\" data-m3-nav=\"").append(item[2]).append("\"").append(inRail ? "" : " data-m3-rail-extra").append(" class=\"m3b m3-rail-item")
                     .append(active ? " is-active" : "").append("\" title=\"").append(item[1]).append("\"")
                     .append(active ? " aria-current=\"page\"" : "").append("><span class=\"m3-ind\"><span class=\"material-symbols-rounded\">")
                     .append(item[0]).append("</span>").append(navBadge(item[2])).append("</span><span class=\"m3-lbl\">").append(item.length > 6 ? item[6] : item[1]).append("</span></a>");
@@ -351,7 +351,7 @@ public class HtmlTemplate {
                 items.append("</a>");
             }
             if (items.length() == 0) continue;
-            html.append("<div style=\"display:flex;flex-direction:column;gap:2px;margin-bottom:8px;flex:none\"><div style=\"padding:12px 16px 6px;font-size:12px;line-height:16px;font-weight:600;letter-spacing:.6px;color:var(--onv);text-transform:uppercase\">")
+            html.append("<div data-m3-group=\"").append(M3.esc(group)).append("\" style=\"display:flex;flex-direction:column;gap:2px;margin-bottom:8px;flex:none\"><div data-m3-group-head style=\"padding:12px 16px 6px;font-size:12px;line-height:16px;font-weight:600;letter-spacing:.6px;color:var(--onv);text-transform:uppercase\">")
                     .append(group).append("</div>").append(items).append("</div>");
         }
         boolean bridge = Boolean.TRUE.equals(UI_BRIDGE_USER.get());
@@ -607,7 +607,20 @@ public class HtmlTemplate {
 
     // ------------------------------------------------------------------ document
 
-    private static final String THEME_BOOT_JS = "<script>(function(){var d=document.documentElement,t,a,n,p,o;try{t=localStorage.getItem('dash.m3.theme');a=localStorage.getItem('dash.m3.accent');n=localStorage.getItem('dash.m3.nav');if(sessionStorage.getItem('dash.m3.booted'))d.classList.add('m3-booted');p=location.pathname||'/';if(p.length>1&&p.charAt(p.length-1)==='/')p=p.slice(0,-1);o=(JSON.parse(localStorage.getItem('dash.m3.pagetheme')||'{}')||{})[p];if(o==='light'||o==='dark')t=o;}catch(e){}d.setAttribute('data-theme',t==='light'?'light':'dark');d.setAttribute('data-accent',a==='violet'||a==='green'?a:'cyan');if(n==='expanded'&&(window.innerWidth||1200)>760)d.classList.add('m3-nav-open');})();</script>\n";
+    private static final String THEME_BOOT_JS = "<script>(function(){var d=document.documentElement,t,a,n,p,o,u,c,s;try{t=localStorage.getItem('dash.m3.theme');u=(d.getAttribute('data-m3-u')||'').toLowerCase();a=u?localStorage.getItem('dash.m3.accent:'+u):null;if(!a)a=d.getAttribute('data-m3-accent-default')||'';n=localStorage.getItem('dash.m3.nav');if(sessionStorage.getItem('dash.m3.booted'))d.classList.add('m3-booted');p=location.pathname||'/';if(p.length>1&&p.charAt(p.length-1)==='/')p=p.slice(0,-1);o=(JSON.parse(localStorage.getItem('dash.m3.pagetheme')||'{}')||{})[p];if(o==='light'||o==='dark')t=o;if(/^#[0-9a-f]{6}$/.test(a)){c=localStorage.getItem('dash.m3.accentcss')||'';if(c.indexOf('/*'+a+'*/')===0){s=document.createElement('style');s.id='m3-accent-css';s.textContent=c;document.head.appendChild(s);}}}catch(e){}d.setAttribute('data-theme',t==='light'?'light':'dark');d.setAttribute('data-accent',a==='violet'||a==='green'?a:/^#[0-9a-f]{6}$/.test(a||'')?'custom':'cyan');if(n==='expanded'&&(window.innerWidth||1200)>760)d.classList.add('m3-nav-open');})();</script>\n";
+
+    /** Who the per-user accent/navigation preferences belong to, and the main admin's default accent (read by THEME_BOOT_JS). */
+    private static String uiPrefsAttributes() {
+        String user = "";
+        try {
+            user = currentUiUser();
+        } catch (RuntimeException ignored) {
+            // no user context
+        }
+        String accent = dash.ui.UiPrefsModule.defaultAccent();
+        return (user == null || user.isBlank() ? "" : " data-m3-u=\"" + M3.esc(user) + "\"")
+                + (accent.isEmpty() ? "" : " data-m3-accent-default=\"" + M3.esc(accent) + "\"");
+    }
 
     public static String head(String title) {
         return head(title, "page");
@@ -617,7 +630,7 @@ public class HtmlTemplate {
         String lang = UI_LANGUAGE.get();
         if (lang == null || lang.isBlank()) lang = I18n.DEFAULT_LANGUAGE;
         return "<!DOCTYPE html>\n"
-                + "<html lang=\"" + lang + "\" data-theme=\"dark\" data-accent=\"cyan\" data-m3-route=\"" + M3.esc(route) + "\"><head>\n"
+                + "<html lang=\"" + lang + "\" data-theme=\"dark\" data-accent=\"cyan\" data-m3-route=\"" + M3.esc(route) + "\"" + uiPrefsAttributes() + "><head>\n"
                 + "<meta charset=\"utf-8\"/>\n"
                 + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>\n"
                 + "<meta name=\"color-scheme\" content=\"dark light\"/>\n"
@@ -705,6 +718,7 @@ public class HtmlTemplate {
                 + (fab.isEmpty() ? "" : mobileFab())
                 + fab
                 + searchIndex(nav)
+                + dash.guide.GuideHook.tags(currentPath)
                 + boot()
                 + "</div>\n"
                 + "</body></html>";
@@ -716,17 +730,17 @@ public class HtmlTemplate {
         String tile = "<div style='background:var(--bg);border-radius:20px;padding:14px 16px'><div style='font-size:15px;font-weight:650'>%s</div><div style='margin-top:4px;font-size:13px;line-height:18px;color:var(--onv)'>%s</div></div>";
         return "<div id='dash-release-intro' class='hidden' role='dialog' aria-modal='true' aria-labelledby='dash-release-title' style='position:absolute;inset:0;z-index:62;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.45)'>"
                 + "<section style='width:100%;max-width:560px;max-height:100%;overflow:auto;background:var(--sch);color:var(--on);border-radius:32px;padding:28px 24px 20px;display:flex;flex-direction:column;gap:16px;box-shadow:0 20px 60px rgba(0,0,0,.4);box-sizing:border-box'>"
-                + "<div style='display:flex;align-items:center;gap:16px'>" + M3.shapeIcon(0, 64, "var(--tc)", "var(--otc)", "neurology", 30, false)
+                + "<div style='display:flex;align-items:center;gap:16px'>" + M3.shapeIcon(0, 64, "var(--tc)", "var(--otc)", "palette", 30, false)
                 + "<div><div style='font-size:12px;font-weight:700;letter-spacing:.6px;color:var(--p)'>DASH " + M3.esc(dashVersion()) + "</div>"
-                + "<h2 id='dash-release-title' style='margin:2px 0 0;font-size:28px;line-height:36px;font-weight:700;font-variation-settings:\"wdth\" 115'>Intelligence that acts</h2></div></div>"
-                + "<p style='margin:0;font-size:15px;line-height:22px;color:var(--onv)'>Investigate failures, protect every change and run player care, policy and reliability from one workspace.</p>"
+                + "<h2 id='dash-release-title' style='margin:2px 0 0;font-size:28px;line-height:36px;font-weight:700;font-variation-settings:\"wdth\" 115'>Every page, redrawn</h2></div></div>"
+                + "<p style='margin:0;font-size:15px;line-height:22px;color:var(--onv)'>Each page now has its own layout, and your players get their own pages for applications, appeals and support.</p>"
                 + "<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px'>"
-                + String.format(tile, "Investigate and recover", "Shadow Boot, root cause evidence and transactional state restore.")
-                + String.format(tile, "Protect every action", "Guardrails, dual control and just-in-time staff access.")
-                + String.format(tile, "Operate the service", "Player care, supply chain, war rooms and public status.")
+                + String.format(tile, "Decide faster", "Applications, appeals and tickets with quick replies and undo.")
+                + String.format(tile, "Run it from the game", "The /dash command opens menus for the tools you use most.")
+                + String.format(tile, "See problems early", "Security check, lag detective and the restart timeline.")
                 + "</div><div style='display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:8px'>"
                 + "<button type='button' data-release-close style='height:48px;padding:0 20px;border:0;border-radius:24px;background:transparent;color:var(--p);font-size:15px;font-weight:600;cursor:pointer' style-hover='background:var(--schh)'>Continue</button>"
-                + "<a href='/intelligence' data-release-close class='m3b' style='height:48px;padding:0 24px;border-radius:16px;background:var(--p);color:var(--op);font-size:15px;font-weight:600;display:inline-flex;align-items:center;gap:8px' style-hover='border-radius:24px'><span class='material-symbols-rounded' style='font-size:20px'>neurology</span>Open Intelligence</a>"
+                + "<a href='/' data-release-close class='m3b' style='height:48px;padding:0 24px;border-radius:16px;background:var(--p);color:var(--op);font-size:15px;font-weight:600;display:inline-flex;align-items:center;gap:8px' style-hover='border-radius:24px'><span class='material-symbols-rounded' style='font-size:20px'>space_dashboard</span>Open the dashboard</a>"
                 + "</div></section></div>"
                 + releaseIntroductionScript("dash-release-intro-" + dashVersion());
     }

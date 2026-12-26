@@ -1,0 +1,68 @@
+/* Whitelist application, "the gate" (role: primary). A wide hero with a block archway, a wizard of three panes, the rules as cards.
+   Shared parts (hero, panel, name check, fold, switch, progress, stepper) live in kit.css. */
+
+.pk-apply { max-width: 1040px; }
+
+/* ---------- hero band ---------- */
+.pk-gate-hero { padding: 46px 48px 46px 52px; min-height: 300px; grid-template-columns: minmax(0, 1fr) auto; }
+.pk-gate-hero .pk-hero-text { gap: 14px; }
+.pk-gate-hero h1 { font-size: clamp(36px, 5.6vw, 60px); }
+.pk-gate-hero p { max-width: 50ch; white-space: pre-line; font-size: 17px; line-height: 26px; }
+.pk-gate-art { position: relative; width: 330px; max-width: 34vw; margin-right: -6px; filter: drop-shadow(0 18px 30px rgb(0 0 0 / .22)); }
+.pk-gate-art svg { display: block; width: 100%; height: auto; }
+.pk-gate-blocks .b4 { animation: pkGlow 3.2s ease-in-out infinite; animation-delay: calc(var(--n) * -.45s); }
+.pk-gate-blocks .b1, .pk-gate-blocks .b2 { animation: pkBlockIn .7s var(--exp) both; animation-delay: calc(var(--n) * 45ms + .15s); transform-box: fill-box; transform-origin: center; }
+@keyframes pkGlow { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+@keyframes pkBlockIn { from { opacity: 0; transform: scale(.2); } to { opacity: var(--o, .9); transform: none; } }
+.pk-gate-blocks .b2 { --o: .5; }
+
+/* ---------- the wizard ---------- */
+.pk-gate-form { display: flex; flex-direction: column; gap: 16px; position: relative; min-width: 0; }
+.pk-gatebar { padding: 20px 28px; border-radius: 32px; background: var(--bg); position: sticky; top: 0; z-index: 3; box-shadow: 0 10px 24px -14px rgb(0 0 0 / .35); }
+.pk-gate-pane { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.pk-gate-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 4px 0; }
+.pk-gate-nav .pk-btn:not(.is-text) { min-width: 200px; }
+.pk-gate-send { padding: 6px 4px 0; }
+.pk-gate-send .pk-btn:not(.is-text) { min-width: 240px; }
+.pk-gate-msg[hidden] { display: none; }
+.pk-gate-pane .pk-sec .pk-field input { background: transparent; }
+
+/* ---------- questions ---------- */
+.pk-q { display: flex; flex-direction: column; }
+.pk-q-label { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; font-size: 16px; line-height: 23px; font-weight: 700; }
+.pk-q-n { width: 28px; height: 28px; flex: none; border-radius: 10px; display: grid; place-items: center; background: var(--pk-soft); color: var(--pk-on-soft); font-size: 14px; font-weight: 800; }
+.pk-q .pk-field textarea { min-height: 116px; }
+
+/* ---------- the rules ---------- */
+.pk-rules { display: flex; flex-direction: column; gap: 10px; }
+.pk-rules-progress { margin-bottom: 4px; }
+.pk-rules-open { align-self: flex-start; height: 44px; margin: -6px 0 -2px -8px; }
+.pk-rules-open .material-symbols-rounded { font-size: 22px; }
+
+/* ---------- summary ---------- */
+.pk-summary { display: flex; flex-direction: column; gap: 12px; }
+.pk-sum-id { display: flex; align-items: center; gap: 18px; padding: 16px 22px 16px 16px; border-radius: 30px; background: var(--pk-soft); color: var(--pk-on-soft); }
+.pk-sum-id .pk-head { border: 3px solid var(--pk-strong); }
+.pk-sum-id small { display: block; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; opacity: .8; }
+.pk-sum-id b { display: block; font-size: 30px; line-height: 36px; font-weight: 750; font-variation-settings: 'wdth' 125; letter-spacing: -.3px; overflow-wrap: anywhere; }
+.pk-sum-row { padding: 14px 18px; border-radius: 22px; background: var(--scn); min-width: 0; }
+.pk-sum-row small { display: block; margin-bottom: 2px; font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .4px; color: var(--onv); overflow-wrap: anywhere; }
+.pk-sum-row div { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 23px; }
+.pk-sum-accept { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; height: 36px; padding: 0 16px 0 12px; border-radius: 18px; background: var(--sch); color: var(--onv); font-weight: 650; font-size: 14px; }
+.pk-summary + .pk-tl, .pk-summary ~ .pk-tl { margin-top: 10px; }
+.pk-sum-accept.is-on { background: var(--okc); color: var(--onokc); }
+.pk-sum-accept .material-symbols-rounded { font-size: 20px; font-variation-settings: 'FILL' 1; }
+
+@media (max-width: 980px) {
+  .pk-gate-art { width: 240px; }
+}
+@media (max-width: 720px) {
+  .pk-gate-hero { padding: 28px 22px 26px; min-height: 0; }
+  .pk-gate-hero p { font-size: 15px; line-height: 23px; }
+  .pk-gate-art { position: absolute; right: -14px; top: 6px; width: 132px; max-width: none; opacity: .2; margin: 0; filter: none; pointer-events: none; }
+  .pk-gatebar { padding: 14px 18px; border-radius: 26px; }
+  .pk-gate-nav .pk-btn:not(.is-text), .pk-gate-send .pk-btn:not(.is-text) { flex: 1; min-width: 0; }
+  .pk-gate-send .pk-btn.is-text { flex: none; }
+  .pk-sum-id { padding: 12px 16px 12px 12px; gap: 14px; }
+  .pk-sum-id b { font-size: 24px; line-height: 30px; }
+}

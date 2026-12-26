@@ -21,7 +21,7 @@ public final class UpdateConsole {
         List<String> out = new ArrayList<>();
         UpdateService service = UpdateService.current();
         if (service == null) {
-            out.add("The plugin update manager is not running.");
+            out.add(dash.web.Words.pick("The plugin update manager is not running.", "The mod update manager is not running."));
             return out;
         }
         String sub = args.length == 0 ? "list" : args[0].toLowerCase(Locale.ROOT);
@@ -34,15 +34,19 @@ public final class UpdateConsole {
                     return deny(out);
                 }
                 Discovery d = service.discover("console", null, false);
-                out.add(d.error().isEmpty() ? "Checked " + d.rows().size() + " plugins." : d.error());
+                out.add(d.error().isEmpty() ? "Checked " + d.rows().size() + dash.web.Words.pick(" plugins.", " mods.") : d.error());
                 list(service, out);
             }
             case "trial" -> {
                 if (!console) {
                     return deny(out);
                 }
+                if (!service.trialAvailable()) {
+                    out.add(UpdateService.NO_TRIAL);
+                    return out;
+                }
                 if (plugin.isBlank()) {
-                    out.add("Usage: /dash updates trial <plugin>");
+                    out.add(dash.web.Words.pick("Usage: /dash updates trial <plugin>", "Usage: /dash updates trial <mod>"));
                     return out;
                 }
                 if (service.discovery() == null) {
@@ -51,7 +55,7 @@ public final class UpdateConsole {
                 UpdateService.StartResult r = service.startTrial(List.of(plugin), "console", null);
                 out.add(r.message());
                 if (r.ok()) {
-                    out.add("The result appears in /dash updates list and on the Plugin updates page.");
+                    out.add(dash.web.Words.pick("The result appears in /dash updates list and on the Plugin updates page.", "The result appears in /dash updates list and on the Mod updates page."));
                 }
             }
             case "apply" -> {
@@ -59,6 +63,17 @@ public final class UpdateConsole {
                     return deny(out);
                 }
                 UpdateJob job = newest(service, plugin, State.TRIAL_PASSED);
+                if (job == null && !service.trialAvailable()) {
+                    if (plugin.isBlank()) {
+                        out.add(dash.web.Words.pick("Usage: /dash updates apply <plugin> [restart]", "Usage: /dash updates apply <mod> [restart]"));
+                        return out;
+                    }
+                    if (service.discovery() == null) {
+                        service.discover("console", null, false);
+                    }
+                    out.add(service.installDirect(List.of(plugin), "console", null, restart).message());
+                    return out;
+                }
                 if (job == null) {
                     out.add("No passed trial for " + plugin + ". Run /dash updates trial " + plugin + " first (a failed trial can only be overridden in the panel).");
                     return out;
@@ -82,13 +97,15 @@ public final class UpdateConsole {
                 }
                 out.add(service.rollback(job.id(), "console", null, restart).message());
             }
-            default -> out.add("Usage: /dash updates list | check | trial <plugin> | apply <plugin> [restart] | rollback <plugin> [restart]");
+            default -> out.add(service.trialAvailable()
+                    ? dash.web.Words.pick("Usage: /dash updates list | check | trial <plugin> | apply <plugin> [restart] | rollback <plugin> [restart]", "Usage: /dash updates list | check | trial <mod> | apply <mod> [restart] | rollback <mod> [restart]")
+                    : dash.web.Words.pick("Usage: /dash updates list | check | apply <plugin> [restart] | rollback <plugin> [restart]", "Usage: /dash updates list | check | apply <mod> [restart] | rollback <mod> [restart]"));
         }
         return out;
     }
 
     private static List<String> deny(List<String> out) {
-        out.add("Only the server console can change plugin updates. Use the Plugin updates page in the panel.");
+        out.add(dash.web.Words.pick("Only the server console can change plugin updates. Use the Plugin updates page in the panel.", "Only the server console can change mod updates. Use the Mod updates page in the panel."));
         return out;
     }
 
@@ -114,14 +131,18 @@ public final class UpdateConsole {
                             + (r.compatible() ? "" : ", not compatible") + (r.denied() ? ", on the deny list" : "") + ")");
                 }
             }
-            out.add(n == 0 ? "No plugin updates found (" + d.rows().size() + " plugins checked)." : n + " update" + (n == 1 ? "" : "s") + " available.");
+            out.add(n == 0 ? dash.web.Words.pick("No plugin updates found (", "No mod updates found (") + d.rows().size() + dash.web.Words.pick(" plugins checked).", " mods checked).") : n + " update" + (n == 1 ? "" : "s") + " available.");
         }
         int shown = 0;
         for (UpdateJob j : service.store().list()) {
             if (shown++ >= 8) {
                 break;
             }
-            out.add("job " + j.plugin() + " " + j.oldVersion() + " -> " + j.newVersion() + ": " + j.state().name().toLowerCase(Locale.ROOT).replace('_', ' ')
+            String state = j.state().name().toLowerCase(Locale.ROOT).replace('_', ' ');
+            if (!service.trialAvailable()) {
+                state = state.replace("trial running", "downloading").replace("trial passed", "downloaded").replace("trial failed", "download failed");
+            }
+            out.add("job " + j.plugin() + " " + j.oldVersion() + " -> " + j.newVersion() + ": " + state
                     + (j.summary().isEmpty() ? "" : " - " + j.summary()));
         }
     }

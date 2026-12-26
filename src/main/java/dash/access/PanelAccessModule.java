@@ -1,5 +1,6 @@
 package dash.access;
 
+import dash.adm.SecUi;
 import dash.feature.FeatureHost;
 import dash.feature.FeatureModule;
 import dash.feature.FeatureRequest;
@@ -44,6 +45,7 @@ public final class PanelAccessModule implements FeatureModule {
         return List.of(
                 Route.get(PAGE, PERMISSION, r -> FeatureResponse.page("IP allow-list", page(r, null, null, null))),
                 Route.post(PAGE + "/preview", PERMISSION, this::preview).adminOnly(),
+                Route.post(PAGE + "/check", PERMISSION, this::check).adminOnly(),
                 Route.post(PAGE + "/save", PERMISSION, this::save).adminOnly());
     }
 
@@ -133,63 +135,132 @@ public final class PanelAccessModule implements FeatureModule {
         PanelAccess.Settings current = access.settings();
         PanelAccess.Settings s = shown != null ? shown : current;
         boolean admin = r.isMainAdmin();
-        StringBuilder html = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:900px\">");
-        if (!PanelAccess.Holder.installed()) {
-            html.append(M3.banner("info", "The allow-list is not available right now.", "info"));
-        }
-        if ("saved".equals(r.query("m"))) {
-            html.append(M3.banner("check_circle", "The allow-list settings were saved.", "ok"));
-        }
-        if (error != null) {
-            html.append(M3.banner("error", M3.esc(error), "err"));
-        }
         String ip = r.clientIp();
         boolean matchesNow = Cidr.anyContains(access.allowList(), ip);
-        StringBuilder state = new StringBuilder();
-        state.append("<div style=\"color:var(--onv);font-size:14px\">When the allow-list is on, the panel answers only requests from these addresses and networks, "
-                + "before anybody signs in: pages, the APIs and the MCP endpoint alike. Everybody else gets a short &quot;Access denied&quot; page. "
-                + "The server console is never affected: <code>/dash allowlist off</code> switches the list off at once.</div>");
-        state.append(M3.row("person_pin_circle", "Your address as seen by the panel: " + M3.esc(ip.isEmpty() ? "unknown" : ip),
-                current.enabled() ? (matchesNow ? "It is on the list." : "It is not on the list (you are let in by an exemption).")
-                        : (access.allowList().isEmpty() ? "The list is empty." : matchesNow ? "It is on the list." : "It is not on the list: switching the list on would lock you out."),
-                null, null));
-        html.append(M3.section("lan", "IP allow-list", current.enabled() ? M3.chip("On", "warn") : M3.chip("Off", "neutral"), state.toString()));
-
-        if (preview != null) {
-            String text = preview.allowed()
-                    ? "Preview: with these settings your address " + M3.esc(preview.clientIp()) + " is allowed (rule " + M3.esc(preview.matchedRule()) + ")."
-                    : "Preview: with these settings your address " + M3.esc(preview.clientIp()) + " is NOT on the list. "
-                    + (s.enabled() ? "Saving would lock you out." : "Switching the list on would lock you out.");
-            html.append(M3.banner(preview.allowed() ? "check_circle" : "warning", text, preview.allowed() ? "ok" : "warn"));
+        PanelAccess.Preview verdict = preview != null ? preview : PanelAccess.preview(s, peer(r), mode());
+        StringBuilder html = new StringBuilder(14_000).append(SecUi.open("ip"));
+        if (!PanelAccess.Holder.installed()) {
+            html.append(SecUi.note("info", "info", "The allow-list is not available right now."));
         }
+        if ("saved".equals(r.query("m"))) {
+            html.append(SecUi.note("ok", "check_circle", "The allow-list settings were saved."));
+        }
+        if (error != null) {
+            html.append(SecUi.note("err", "error", M3.esc(error)));
+        }
+        int entries = access.allowList().size();
+        String stats = SecUi.stat(Integer.toString(entries), entries == 1 ? "Allowed entry" : "Allowed entries", "")
+                + SecUi.stat(Integer.toString(access.trustedProxies().size()), access.trustedProxies().size() == 1 ? "Trusted proxy" : "Trusted proxies", "");
+        SecUi.heroArt(current.enabled() ? "gate-closed" : "gate-open");
+        html.append(SecUi.hero(current.enabled() ? "warn" : "info", "lan", 2, "IP allow-list",
+                current.enabled() ? "Only listed addresses can open the panel" : "The allow-list is off",
+                "When the allow-list is on, the panel answers only requests from these addresses and networks, "
+                        + "before anybody signs in: pages, the APIs and the MCP endpoint alike. Everybody else gets a short &quot;Access denied&quot; page.",
+                null, stats));
+        html.append("<div class=\"sx-cols\"><div class=\"sx-stack\">");
+        html.append(verdictPanel(s, verdict, preview != null, ip, current.enabled(), matchesNow, access.allowList().isEmpty()));
 
         StringBuilder form = new StringBuilder();
         String ro = admin ? "" : " disabled";
-        form.append("<form action=\"").append(PAGE).append("/save\" method=\"post\" style=\"display:flex;flex-direction:column;gap:14px\">");
-        form.append("<label style=\"display:flex;gap:8px;align-items:center\"><input type=\"checkbox\" name=\"enabled\" value=\"1\"")
-                .append(s.enabled() ? " checked" : "").append(ro).append("> Allow-list on (only the addresses below may open the panel)</label>");
-        form.append(M3.field("Allowed addresses and networks (one per line, e.g. 203.0.113.7, 198.51.100.0/24, 2001:db8::/32; # starts a comment)",
-                "<textarea name=\"entries\" rows=\"6\" spellcheck=\"false\"" + ro + ">" + M3.esc(s.entries()) + "</textarea>", "var(--scl)"));
-        form.append(M3.field("Trusted proxies (empty = loopback and private networks)",
-                "<textarea name=\"trusted\" rows=\"3\" spellcheck=\"false\"" + ro + ">" + M3.esc(s.trustedProxies()) + "</textarea>", "var(--scl)"));
-        form.append("<div style=\"font-size:13px;color:var(--onv)\">X-Forwarded-For and X-Real-IP are only believed when the connection comes from a trusted proxy. "
-                + "Behind a reverse proxy, list its address here. The same rule decides the address shown in sessions and the audit log.</div>");
+        form.append("<form action=\"").append(PAGE).append("/save\" method=\"post\" class=\"sx-form\" data-sx-ip-form>");
+        form.append(SecUi.switchRow("enabled", "1", s.enabled(), !admin, "Allow-list on (only the addresses below may open the panel)"));
+        form.append(SecUi.field("Allowed addresses and networks (one per line, e.g. 203.0.113.7, 198.51.100.0/24, 2001:db8::/32; # starts a comment)",
+                "<textarea name=\"entries\" rows=\"6\" spellcheck=\"false\"" + ro + ">" + M3.esc(s.entries()) + "</textarea>"));
+        form.append(SecUi.field("Trusted proxies (empty = loopback and private networks)",
+                "<textarea name=\"trusted\" rows=\"3\" spellcheck=\"false\"" + ro + ">" + M3.esc(s.trustedProxies()) + "</textarea>"));
+        form.append("<p class=\"sx-small\">X-Forwarded-For and X-Real-IP are only believed when the connection comes from a trusted proxy. "
+                + "Behind a reverse proxy, list its address here. The same rule decides the address shown in sessions and the audit log.</p>");
         if (admin) {
-            form.append("<label style=\"display:flex;gap:8px;align-items:center\"><input type=\"checkbox\" name=\"confirm_lockout\" value=\"1\"> "
-                    + "I understand that these settings may lock me out of the panel</label>");
-            form.append("<div style=\"display:flex;gap:8px;flex-wrap:wrap\">")
-                    .append(M3.button("tonal", "visibility", "Preview: would I be locked out?", "formaction=\"" + PAGE + "/preview\""))
-                    .append(M3.button("filled", "save", "Save", null)).append("</div>");
+            boolean showConfirm = s.enabled() && !verdict.allowed();
+            form.append("<label class=\"sx-tick sx-lock-confirm\" data-sx-lock-only").append(showConfirm ? "" : " hidden")
+                    .append("><input type=\"checkbox\" name=\"confirm_lockout\" value=\"1\"><span>I understand that these settings may lock me out of the panel</span></label>");
+            form.append("<div class=\"sx-actions\">")
+                    .append(SecUi.button("tonal", "visibility", "Preview: would I be locked out?", "formaction=\"" + PAGE + "/preview\""))
+                    .append(SecUi.button("filled", "save", "Save", null)).append("</div>");
         } else {
-            form.append(M3.banner("lock", "Only the main admin can change the allow-list.", "info"));
+            form.append(SecUi.note("info", "lock", "Only the main admin can change the allow-list."));
         }
         form.append("</form>");
-        html.append(M3.section("edit", "Settings", null, form.toString()));
-        html.append(M3.section("terminal", "Emergency switch", null,
-                "<div style=\"font-size:14px;color:var(--onv)\">Locked out? In the server console run <code>/dash allowlist off</code> "
+        html.append(SecUi.card("edit", "Settings", "info", SecUi.dotChip(current.enabled() ? "On" : "Off", current.enabled() ? "warn" : "neutral"), form.toString()));
+        html.append("</div><aside class=\"sx-stack\">");
+        html.append(SecUi.card("terminal", "Emergency switch", "err", null,
+                "<p class=\"sx-note\">Locked out? In the server console run <code>/dash allowlist off</code> "
                         + "(and <code>/dash allowlist status</code> to check). The list is kept, only switched off. Requests from this machine "
-                        + "to the health and NeoDash bridge endpoints are always let through.</div>"));
-        return html.append("</div>").toString();
+                        + "to the health and NeoDash bridge endpoints are always let through.</p>"
+                        + "<div class=\"sx-actions\">" + SecUi.smallButton("tonal", "content_copy", "Copy command", "type=\"button\" data-sx-copy=\"/dash allowlist off\" data-sx-text=\"/dash allowlist off\"") + "</div>"));
+        html.append(SecUi.card("lightbulb", "Before you switch it on", "tert", null,
+                "<ol class=\"sx-tips\"><li>Add your own address first. The panel above tells you at once if you are missing.</li>"
+                        + "<li>Behind a reverse proxy, list the proxy under trusted proxies, or every visitor looks like the proxy.</li>"
+                        + "<li>Keep a console open the first time, so <code>/dash allowlist off</code> is one command away.</li></ol>"));
+        html.append("</aside></div>").append(SecUi.close());
+        return html.toString();
+    }
+
+    private String verdictPanel(PanelAccess.Settings s, PanelAccess.Preview p, boolean isPreview, String ip, boolean currentOn, boolean matchesNow, boolean emptyList) {
+        String tone;
+        String icon;
+        String head;
+        String detail;
+        String shownIp = M3.esc(p.clientIp());
+        if (s.enabled()) {
+            if (p.allowed()) {
+                tone = "ok";
+                icon = "verified_user";
+                head = "You stay in";
+                detail = (isPreview ? "Preview: with" : "With") + " these settings your address " + shownIp + " is allowed (rule " + M3.esc(p.matchedRule()) + ").";
+            } else {
+                tone = "err";
+                icon = "block";
+                head = "You would be locked out";
+                detail = (isPreview ? "Preview: with" : "With") + " these settings your address " + shownIp + " is " + (isPreview ? "NOT" : "not") + " on the list. Saving would lock you out.";
+            }
+        } else if (p.allowed()) {
+            tone = "info";
+            icon = "lock_open";
+            head = "The list is off";
+            detail = "If you switched it on now, your address " + shownIp + " would still be allowed (rule " + M3.esc(p.matchedRule()) + ").";
+        } else {
+            tone = "warn";
+            icon = "warning";
+            head = "The list is off";
+            detail = (emptyList ? "The list is empty. " : "") + "Your address " + shownIp + " is " + (isPreview ? "NOT" : "not")
+                    + " on the list: switching the list on would lock you out.";
+        }
+        String own = currentOn ? (matchesNow ? "It is on the list." : "It is not on the list (you are let in by an exemption).")
+                : (emptyList ? "The list is empty." : matchesNow ? "It is on the list." : "It is not on the list: switching the list on would lock you out.");
+        return "<section class=\"sx-verdict\" data-tone=\"" + tone + "\" data-sx-ip-check=\"" + PAGE + "/check\" aria-live=\"polite\"><div class=\"v-ic\">" + SecUi.badge(icon, 2)
+                + "</div><div class=\"v-tx\"><small>Would I be locked out?</small><b class=\"v-head\">" + head + "</b><p class=\"v-detail\">" + detail + "</p></div>"
+                + "<div class=\"v-ip\"><small>Your address as seen by the panel</small><code>" + M3.esc(ip.isEmpty() ? "unknown" : ip) + "</code><span class=\"sx-small\">" + own + "</span></div></section>";
+    }
+
+    private FeatureResponse check(FeatureRequest r) {
+        PanelAccess.Settings s = proposed(r);
+        List<String> errors = PanelAccess.validate(s);
+        PanelAccess.Preview p = PanelAccess.preview(s, peer(r), mode());
+        StringBuilder j = new StringBuilder("{\"enabled\":").append(s.enabled()).append(",\"allowed\":").append(p.allowed())
+                .append(",\"ip\":\"").append(json(p.clientIp())).append("\",\"rule\":\"").append(json(p.matchedRule())).append("\",\"errors\":[");
+        for (int i = 0; i < errors.size(); i++) {
+            j.append(i == 0 ? "" : ",").append('"').append(json(errors.get(i))).append('"');
+        }
+        return FeatureResponse.json(j.append("]}").toString());
+    }
+
+    private static String json(String v) {
+        if (v == null) {
+            return "";
+        }
+        StringBuilder b = new StringBuilder(v.length() + 8);
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c == '"' || c == '\\') {
+                b.append('\\').append(c);
+            } else if (c < 0x20) {
+                b.append(' ');
+            } else {
+                b.append(c);
+            }
+        }
+        return b.toString();
     }
 
     static final List<String> TEXTS = List.of(

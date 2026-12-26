@@ -76,6 +76,8 @@ public final class ChatEngine {
         long lastMutedLog;
         long lastNotify;
         long lastJoinFlag;
+        String tail = "";
+        long tailTime;
     }
 
     private record Recent(long time, String key, String bigramSource) {
@@ -85,6 +87,10 @@ public final class ChatEngine {
     private final Supplier<RuleSet> rules;
     private final LongSupplier clock;
     private final Sink sink;
+    private volatile Supplier<PackSet> packs = () -> null;
+    private volatile Supplier<java.util.Collection<String>> names = List::of;
+    private static final RuleSet NO_RULES = new RuleSet(List.of());
+    private static final long SPLIT_WINDOW_MILLIS = 10_000L;
     private final Map<UUID, State> states = new ConcurrentHashMap<>();
     private final Map<UUID, Mute> mutes = new ConcurrentHashMap<>();
     private final Map<UUID, List<Long>> muteHistory = new ConcurrentHashMap<>();
@@ -96,6 +102,57 @@ public final class ChatEngine {
         this.rules = rules;
         this.clock = clock;
         this.sink = sink;
+    }
+
+    /** The ready-made word packs (see {@link PackSet}); without them only the owner's own rules apply. */
+    public void setPacks(Supplier<PackSet> packs) {
+        this.packs = packs == null ? () -> null : packs;
+    }
+
+    /** Names of the players who are online: a pack word that is part of a name is never a hit (a player called "Assman"). */
+    public void setNames(Supplier<java.util.Collection<String>> names) {
+        this.names = names == null ? List::of : names;
+    }
+
+    private boolean isName(String senderName, String canon) {
+        if (canon.isEmpty()) {
+            return false;
+        }
+        if (Normalizer.canonWord(senderName).equals(canon) || ("a" + Normalizer.canonWord(senderName)).equals(canon)) {
+            return true;
+        }
+        java.util.Collection<String> online = names.get();
+        if (online == null) {
+            return false;
+        }
+        int n = 0;
+        for (String name : online) {
+            String c = Normalizer.canonWord(name);
+            if (c.equals(canon) || ("a" + c).equals(canon)) {
+                return true;
+            }
+            if (++n > 300) {
+                break;
+            }
+        }
+        return false;
+    }
+
+    /** The pack hits of a message: words, and (strict) a word that continues the end of the last message of the same player. */
+    private List<PackSet.Found> packHits(PackSet set, Normalizer.Result normalized, String sender, State state, long now) {
+        List<PackSet.Found> found = new ArrayList<>(set.match(normalized));
+        if (state != null) {
+            synchronized (state) {
+                PackSet.Found split = now - state.tailTime <= SPLIT_WINDOW_MILLIS ? set.split(state.tail, normalized) : null;
+                if (split != null) {
+                    found.add(split);
+                }
+                state.tail = set.tail(normalized);
+                state.tailTime = now;
+            }
+        }
+        found.removeIf(f -> isName(sender, f.tokenCanon()));
+        return found;
     }
 
     // ------------------------------------------------------------------ mutes (staff API and persistence)
@@ -201,9 +258,22 @@ public final class ChatEngine {
         }
         Normalizer.Result normalized = Normalizer.normalize(msg.text());
         RuleSet ruleSet = rules.get();
-        List<RuleSet.Hit> wordHits = cfg.bool("words.enabled") && ruleSet != null ? ruleSet.match(normalized) : List.of();
+        List<RuleSet.Hit> wordHits = new ArrayList<>(cfg.bool("words.enabled") && ruleSet != null ? ruleSet.match(normalized) : List.of());
         List<Hit> hits = new ArrayList<>(2);
         java.util.Set<String> seenRules = new java.util.HashSet<>();
+        PackSet packSet = cfg.bool("words.enabled") ? packs.get() : null;
+        List<PackSet.Found> packFound = List.of();
+        if (packSet != null && !packSet.isEmpty()) {
+            packFound = packHits(packSet, normalized, msg.name(), state, now);
+            for (PackSet.Found f : packFound) {
+                wordHits.add(new RuleSet.Hit(f.rule(), f.start(), f.end()));
+            }
+        }
+        for (PackSet.Found f : packFound) {
+            if (seenRules.add(f.rule().id())) {
+                hits.add(new Hit(Category.WORD, f.rule().id(), f.rule().action(), f.rule().tellStaff(), f.explain()));
+            }
+        }
         for (RuleSet.Hit hit : wordHits) {
             if (seenRules.add(hit.rule().id())) {
                 hits.add(new Hit(Category.WORD, hit.rule().id(), hit.rule().action(), hit.rule().tellStaff(),
@@ -225,7 +295,7 @@ public final class ChatEngine {
             if (hits.isEmpty()) {
                 return allow(msg.text());
             }
-            verdict = decide(cfg, state, now, msg, normalized, ruleSet, wordHits, hits);
+            verdict = decide(cfg, state, now, msg, normalized, ruleSet == null ? NO_RULES : ruleSet, wordHits, hits);
         }
         return verdict;
     }
@@ -244,6 +314,14 @@ public final class ChatEngine {
             for (RuleSet.Hit hit : ruleSet.match(normalized)) {
                 if (seen.add(hit.rule().id())) {
                     hits.add(new Hit(Category.WORD, hit.rule().id(), hit.rule().action(), hit.rule().tellStaff(), hit.rule().kind().name().toLowerCase(Locale.ROOT) + " rule"));
+                }
+            }
+        }
+        PackSet packSet = cfg.bool("words.enabled") ? packs.get() : null;
+        if (packSet != null && !packSet.isEmpty()) {
+            for (PackSet.Found f : packSet.match(normalized)) {
+                if (!isName("", f.tokenCanon()) && seen.add(f.rule().id())) {
+                    hits.add(new Hit(Category.WORD, f.rule().id(), f.rule().action(), f.rule().tellStaff(), f.explain()));
                 }
             }
         }
@@ -272,6 +350,7 @@ public final class ChatEngine {
                             ruleMuteMinutes = Math.max(ruleMuteMinutes, ruleMinutes(wordHits, hit.rule()));
                         }
                         case BLOCK -> block = true;
+                        case LOG -> { }
                         case REPLACE -> censor = true;
                         case WARN -> warn = true;
                         case NOTIFY -> notify = true;
@@ -327,8 +406,13 @@ public final class ChatEngine {
             }
         }
         String logText = msg.text().length() > 300 ? msg.text().substring(0, 300) : msg.text();
+        java.util.Set<String> loggedPacks = new java.util.HashSet<>();
         for (Hit hit : hits) {
-            sink.hit(now, msg, hit, logText);
+            // the same word can be in the packs of several languages (p-de-watch-1, p-en-watch-1): one line in the log is enough
+            boolean pack = hit.category() == Category.WORD && hit.rule() != null && hit.rule().matches("p-[a-z]{2}-.+");
+            if (!pack || loggedPacks.add(hit.rule().substring(5) + hit.action())) {
+                sink.hit(now, msg, hit, logText);
+            }
         }
         if (newMute != null) {
             sink.hit(now, msg, new Hit(Category.MUTE, "ladder", Rule.Action.MUTE, true, newMute.minutes() + " minutes (" + newMute.reason() + ")"), logText);

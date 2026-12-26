@@ -2,6 +2,7 @@ package dash.mcp;
 
 import dash.api.ApiScope;
 import dash.api.ApiTokenPolicy;
+import dash.adm.SecUi;
 import dash.feature.FeatureHost;
 import dash.feature.FeatureModule;
 import dash.feature.FeatureRequest;
@@ -156,7 +157,7 @@ public final class McpAccessModule implements FeatureModule {
         FeatureHost h = host;
         McpState s = state;
         if (h == null || s == null) {
-            return M3.banner("info", "This section is not available right now.", "info");
+            return SecUi.page("ai", SecUi.note("info", "info", "This section is not available right now."));
         }
         String user = request.user();
         boolean main = h.isMainAdmin(user);
@@ -166,72 +167,90 @@ public final class McpAccessModule implements FeatureModule {
         }
         String url = panelUrl.isEmpty() ? "{{URL}}" : panelUrl + McpHttpHandler.PATH;
 
-        StringBuilder html = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:980px\">");
+        StringBuilder html = new StringBuilder(32_000).append(SecUi.open("ai"));
         html.append(statusSection(s, main));
+        html.append("<div class=\"sx-cols\"><div class=\"sx-stack\">");
         html.append(endpointSection(url));
-        html.append(presetSection(user));
         html.append(toolSection(s, main));
+        html.append("</div><aside class=\"sx-stack\">");
+        html.append(presetSection(user));
         html.append(originSection(s, main));
         html.append(logSection(s));
-        html.append("<script>").append(SCRIPT).append("</script></div>");
+        html.append("</aside></div><script>").append(SCRIPT).append("</script>").append(SecUi.close());
         return html.toString();
     }
 
     private String statusSection(McpState s, boolean main) {
-        StringBuilder html = new StringBuilder();
-        if (s.enabled()) {
-            html.append(M3.banner("check_circle", "AI access is on. Assistants with a valid API token can use the tools below.", "ok"));
-        } else {
-            html.append(M3.banner("block", "AI access is off. Nothing can connect until the main admin switches it on.", "warn"));
-        }
         String body;
         if (main) {
             body = s.enabled()
-                    ? M3.actionForm(ACTION_SWITCH, null, M3.button("danger", "emergency_home", "Switch off now",
+                    ? M3.actionForm(ACTION_SWITCH, null, SecUi.button("danger", "emergency_home", "Switch off now",
                             M3.confirm("emergency_home", "Switch AI access off?",
                                     "Every assistant is cut off at once. Tokens stay valid for the normal API.", "Switch off", true)),
                             "enable", "0")
-                    : M3.actionForm(ACTION_SWITCH, null, M3.button("filled", "toggle_on", "Switch AI access on", null), "enable", "1");
+                    : M3.actionForm(ACTION_SWITCH, null, SecUi.button("filled", "toggle_on", "Switch AI access on", null), "enable", "1");
         } else {
-            body = "<div style=\"font-size:13px;color:var(--onv)\">Only the main admin can switch AI access on or off.</div>";
+            body = "<p class=\"sx-small\">Only the main admin can switch AI access on or off.</p>";
         }
-        return "<div style=\"display:flex;flex-direction:column;align-items:flex-start;gap:12px\"><div style=\"align-self:stretch\">" + html + "</div>" + body + "</div>";
+        int tools = 0;
+        int total = 0;
+        for (McpTool tool : McpStandardTools.all()) {
+            total++;
+            if (s.toolEnabled(tool.name())) {
+                tools++;
+            }
+        }
+        String stats = SecUi.stat(tools + " / " + total, "Tools on", "") + SecUi.stat(Integer.toString(s.calls().size()), "Recent calls", "");
+        SecUi.heroArt("network");
+        return SecUi.hero(s.enabled() ? "ok" : "warn", s.enabled() ? "smart_toy" : "block", 1, "AI access",
+                s.enabled() ? "Assistants can use this panel" : "AI access is off",
+                s.enabled() ? "AI access is on. Assistants with a valid API token can use the tools below."
+                        : "AI access is off. Nothing can connect until the main admin switches it on.",
+                body, stats);
     }
 
     private String endpointSection(String url) {
         StringBuilder body = new StringBuilder();
-        body.append("<div style=\"font-size:13px;color:var(--onv)\">The MCP endpoint (Streamable HTTP, JSON-RPC 2.0). Assistants connect with an API token as a bearer token; the token is never shown on this page.</div>")
-                .append(codeBlock("mcp-url", "Endpoint address", url))
-                .append(codeBlock("mcp-json", "JSON configuration (Claude Desktop, Cursor and other clients that read mcpServers)",
+        body.append("<p class=\"sx-note\">The MCP endpoint (Streamable HTTP, JSON-RPC 2.0). Assistants connect with an API token as a bearer token; the token is never shown on this page.</p>");
+        body.append("<div data-sx-tabs><div class=\"sx-tabs\" role=\"tablist\">")
+                .append(tab("url", "Address")).append(tab("json", "JSON configuration")).append(tab("cli", "Claude Code")).append(tab("curl", "curl")).append("</div>")
+                .append(pane("url", codeBlock("mcp-url", "Endpoint address", url)))
+                .append(pane("json", codeBlock("mcp-json", "JSON configuration (Claude Desktop, Cursor and other clients that read mcpServers)",
                         "{\n  \"mcpServers\": {\n    \"dash\": {\n      \"type\": \"http\",\n      \"url\": \"" + url
-                                + "\",\n      \"headers\": { \"Authorization\": \"Bearer <YOUR_TOKEN>\" }\n    }\n  }\n}"))
-                .append(codeBlock("mcp-cli", "Claude Code",
-                        "claude mcp add --transport http dash " + url + " --header \"Authorization: Bearer <YOUR_TOKEN>\""))
-                .append(codeBlock("mcp-curl", "curl: list the tools",
+                                + "\",\n      \"headers\": { \"Authorization\": \"Bearer <YOUR_TOKEN>\" }\n    }\n  }\n}")))
+                .append(pane("cli", codeBlock("mcp-cli", "Claude Code",
+                        "claude mcp add --transport http dash " + url + " --header \"Authorization: Bearer <YOUR_TOKEN>\"")))
+                .append(pane("curl", codeBlock("mcp-curl", "curl: list the tools",
                         "curl -s " + url + " \\\n  -H \"Authorization: Bearer <YOUR_TOKEN>\" \\\n  -H \"Content-Type: application/json\" \\\n"
-                                + "  -H \"Accept: application/json, text/event-stream\" \\\n  -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}'"));
-        return M3.section("link", "Connect an assistant", null, body.toString());
+                                + "  -H \"Accept: application/json, text/event-stream\" \\\n  -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}'")))
+                .append("</div>");
+        return SecUi.card("link", "Connect an assistant", "info", null, body.toString());
+    }
+
+    private static String tab(String id, String label) {
+        return "<button type=\"button\" role=\"tab\" class=\"sx-tab\" data-sx-tab=\"" + id + "\" aria-selected=\"false\">" + M3.esc(label) + "</button>";
+    }
+
+    private static String pane(String id, String html) {
+        return "<div data-sx-pane=\"" + id + "\" role=\"tabpanel\">" + html + "</div>";
     }
 
     private static String codeBlock(String id, String title, String text) {
-        return "<div style=\"display:flex;flex-direction:column;gap:6px\">"
-                + "<div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\"><div style=\"flex:1 1 200px;min-width:0;font-size:13px;font-weight:600;overflow-wrap:anywhere\">"
-                + M3.esc(title) + "</div>"
-                + M3.button("tonal", "content_copy", "Copy", "type=\"button\" data-mcp-copy=\"" + id + "\" aria-label=\"" + M3.esc("Copy: " + title) + "\"")
-                + "</div><pre style=\"margin:0;padding:12px 14px;border-radius:16px;background:var(--bg);overflow-x:auto;font-family:'JetBrains Mono',monospace;font-size:12.5px;line-height:18px\"><code id=\""
-                + id + "\" class=\"mcp-snip\" tabindex=\"0\">" + M3.esc(text) + "</code></pre></div>";
+        return "<div class=\"sx-snip\"><div class=\"top\"><b>" + M3.esc(title) + "</b>"
+                + SecUi.smallButton("tonal", "content_copy", "Copy", "type=\"button\" data-mcp-copy=\"" + id + "\" aria-label=\"" + M3.esc("Copy: " + title) + "\"")
+                + "</div><pre class=\"sx-code\"><code id=\"" + id + "\" class=\"mcp-snip\" tabindex=\"0\">" + M3.esc(text) + "</code></pre></div>";
     }
 
     private String presetSection(String user) {
         ApiTokenPolicy.Rights rights = rights();
-        StringBuilder body = new StringBuilder("<div style=\"font-size:13px;color:var(--onv)\">Create a token for an assistant in one step. It acts as you and can never do more than your own account may do. It is shown once.</div>")
-                .append("<div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:12px\">")
+        StringBuilder body = new StringBuilder("<p class=\"sx-note\">Create a token for an assistant in one step. It acts as you and can never do more than your own account may do. It is shown once.</p>")
+                .append("<div class=\"sx-stack tight\">")
                 .append(presetCard("read", "MCP read-only", "Look but do not touch: status, console, players, Guardian, Intelligence, backups and tickets. Nothing can be changed.",
                         PRESET_READ_ONLY, user, rights))
                 .append(presetCard("operator", "MCP operator", "Everything read-only plus files and the audit log, and the actions: console commands, kick, ban, whitelist, Autopilot approvals, backups and tickets. Write scopes need the right to create write tokens.",
                         PRESET_OPERATOR, user, rights))
-                .append("</div><div>").append(M3.linkButton("outline", "key", "Manage API tokens", "/api-access", null)).append("</div>");
-        return M3.section("vpn_key", "Token shortcut", null, body.toString());
+                .append("</div><div class=\"sx-actions\">").append(SecUi.link("outline", "key", "Manage API tokens", "/api-access", null)).append("</div>");
+        return SecUi.card("vpn_key", "Token shortcut", "sec", null, body.toString());
     }
 
     private String presetCard(String id, String title, String text, List<ApiScope> scopes, String user, ApiTokenPolicy.Rights rights) {
@@ -242,90 +261,97 @@ public final class McpAccessModule implements FeatureModule {
             }
         }
         boolean allowed = ApiTokenPolicy.maySeeSection(user, rights) && missing.isEmpty();
-        StringBuilder f = new StringBuilder("<form action=\"/api-access/create\" method=\"post\" style=\"display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:24px;background:var(--bg)\">")
-                .append("<div style=\"font-weight:600\">").append(M3.esc(title)).append("</div>")
-                .append("<div style=\"font-size:13px;color:var(--onv)\">").append(M3.esc(text)).append("</div>")
-                .append("<div style=\"display:flex;gap:6px;flex-wrap:wrap\">");
+        StringBuilder f = new StringBuilder("<form action=\"/api-access/create\" method=\"post\" class=\"sx-preset\">")
+                .append("<b>").append(M3.esc(title)).append("</b>")
+                .append("<p class=\"sx-small\">").append(M3.esc(text)).append("</p>")
+                .append("<div class=\"sx-chips\">");
         for (ApiScope scope : scopes) {
-            f.append(M3.chip(scope.id(), scope.dangerous() ? "warn" : "neutral"));
+            f.append(SecUi.chip(scope.id(), scope.dangerous() ? "warn" : "neutral"));
         }
         f.append("</div>");
         for (ApiScope scope : scopes) {
             f.append(M3.hidden("scope", scope.id()));
         }
-        f.append(M3.field("Token name", "<input name=\"name\" required maxlength=\"" + ApiTokenPolicy.MAX_NAME_LENGTH + "\" autocomplete=\"off\" value=\""
-                + M3.esc(title) + "\"" + (allowed ? "" : " disabled") + ">", "var(--bg)"));
-        f.append(M3.field("Expires after", "<select name=\"expiry\"" + (allowed ? "" : " disabled") + "><option value=\"30\">30 days</option>"
-                + "<option value=\"90\" selected>90 days (default)</option><option value=\"180\">180 days</option><option value=\"365\">365 days (maximum)</option></select>", "var(--bg)"));
+        f.append(SecUi.field("Token name", "<input name=\"name\" required maxlength=\"" + ApiTokenPolicy.MAX_NAME_LENGTH + "\" autocomplete=\"off\" value=\""
+                + M3.esc(title) + "\"" + (allowed ? "" : " disabled") + ">"));
+        f.append(SecUi.field("Expires after", "<select name=\"expiry\"" + (allowed ? "" : " disabled") + "><option value=\"30\">30 days</option>"
+                + "<option value=\"90\" selected>90 days (default)</option><option value=\"180\">180 days</option><option value=\"365\">365 days (maximum)</option></select>"));
         if (allowed) {
-            f.append("<div style=\"display:flex;justify-content:flex-end\">").append(M3.button("filled", "add", "Create token", null)).append("</div>");
+            f.append("<div class=\"sx-actions end\">").append(SecUi.smallButton("filled", "add", "Create token", null)).append("</div>");
         } else {
-            f.append("<div style=\"font-size:13px;color:var(--onv)\">Your account cannot create this token. ")
+            f.append("<p class=\"sx-small\">Your account cannot create this token. ")
                     .append(ApiTokenPolicy.maySeeSection(user, rights) ? "Missing rights for: " + M3.esc(String.join(", ", missing)) + "."
                             : "You need access to API tokens.")
-                    .append("</div>");
+                    .append("</p>");
         }
         return f.append("</form>").toString();
     }
 
     private String toolSection(McpState s, boolean main) {
-        StringBuilder body = new StringBuilder("<div style=\"font-size:13px;color:var(--onv)\">Every tool needs its scope on the token and the matching rights on the token owner at the moment of the call. A switched-off tool disappears for every assistant.</div>");
+        StringBuilder body = new StringBuilder("<p class=\"sx-note\">Every tool needs its scope on the token and the matching rights on the token owner at the moment of the call. A switched-off tool disappears for every assistant.</p>");
         String group = "";
+        boolean open = false;
         List<McpTool> ordered = new ArrayList<>(McpStandardTools.all());
         ordered.sort(java.util.Comparator.comparing((McpTool tool) -> !tool.readOnly()));
         for (McpTool tool : ordered) {
             String label = tool.readOnly() ? "Read" : "Change the server";
             if (!label.equals(group)) {
+                if (open) {
+                    body.append("</div>");
+                }
                 group = label;
-                body.append("<div style=\"font-size:12px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:var(--onv);margin-top:8px\">")
-                        .append(M3.esc(label)).append("</div>");
+                open = true;
+                body.append("<h3 class=\"sx-h3 sx-grp\">").append(M3.esc(label)).append("</h3><div class=\"sx-tools\">");
             }
             boolean on = s.toolEnabled(tool.name());
-            StringBuilder chips = new StringBuilder("<div style=\"display:flex;gap:6px;flex-wrap:wrap;margin-top:6px\">")
-                    .append(M3.chip(tool.scope().id(), tool.scope().dangerous() ? "warn" : "neutral"))
-                    .append(M3.chip(tool.readOnly() ? "read-only" : tool.destructive() ? "destructive" : "changes data", tool.readOnly() ? "ok" : tool.destructive() ? "err" : "warn"));
+            StringBuilder chips = new StringBuilder("<div class=\"sx-chips\">")
+                    .append(SecUi.chip(tool.scope().id(), tool.scope().dangerous() ? "warn" : "neutral"))
+                    .append(SecUi.chip(tool.readOnly() ? "read-only" : tool.destructive() ? "destructive" : "changes data", tool.readOnly() ? "ok" : tool.destructive() ? "err" : "warn"));
             if (!on) {
-                chips.append(M3.chip("switched off", "err"));
+                chips.append(SecUi.chip("switched off", "err"));
             }
             chips.append("</div>");
             String control = main
                     ? M3.actionForm(ACTION_TOOL, null,
                             M3.switchButton(on, (on ? "Switch off " : "Switch on ") + tool.name(), null, true),
                             "tool", tool.name(), "enable", on ? "0" : "1")
-                    : M3.chip(on ? "on" : "off", on ? "ok" : "err");
-            body.append("<div style=\"display:flex;align-items:flex-start;gap:12px;padding:12px 16px;border-radius:20px;background:var(--bg);min-width:0\">")
-                    .append("<div style=\"flex:1;min-width:0\"><div style=\"font-weight:600;overflow-wrap:anywhere\">").append(M3.esc(tool.title()))
-                    .append(" <code style=\"font-weight:400;font-size:12px;color:var(--onv)\">").append(M3.esc(tool.name())).append("</code></div>")
-                    .append("<div style=\"font-size:12px;line-height:17px;color:var(--onv);overflow-wrap:anywhere\">").append(M3.esc(firstSentence(tool.description()))).append("</div>")
+                    : SecUi.chip(on ? "on" : "off", on ? "ok" : "err");
+            body.append("<article class=\"sx-tool").append(on ? "" : " off").append("\"><div class=\"tx\"><b>").append(M3.esc(tool.title()))
+                    .append(" <code>").append(M3.esc(tool.name())).append("</code></b>")
+                    .append("<small>").append(M3.esc(firstSentence(tool.description()))).append("</small>")
                     .append(chips)
-                    .append("<div style=\"font-size:12px;color:var(--onv);margin-top:4px;overflow-wrap:anywhere\">Owner needs: ")
-                    .append(M3.esc(String.join(", ", tool.permissions()))).append("</div></div>")
-                    .append("<div style=\"flex:none;display:flex;align-items:center;min-height:48px\">").append(control).append("</div></div>");
+                    .append("<small>Owner needs: ").append(M3.esc(String.join(", ", tool.permissions()))).append("</small></div>")
+                    .append("<div class=\"ctl\">").append(control).append("</div></article>");
         }
-        return M3.section("build", "Tools", null, body.toString());
+        if (open) {
+            body.append("</div>");
+        }
+        return SecUi.card("build", "Tools", "tert", null, body.toString());
     }
 
     private String originSection(McpState s, boolean main) {
         String current = String.join(" ", s.allowedOrigins());
-        StringBuilder body = new StringBuilder("<div style=\"font-size:13px;color:var(--onv)\">Scripts and desktop assistants send no Origin header and need nothing here. A browser page may only call the server when its origin is listed, "
-                + "or is the panel's public address, or both the page and the server are on this machine (localhost). Anything else is refused.</div>");
+        StringBuilder body = new StringBuilder("<p class=\"sx-note\">Scripts and desktop assistants send no Origin header and need nothing here. A browser page may only call the server when its origin is listed, "
+                + "or is the panel's public address, or both the page and the server are on this machine (localhost). Anything else is refused.</p>");
         if (main) {
-            body.append(M3.actionForm(ACTION_ORIGINS, "style=\"display:flex;flex-direction:column;gap:12px;width:100%\"",
-                    M3.field("Allowed browser origins (separated by spaces)",
-                            "<input name=\"origins\" maxlength=\"1000\" autocomplete=\"off\" placeholder=\"https://inspector.example.com\" value=\"" + M3.esc(current) + "\">", "var(--scl)")
-                            + "<div style=\"display:flex;justify-content:flex-end\">" + M3.button("tonal", "save", "Save origins", null) + "</div>"));
+            body.append(M3.actionForm(ACTION_ORIGINS, "class=\"sx-form\"",
+                    SecUi.field("Allowed browser origins (separated by spaces)",
+                            "<input name=\"origins\" maxlength=\"1000\" autocomplete=\"off\" placeholder=\"https://inspector.example.com\" value=\"" + M3.esc(current) + "\">")
+                            + SecUi.button("tonal", "save", "Save origins", null)));
         } else {
-            body.append("<div>").append(current.isEmpty() ? M3.chip("none listed", "neutral") : M3.esc(current)).append("</div>");
+            body.append("<div>").append(current.isEmpty() ? SecUi.chip("none listed", "neutral") : M3.esc(current)).append("</div>");
         }
-        return M3.section("shield", "Browser access", null, body.toString());
+        return SecUi.card("shield", "Browser access", "sec", null, body.toString());
     }
 
     private String logSection(McpState s) {
         List<McpState.CallEntry> calls = s.calls();
-        StringBuilder body = new StringBuilder("<div style=\"font-size:13px;color:var(--onv)\">The last " + McpState.LOG_SIZE
-                + " calls (kept until the server restarts). The audit log keeps the complete history under the action MCP_CALL.</div>");
+        StringBuilder body = new StringBuilder("<p class=\"sx-note\">The last " + McpState.LOG_SIZE
+                + " calls (kept until the server restarts). The audit log keeps the complete history under the action MCP_CALL.</p>");
         if (calls.isEmpty()) {
-            body.append(M3.empty("history", "No calls yet", "Calls from assistants appear here."));
+            body.append(SecUi.empty("history", "No calls yet", "Calls from assistants appear here.", null));
+        } else {
+            body.append("<ol class=\"sx-timeline\">");
         }
         for (McpState.CallEntry call : calls) {
             String tone = switch (call.status()) {
@@ -333,16 +359,19 @@ public final class McpAccessModule implements FeatureModule {
                 case "denied" -> "err";
                 default -> "warn";
             };
-            body.append("<div style=\"display:flex;align-items:flex-start;gap:12px;padding:10px 14px;border-radius:16px;background:var(--bg);min-width:0;flex-wrap:wrap\">")
-                    .append("<div style=\"flex:1 1 260px;min-width:0\"><div style=\"font-weight:600;overflow-wrap:anywhere\">").append(M3.esc(call.tool())).append("</div>")
-                    .append("<div style=\"font-size:12px;line-height:16px;color:var(--onv);overflow-wrap:anywhere\">")
+            body.append("<li data-tone=\"").append(tone).append("\"><span class=\"node\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">")
+                    .append("ok".equals(call.status()) ? "check" : "denied".equals(call.status()) ? "block" : "priority_high").append("</span></span><div class=\"tx\"><b>")
+                    .append(M3.esc(call.tool())).append("</b><small>")
                     .append(M3.esc(STAMP.format(Instant.ofEpochMilli(call.time()))))
                     .append(call.token().isEmpty() ? "" : " &middot; token " + M3.esc(call.token()))
                     .append(call.millis() > 0 ? " &middot; " + call.millis() + " ms" : "")
-                    .append(call.summary().isEmpty() ? "" : "<br>" + M3.esc(call.summary())).append("</div></div>")
-                    .append(M3.chip(call.status(), tone)).append("</div>");
+                    .append(call.summary().isEmpty() ? "" : "<br>" + M3.esc(call.summary())).append("</small></div>")
+                    .append(SecUi.chip(call.status(), tone)).append("</li>");
         }
-        return M3.section("history", "Call log", null, body.toString());
+        if (!calls.isEmpty()) {
+            body.append("</ol>");
+        }
+        return SecUi.card("history", "Call log", "info", null, body.toString());
     }
 
     // ------------------------------------------------------------------ helpers

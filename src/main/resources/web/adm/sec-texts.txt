@@ -1,0 +1,525 @@
+# Texts of the security pages for the translation run (one per line, {0} marks a dynamic part).
+Your sign-in
+Only a password protects your account
+If someone learns the password, they are in. An authenticator app or a passkey takes a minute to set up and stops that.
+Authenticator app
+Passkeys
+Passkey
+Recovery codes left
+Use an authenticator app (Google Authenticator, Aegis, 1Password, Microsoft Authenticator and others) to confirm your sign-in with a 6-digit code.
+Your password
+Set up an authenticator app
+{0} passkeys
+1 passkey
+A passkey lets you sign in with your fingerprint, face, screen lock or a security key. It replaces the password and the code, and cannot be phished.
+No passkeys yet
+Add this device or a security key below.
+Name (for example Laptop)
+Add a passkey
+This browser or connection cannot create passkeys. Passkeys need HTTPS (or localhost).
+Recovery codes
+Each recovery code works once, if you lose your phone or passkey. Keep them somewhere safe and offline.
+No recovery codes yet
+They are created when you turn on an authenticator app or a passkey.
+Two-step verification policy
+Require two-step verification. Users without it are sent to this page after signing in; once the grace period is over they can do nothing else.
+Not required
+Everybody can sign in with the password alone.
+Required for everybody
+Every account needs an authenticator app or a passkey.
+Required for these roles
+Only the roles ticked below.
+Users who sign in through NeoDash (single sign-on) are exempt, because NeoDash authenticates them
+Save the policy
+{0} account(s) have a second factor set up.
+Reset a user's second factor
+Nobody has a second factor set up yet.
+Show password
+Hide password
+Security posture
+{0} items need attention now
+1 item needs attention now
+Needs work
+Sign-in and access
+{0} to look at
+Network and exposure
+Secrets and keys
+All good
+Every bridge secret and API token is younger than 90 days.
+No check matches
+Pick another filter.
+Fix first
+How the score works
+Every check counts the same: good is a full point, a warning half a point, a failure none. Items that only inform are left out. Nothing here changes a setting by itself; each link opens the page where the item is fixed.
+{0} Needs work
+Filter the checks
+Needs attention
+All
+Good
+Check
+Fix now
+You are signed in on {0} devices
+You are signed in on 1 device
+Sign out the ones you do not recognise. A session that is signed out stops working at once, also while a page is open.
+Other devices
+New alerts
+Your sessions
+{0} sessions
+1 session
+Unknown browser on Unknown OS
+This device
+You are using this session
+Network
+Signed in
+Last seen
+Active now
+Sign out
+All users
+As main admin you see the sessions of every user and can end them, for example after a lost device.
+Nobody else is signed in
+{0} known devices
+1 known device
+The panel remembers the browsers and networks you signed in from (only a hash, never the address). A sign-in from one it has not seen before is reported here, in the audit log and, if you chose it, to the Discord event "security".
+New device signed in: {0}
+Lost a device?
+Ends every session except the one you are using now. Use it after a lost phone or a shared computer.
+Sign out all other sessions
+just now
+{0} minute ago
+{0} minutes ago
+{0} hour ago
+{0} hours ago
+{0} day ago
+{0} days ago
+IP allow-list
+The allow-list is off
+The allow-list is on
+When the allow-list is on, the panel answers only requests from these addresses and networks, before anybody signs in: pages, the APIs and the MCP endpoint alike. Everybody else gets a short "Access denied" page.
+Allowed entries
+Trusted proxies
+Would I be locked out?
+The list is off
+The list is empty. Your address {0} is not on the list: switching the list on would lock you out.
+Your address as seen by the panel
+The list is empty.
+Allow-list on (only the addresses below may open the panel)
+Allowed addresses and networks (one per line, e.g. 203.0.113.7, 198.51.100.0/24, 2001:db8::/32; # starts a comment)
+Trusted proxies (empty = loopback and private networks)
+X-Forwarded-For and X-Real-IP are only believed when the connection comes from a trusted proxy. Behind a reverse proxy, list its address here. The same rule decides the address shown in sessions and the audit log.
+I understand that these settings may lock me out of the panel
+Preview: would I be locked out?
+Emergency switch
+Locked out? In the server console run
+(and
+to check). The list is kept, only switched off. Requests from this machine to the health and NeoDash bridge endpoints are always let through.
+Copy command
+Before you switch it on
+Add your own address first. The panel above tells you at once if you are missing.
+Behind a reverse proxy, list the proxy under trusted proxies, or every visitor looks like the proxy.
+Keep a console open the first time, so
+is one command away.
+Check the list
+You stay in
+You would be locked out
+With these settings your address {0} is allowed (rule {1}).
+With these settings your address {0} is not on the list. Saving would lock you out.
+If you switched it on now, your address {0} would still be allowed (rule {1}).
+Your address {0} is not on the list: switching the list on would lock you out.
+Secret rotation
+Change a secret before it leaks, not after
+Rotate the bridge secret, replace a Discord webhook and spot API tokens that have not changed in a long time. A secret is never shown here again, except the new one you create now.
+Set
+Tokens to rotate
+Bridge secret
+The bridge secret is the password between this panel and NeoDash. Rotating it replaces the secret on every side that uses it, tests the link and puts everything back if the test fails.
+Who has to be updated
+This panel
+Fingerprint
+· stored in config.yml (bridge.secret)
+Not checked
+Anything else you set up by hand with this secret (scripts that call the bridge, a second NeoDash) must be updated too: the old secret stops working at once.
+Check connection
+Rotate the bridge secret
+The old secret stops working at once. Everything that still uses it has to be updated.
+A new 384-bit secret is generated.
+NeoDash is told the new secret, authenticated with the old one.
+It is saved in this panel.
+The link is tested with the new secret in both directions.
+If the test fails, both sides go back to the old secret.
+Type ROTATE to confirm
+API tokens
+API tokens are rotated in the API access settings: Rotate gives the same token a new secret and the old one stops working at once. Tokens older than 90 days are marked here.
+Open API access
+{0} webhooks
+1 webhook
+Create a new webhook in Discord, delete the old one there, and enter the new URL here. A test message is sent first; the URL is saved only if Discord accepts it.
+No webhooks configured
+Add a webhook in the panel settings first.
+Audit integrity
+The audit log is chained and signed
+Every audit entry stores the hash of the entry before it, so changing, deleting or reordering an entry breaks the chain. Press Verify to check all of it now.
+Verify now
+Download export (JSON Lines)
+Download public key
+Chained entries
+Checkpoints
+Every audit entry stores the hash of the entry before it, so changing, deleting or reordering an entry breaks the chain. Signed checkpoints (Ed25519) are written regularly, so even rewriting the whole tail is detected. Entries from before the chain was switched on are kept unchanged.
+{0} chained entries, {1} older entries outside the chain
+{0} checkpoints, the last one covers entry #{1}
+Signing key {0}
+Ed25519. The private key never leaves the server; keep a copy of the public key somewhere else.
+Public key
+The export contains this key and every checkpoint signature. It can be checked offline without the panel (see the documentation).
+Something was blocked recently
+Every panel action is recorded with who did it, when and from where. Click an entry to see the original record.
+Records
+Blocked on this page
+Notable on this page
+Showing {0} of {1}
+All · {0}
+Needs attention · {0}
+Sign-ins & accounts · {0}
+Security · {0}
+Server · {0}
+Files & plugins · {0}
+Other · {0}
+Page {0} of {1}
+A private or local address: usually your reverse proxy or LAN. Newer entries record the visitor's real IP when the proxy forwards it.
+AI access is off
+AI access is on
+Tools on
+Recent calls
+JSON configuration
+curl: list the tools
+Owner needs: {0}
+Copy: {0}
+Switch off {0}
+Switch on {0}
+Toggle {0}
+read-only
+Data protection
+Look up, export and erase personal data
+What the panel stores about a person, in one place. Counts only: nothing is shown until you open a player.
+Look up a player
+Look up
+Counts only: no content is shown here.
+Stores
+Sessions and addresses
+Every join and leave of this player with the IP address used.
+Chat moderation log
+Messages that the chat filter blocked or flagged (with the rule), mutes and the mute history.
+Player profile and notes
+Name, first and last join, total play time, and the staff notes written about this player.
+Tickets, reports and notes
+Staff tickets, player reports and notes that name this person as author, target or in the text.
+Guardian logs, cases and notes
+Blocks placed or broken, container actions, investigation cases and watch notes about this player.
+Support cases
+Support cases this player opened and the staff replies to them.
+Linked panel account
+The panel login that is linked to this player, if there is one (user name and role only, never passwords or secrets).
+Ban list and whitelist
+Entries of the server's ban list and whitelist for this player.
+Audit log entries
+Entries of the audit log in which this person is the actor or is named. They are shown anonymised, never rewritten.
+Stores are registered by the modules that own the data. A new module adds its own store with one line.
+Not covered: Minecraft's own files (world/playerdata, stats, advancements, usercache.json), other plugins' data, and copies already sent to outside services such as Discord.
+The audit log is a tamper-evident chain. Erasure never changes it; the displayed log shows a pseudonym instead of the name.
+Kept without limit (no automatic purge). Erasure removes them.
+Offending messages are removed after this many days, and the oldest entries when the size cap is reached.
+days
+Kept until a staff member deletes them on the Staff page.
+Managed on the Guardian page (retention policy, default 90 days; cases are kept by default).
+Kept until deleted on the Intelligence page.
+Kept until an administrator deletes the account on the Users page.
+Kept until the ban expires or is lifted, or the player is removed from the whitelist.
+Entries are removed after this many days (the chain keeps a signed marker). 0 keeps them for good.
+Request log
+Receipts
+Download receipt
+1 person is waiting for you
+{0} people are waiting for you
+Accounts, invitations and approvals in one place. Rights come from the role; the permission matrix shows what each role may do.
+Open the permissions
+Accounts
+Admins
+{0} accounts
+1 account
+Linked player: none
+Linked player: {0}
+ROLE
+Who may do what
+Each role is a set of rights. The matrix shows every role against every area of the panel; pick a role to change its rights below.
+Rights
+Selected role
+Role matrix
+{0} roles
+value {0}
+All rights of the area
+Some
+{0} permissions · value {1}
+Permissions · {0}
+{0} active
+No rights match this filter.
+Plugin settings
+Restarts
+Maintenance mode
+Lag detective
+Chat moderation
+Your recovery codes (shown once, save them now)
+Select the text and press Ctrl+C to copy.
+Done
+Enter your password first.
+Cancelled.
+You reached the limit of passkeys.
+That password is not correct.
+The passkey could not be added.
+Passkey added:
+Identity verified
+An administrator has to approve your access before you can sign in.
+Two-step verification is on
+Two-step verification is on, twice
+New recovery codes
+The authenticator app was removed.
+That password is not correct. Nothing was changed.
+Too many wrong passwords. Try again in a few minutes.
+Two-step verification is required for your account, so your last method cannot be removed.
+The setup took too long. Start again.
+Set up an authenticator app or a passkey first.
+The passkey was removed.
+Nothing was changed: unknown entry.
+The policy was saved.
+Pick at least one role, or choose another option.
+The second factors of that user were removed.
+The two-step verification store cannot be read. Run /dash 2fa reset-all in the server console.
+Your administrators require two-step verification. Set up an authenticator app or a passkey to continue using the panel.
+Two-step verification is required for your account and you have it set up.
+A password alone cannot open your account. You can also sign in with a passkey, and the recovery codes cover a lost phone.
+A password alone cannot open your account. Add a second method so that one lost device never locks you out.
+Why two steps?
+The app is linked. The panel asks for its code after the password.
+Remove the authenticator app
+Remove the authenticator app?
+Your recovery codes stop working too. You can set it up again later.
+{0} of 10 codes left
+Create new ones soon.
+Create new recovery codes
+Create new recovery codes?
+The old codes stop working immediately. The new ones are shown once.
+last used {0}
+Remove this passkey?
+You will no longer be able to sign in with it.
+Grace period in days (0 = enforce at once)
+Reset this user's second factor?
+Their authenticator app, recovery codes and passkeys are removed.
+If somebody lost their phone and their recovery codes, remove their authenticator app and passkeys. They sign in with the password and set it up again.
+That code was not accepted. Wait for the next code and try again.
+Link your authenticator app
+Two short steps: scan the code, then type the 6 digits the app shows.
+Code from the app
+Confirm and turn on
+Scan the code
+Enter the code
+Save these recovery codes now. They are shown only once. Each one works a single time if you lose your authenticator or passkey.
+Your codes
+I have saved them
+Cannot scan? Enter this key by hand (time-based, 6 digits):
+Bridge secret rotated
+Bridge secret rotation did not finish
+Bridge secret rotation
+Back to secret rotation
+What happened
+Your new secret
+Shown once
+Type ROTATE exactly to confirm. Nothing was changed.
+Too many attempts in a short time. Wait a few minutes and try again.
+A rotation is already running.
+No NeoDash is linked to this panel (bridge.master_url is empty).
+NeoDash could not be reached at the configured address.
+NeoDash accepts the current secret and can read this server with it.
+NeoDash is reachable but does not accept the current secret, or cannot read this server with it.
+Webhooks are not available right now.
+That webhook does not exist any more.
+Only Discord webhook URLs (https://discord.com/api/webhooks/<id>/<token>) are accepted. Nothing was changed.
+The test message was delivered. The URL was not saved (test only).
+The test message could not be delivered. The URL was not saved.
+The test message could not be delivered, so the new URL was not saved. Tick the override box to save it anyway.
+The test message was delivered and the new webhook URL is saved.
+The test message failed, but the new webhook URL was saved because you chose the override.
+The webhook URL could not be saved. See the server log.
+No valid secret
+No NeoDash is linked (bridge.master_url is empty). A rotation changes only this panel and shows the new secret once for you to copy.
+Not reachable
+Linked and working
+Secret mismatch
+Rotate the bridge secret?
+The old secret stops working at once.
+NeoDash is updated first and the link is tested. If the test fails, both sides are rolled back.
+New webhook URL
+Send test only
+Test and save
+Rotation recommended
+No active tokens
+Save even if the test message fails
+Copy the new secret now. It is shown only once and is not stored anywhere else. Put it into every tool that uses the bridge (for example a NeoDash you set up by hand).
+You copy it once.
+{0} old · created or rotated {1}
+The session was signed out.
+All other sessions were signed out.
+The sessions of that user were signed out.
+Nothing was changed: that session does not exist any more.
+This is the session you are using right now. Use Sign out in the menu to end it.
+Sessions are not available right now.
+A new device signed in to an account you look after. If that was not expected, sign out the session below and change the password.
+Other device
+New alert
+Sign in again to see this browser here.
+before the last restart
+Sign out this session?
+That browser has to sign in again.
+Sign out all other sessions?
+Every browser except this one has to sign in again.
+You will see a note here when a new device signs in.
+Sign out all
+Sign out all sessions of {0}
+Every browser of that user has to sign in again.
+These browsers are signed in to your account. Sign out the ones you do not recognise. A session that is signed out stops working at once, also while a page is open.
+Sign-in from a new country: {0}
+New device for admin {0}: {1}
+{0} signed in from a new country: {1}
+A session of yours was signed out by {0}
+The allow-list is not available right now.
+Not saved: your own address {0} is not on the list, so you would be locked out. Add it, or tick the confirmation box if that is really what you want.
+IP allow-list could not be saved
+The settings could not be saved.
+The allow-list settings were saved.
+Allowed entry
+Trusted proxy
+Only listed addresses can open the panel
+Only the main admin can change the allow-list.
+It is on the list.
+It is not on the list (you are let in by an exemption).
+It is not on the list: switching the list on would lock you out.
+Who can sign in to this panel
+Share it with the new user; it expires after 5 minutes.
+RANK VALUE
+Everything the panel did, in order
+Search the audit log
+Search people, actions, IPs…
+signed in
+Failed sign-in attempt for {0}
+tried to open
+without permission
+Blocked a request to {0} that did not come from a panel page
+created a panel account
+approved a pending account
+denied a pending account
+created an invite / registration code
+deleted the account
+tried to delete a protected account
+tried a role change that was not allowed
+created the rank
+deleted the rank
+updated permissions of
+tried a rank change that was not allowed
+changed the value of
+transferred the main admin role
+restarted the server
+stopped the server
+ran the command
+created a scheduled task
+deleted a scheduled task
+paused or resumed a scheduled task
+muted or unmuted
+to the whitelist
+from the whitelist
+gave an item to
+put an item into the ender chest of
+added a note to
+deleted a player note
+replied to a ticket
+created a one-time report link
+from the browser
+enabled or disabled a datapack
+changed feature availability
+changed their panel language
+changed notification routing
+sent a test notification
+started a spark profile
+A guardrail held back {0}
+changed a server setting
+Nothing matches
+Assistants can use this panel
+Missing rights for: {0}
+Your account cannot create this token. {0}
+30 days
+90 days (default)
+180 days
+365 days (maximum)
+Expires after
+fix first
+{0} items are worth a look
+1 item is worth a look
+Everything checked looks good
+Nothing to fix
+All checks pass. Run the check again after you change a setting.
+Check again
+verify now
+Chain intact since {0}
+Audit log integrity
+No signing key is available.
+The audit store is not available right now.
+The chain is intact
+The chain is broken
+Every entry is covered by a signed checkpoint.
+{0} newer entries are chained but not yet covered by a signed checkpoint (the next one follows within the hour; an export signs them at once).
+1 newer entry is chained but not yet covered by a signed checkpoint (the next one follows within the hour; an export signs them at once).
+{0} checkpoint(s) were signed by another key and could not be checked.
+Chain started {0}
+Last signed checkpoint {0}
+No key yet
+The signing key is created with the first checkpoint.
+GDPR tool
+What is held about this player
+Create export
+Export as ZIP
+Mask IP addresses in the export
+Reason (goes into the request log)
+Preview erasure
+Also remove ban list and whitelist entries
+Erase now
+Erase this player's data?
+Type the confirmation text
+Legal hold
+Set legal hold
+Clear legal hold
+How long each store keeps data
+Download export
+Nothing was changed. This is only a preview.
+The export expires after a short time.
+Only the main admin can use this page.
+Not signed
+Signed with the audit key
+No requests yet.
+No receipts yet.
+A legal hold is set for this player
+No data is held about this player.
+Unknown name
+UUID not known
+It cannot be erased until the hold is cleared.
+What is held about a player
+Export the data or erase it. Erasure needs a preview first and the typed confirmation.
+The export is ready
+Download it before it expires.
+This cannot be undone. A signed receipt is created.
+Preview the erasure
+Nothing is changed until you confirm at the bottom of this page.
+Erasure finished
+The receipt proves what was removed. Keep it for your records.
+{0} on Windows
+{0} on Linux
+{0} on macOS
+{0} on Android
+{0} on iOS
+{0} on ChromeOS
+Version {0} is the latest release (checked {1}).

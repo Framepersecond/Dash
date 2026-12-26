@@ -1,0 +1,21 @@
+/* Maintenance mode: the three previews of what players see. */
+.mm-list{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;align-items:center;padding:12px;border-radius:16px;background:#161617;color:#fff;border:2px solid #3b3b3d}
+.mm-icon{position:relative;width:64px;height:64px;display:grid;place-items:center}
+.mm-icon svg{position:absolute;inset:0}
+.mm-icon .material-symbols-rounded{position:relative;color:var(--opc);font-size:34px}
+.mm-name{display:flex;gap:10px;align-items:center;font:600 14px 'JetBrains Mono',monospace}
+.mm-count{margin-left:auto;color:#aaa;font-size:12px}
+.mm-ping{display:inline-flex;gap:2px;align-items:flex-end;height:14px;order:3;margin-left:6px}
+.mm-ping i{width:3px;background:#55ff55;border-radius:1px}
+.mm-ping i:nth-child(1){height:5px}.mm-ping i:nth-child(2){height:8px}.mm-ping i:nth-child(3){height:11px}.mm-ping i:nth-child(4){height:14px}
+.mm-name .mm-count{order:2}
+.mm-motd{font:14px/19px 'JetBrains Mono',ui-monospace,monospace;margin-top:3px;min-height:38px;overflow-wrap:anywhere}
+.mm-kick{display:flex;flex-direction:column;align-items:center;gap:12px;padding:34px 20px;border-radius:16px;text-align:center;color:#fff;
+  background:repeating-linear-gradient(45deg,rgba(255,255,255,.035) 0 8px,rgba(0,0,0,.05) 8px 16px),#3b2c20}
+.mm-kick-t{font:700 20px 'JetBrains Mono',monospace}
+.mm-kick-m{font:14px/20px 'JetBrains Mono',monospace;color:#dcdcdc;max-width:46ch;overflow-wrap:anywhere}
+.mm-kick-b{margin-top:10px;min-width:220px;padding:8px 18px;background:#6b6b6b;border:2px solid #101010;box-shadow:inset 2px 2px #9a9a9a,inset -2px -2px #3d3d3d;font:600 13px 'JetBrains Mono',monospace}
+.mm-chat{display:flex;flex-direction:column;gap:3px;padding:12px;border-radius:16px;background:#101011;min-height:120px}
+.mm-line{display:grid;grid-template-columns:54px minmax(0,1fr);gap:8px;align-items:start;font:13px/18px 'JetBrains Mono',monospace;color:#fff;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.04)}
+.mm-line>b{color:#8c8c8f;font-weight:600;text-align:right}
+.mm-line span{overflow-wrap:anywhere}

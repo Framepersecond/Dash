@@ -110,7 +110,7 @@ public final class ExportBuilder {
                 + "data/*.json   every entry of one store, as JSON (one file per store)\n"
                 + "manifest.json what the archive contains, with a SHA-256 per file\n\n"
                 + "Not included\n------------\n"
-                + "Files that Minecraft itself keeps (world/playerdata, stats, advancements, usercache.json), other plugins' data, and copies that were\n"
+                + dash.web.Words.pick("Files that Minecraft itself keeps (world/playerdata, stats, advancements, usercache.json), other plugins' data, and copies that were\n", "Files that Minecraft itself keeps (world/playerdata, stats, advancements, usercache.json), other mods' data, and copies that were\n")
                 + "sent to services outside this server (for example Discord notifications). Panel accounts are listed without passwords or secrets.\n\n"
                 + "If this person's data is erased later, the audit log keeps its entries (it is a tamper-evident chain) and shows the pseudonym "
                 + token + " instead of the name.\n";

@@ -61,6 +61,12 @@ public record ErasePlan(List<ProviderPlan> providers) {
         return providers.stream().anyMatch(p -> !p.error().isEmpty());
     }
 
+    /** The same counts for the page, worded so that every language can translate them as one text. */
+    public String counts(boolean done) {
+        return (done ? "Rows deleted: " : "Rows to delete: ") + deleted() + (done ? ". Rows anonymised: " : ". Rows to anonymise: ") + anonymised()
+                + ". Stores: " + stores() + "." + (kept() > 0 ? " Rows kept on purpose (reasons below): " + kept() + "." : "");
+    }
+
     public String sentence() {
         return "This will delete " + deleted() + " row" + (deleted() == 1 ? "" : "s") + " and anonymise " + anonymised() + " row"
                 + (anonymised() == 1 ? "" : "s") + " in " + stores() + " store" + (stores() == 1 ? "" : "s")

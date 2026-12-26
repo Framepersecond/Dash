@@ -1,0 +1,9 @@
+no wait
+{0} min
+{0} hour
+{0} hours
+{0} day
+{0} days
+At most {0} per {1}
+No wait between two uses
+One use, then {0} of waiting

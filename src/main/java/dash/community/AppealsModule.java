@@ -50,6 +50,7 @@ public final class AppealsModule implements FeatureModule, PublicModule {
     private final KeyedLimiter nameLimiter;
     private final KeyedLimiter statusLimiter;
     private final KeyedLimiter statusFailures;
+    private final PublicHeads heads;
     private volatile FeatureHost host;
     private volatile AppealStore store;
 
@@ -58,6 +59,12 @@ public final class AppealsModule implements FeatureModule, PublicModule {
     }
 
     public AppealsModule(LongSupplier clock, Supplier<CommunityPlatform> platform, long minFormMillis) {
+        this(clock, platform, minFormMillis, PublicHeads.shared());
+    }
+
+    /** Tests also pass the face lookup of the name preview (no network). */
+    public AppealsModule(LongSupplier clock, Supplier<CommunityPlatform> platform, long minFormMillis, PublicHeads heads) {
+        this.heads = heads;
         this.clock = clock;
         this.platform = platform;
         this.guard = new FormGuard(clock, minFormMillis, 2L * 3_600_000L);
@@ -154,6 +161,10 @@ public final class AppealsModule implements FeatureModule, PublicModule {
 
     private FeatureResponse publicPage(FeatureRequest r) {
         Settings set = settings();
+        if (set.enabled() && store != null && r.path().equals(base() + "/head")) {
+            return "GET".equals(r.method()) ? heads.serveAnonymous(r.clientIp(), r.query("name"))
+                    : FeatureResponse.text("Method not allowed").withStatus(405).withHeader("Allow", "GET");
+        }
         if (!set.enabled() || store == null || !r.path().equals(base())) {
             return FeatureResponse.text("Not found").withStatus(404);
         }
@@ -172,20 +183,7 @@ public final class AppealsModule implements FeatureModule, PublicModule {
     }
 
     private String form(Settings set, String error, Map<String, String> v) {
-        StringBuilder b = new StringBuilder();
-        if (error != null) {
-            b.append(PublicUi.notice("err", M3.esc(error)));
-        }
-        b.append(PublicUi.notice("info", "If this name is banned you can submit an appeal here. Staff read every appeal. Please send only one."
-                + (set.cooldownDays() > 0 ? " After a rejected appeal you have to wait " + set.cooldownDays() + " days before you can send another one." : "")));
-        b.append(PublicUi.formStart(base(), guard.issue(PURPOSE)));
-        b.append(PublicUi.input("name", "Minecraft name", v.getOrDefault("name", ""), 16, true, "The exact name that was banned"));
-        b.append(PublicUi.area("why_banned", "Why do you think you were banned?", v.getOrDefault("why_banned", ""), 1500, true, 4));
-        b.append(PublicUi.area("why_unban", "Why should the ban be lifted?", v.getOrDefault("why_unban", ""), 1500, true, 4));
-        b.append(PublicUi.area("evidence", "Evidence (optional): links or a description", v.getOrDefault("evidence", ""), 1500, false, 3));
-        b.append(PublicUi.submit("send", "Send appeal"));
-        String lead = set.intro().isEmpty() ? "Explain what happened. Be honest and polite." : M3.esc(set.intro());
-        return PublicUi.page("Ban appeal", PublicUi.card("gavel", "Appeals", set.title(), lead, b.toString(), 680));
+        return AppealPage.form(set, base(), guard.issue(PURPOSE), error, v);
     }
 
     private FeatureResponse submit(FeatureRequest r, Settings set) {
@@ -202,32 +200,42 @@ public final class AppealsModule implements FeatureModule, PublicModule {
         if (verdict != FormGuard.Verdict.OK) {
             return html(form(set, FormGuard.message(verdict), v)).withStatus(verdict == FormGuard.Verdict.TOO_FAST ? 429 : 400);
         }
-        if (!ipLimiter.allow("ip|" + r.clientIp())) {
-            return html(form(set, "Too many appeals from your network. Please try again later.", v)).withStatus(429).withHeader("Retry-After", "3600");
+        if (!Cooldowns.tune(ipLimiter, Cooldowns.APPEAL_IP).allow("ip|" + r.clientIp())) {
+            return html(form(set, "Too many appeals from your network. Please try again later.", v)).withStatus(429).withHeader("Retry-After", Long.toString(ipLimiter.retryAfterSeconds("ip|" + r.clientIp())));
         }
         String name = NameRules.cleanName(v.get("name"));
         if (name == null) {
             return html(form(set, "Enter the Minecraft name: 3 to 16 letters, digits or underscores.", v)).withStatus(400);
         }
-        if (!nameLimiter.allow("name|" + NameRules.key(name))) {
+        if (!Cooldowns.tune(nameLimiter, Cooldowns.APPEAL_NAME).allow("name|" + NameRules.key(name))) {
             return html(form(set, "Too many appeals were sent for this name. Please try again tomorrow.", v)).withStatus(429);
         }
         if (v.get("why_banned").length() < 10 || v.get("why_unban").length() < 10) {
             return html(form(set, "Please write a few sentences in both text fields.", v)).withStatus(400);
         }
         CommunityPlatform p = platform.get();
-        CommunityPlatform.Ban ban = p == null ? null : p.ban(name).orElse(null);
+        if (p == null) {
+            return html(form(set, "The ban list is not available right now. Please try again in a few minutes.", v)).withStatus(503);
+        }
+        CommunityPlatform.Ban ban = p.ban(name).orElse(null);
+        if (ban == null) {
+            // Said in the form, right away: no appeal, no ticket and no notice for staff. The limits above still apply, so the
+            // form cannot be used to look through a long list of names.
+            host.audit("BAN_APPEAL_NOT_BANNED", "name=" + name + " ip=" + r.clientIp(), "public", r.clientIp());
+            return html(form(set, "This name is not banned on this server, so there is nothing to appeal. If you cannot join, check the spelling of the name"
+                    + " and the server address. For anything else, please open a support ticket.", v)).withStatus(409);
+        }
         AppealStore.Submitted result = store.submit(name, v.get("why_banned"), v.get("why_unban"), v.get("evidence"), ban, clock.getAsLong());
         host.audit("BAN_APPEAL_SUBMITTED", "id=" + result.id() + " name=" + name + " result=" + result.status().name().toLowerCase(Locale.ROOT) + " ip=" + r.clientIp(),
                 "public", r.clientIp());
         if (result.status() == AppealStore.Status.OPEN) {
-            afterOpen(name, result.id(), set);
+            afterOpen(name, result.id(), set, ban);
         }
         return html(received(result.token()));
     }
 
     /** Work that only happens for a real appeal runs later on the server thread, so the answer takes the same time for every name. */
-    private void afterOpen(String name, String id, Settings set) {
+    private void afterOpen(String name, String id, Settings set, CommunityPlatform.Ban ban) {
         FeatureHost h = host;
         h.runOnServerThread(() -> {
             try {
@@ -235,7 +243,8 @@ public final class AppealsModule implements FeatureModule, PublicModule {
                     h.notifyStaff("New ban appeal", "A banned player sent an appeal. Review it in the panel under Community.", FeatureHost.Severity.INFO);
                 }
                 if (set.ticket()) {
-                    dash.web.StaffPage.createDetailed(h.dataDir(), "Ban appeal: " + name, "A ban appeal was submitted. Review it in the panel: " + PAGE + " (appeal " + id + ").",
+                    Appeal a = store.byId(id).orElse(null);
+                    dash.web.StaffPage.createDetailed(h.dataDir(), "Ban appeal: " + name, ticketText(a, ban, id),
                             "normal", name, "Public: ban appeals", "appeal");
                 }
             } catch (RuntimeException | LinkageError ex) {
@@ -244,14 +253,74 @@ public final class AppealsModule implements FeatureModule, PublicModule {
         });
     }
 
-    private String received(String token) {
-        String body = PublicUi.notice("ok", "Your appeal was received. If the name is banned, staff will read it.");
-        if (token != null) {
-            String link = dash.feature.PublicSite.absolute(host, base() + "?status=" + token);
-            body += "<div>Bookmark this link to see the answer later. It is shown only now:</div><a href=\"" + M3.esc(link)
-                    + "\" style=\"overflow-wrap:anywhere;color:var(--p);font-weight:600\">" + M3.esc(link) + "</a>";
+    private static final java.util.regex.Pattern APPEAL_REF = java.util.regex.Pattern.compile("\\(appeal ([0-9a-f]{8})\\)");
+
+    /** The text of the ticket of an appeal: what the player wrote, and the reference that ties ticket and appeal together. */
+    private static String ticketText(Appeal a, CommunityPlatform.Ban ban, String id) {
+        StringBuilder b = new StringBuilder("A ban appeal was submitted. Decide on this ticket or on the page " + PAGE + " (appeal " + id + ").");
+        if (a != null) {
+            b.append("\n\nWhy the player thinks they were banned:\n").append(a.whyBanned());
+            b.append("\n\nWhy they should be unbanned:\n").append(a.whyUnban());
+            if (!a.evidence().isBlank()) {
+                b.append("\n\nEvidence: ").append(a.evidence());
+            }
         }
-        return PublicUi.page("Ban appeal", PublicUi.card("task_alt", "Appeals", "Appeal received", "", body, 560));
+        return b.toString();
+    }
+
+    /** The id of the appeal a ticket belongs to, or "" when it is not the ticket of an appeal. */
+    public static String appealIdOf(String ticketBody) {
+        java.util.regex.Matcher m = APPEAL_REF.matcher(ticketBody == null ? "" : ticketBody);
+        return m.find() ? m.group(1) : "";
+    }
+
+    /** The ticket of an appeal (the number that staff see in the inbox), or "" when there is none. */
+    static String ticketIdOf(java.nio.file.Path dataDir, String appealId) {
+        for (dash.web.StaffPage.TicketDetail t : dash.web.StaffPage.tickets(dataDir)) {
+            if ("Public: ban appeals".equals(t.author()) && appealId.equals(appealIdOf(t.body()))) {
+                return t.id();
+            }
+        }
+        return "";
+    }
+
+    /** Writes the outcome into the conversation of the ticket and closes it, so ticket and appeal never disagree. */
+    private void closeTicket(String appealId, String user, String text) {
+        try {
+            String ticket = ticketIdOf(host.dataDir(), appealId);
+            if (!ticket.isEmpty()) {
+                dash.web.StaffPage.appendReply(host.dataDir(), ticket, user, text, "resolved");
+            }
+        } catch (RuntimeException ex) {
+            host.warn("The ticket of a ban appeal could not be updated", ex);
+        }
+    }
+
+    /** What the ticket of an appeal shows: the appeal, the ban behind it, and whether the name is still banned. */
+    public static dash.web.AppealInfo facts(String appealId) {
+        AppealsModule m = active;
+        if (m == null || m.store == null || appealId == null) {
+            return null;
+        }
+        Appeal a = m.store.byId(appealId).orElse(null);
+        if (a == null) {
+            return null;
+        }
+        CommunityPlatform p = m.platform.get();
+        CommunityPlatform.Ban now = p == null ? null : p.ban(a.name()).orElse(null);
+        String state = switch (a.status()) {
+            case OPEN -> "open";
+            case UNBANNED -> "unbanned";
+            case REJECTED -> "rejected";
+            default -> "closed";
+        };
+        return new dash.web.AppealInfo(a.id(), a.name(), state, a.whyBanned(), a.whyUnban(), a.evidence(),
+                now != null ? now.reason() : a.banReason(), now != null ? now.source() : a.banSource(), now != null ? now.createdMillis() : a.banCreated(),
+                now != null ? now.expiresMillis() : 0, now != null && now.byAddress(), now != null, a.decidedBy(), a.reason());
+    }
+
+    private String received(String token) {
+        return AppealPage.received(token == null ? null : dash.feature.PublicSite.absolute(host, base() + "?status=" + token));
     }
 
     private FeatureResponse statusPage(FeatureRequest r, String token, Settings set) {
@@ -261,38 +330,16 @@ public final class AppealsModule implements FeatureModule, PublicModule {
         Optional<Appeal> found = store.byToken(token);
         if (found.isEmpty()) {
             statusFailures.allow("f|" + r.clientIp());
-            return html(PublicUi.page("Appeal status", PublicUi.card("link_off", "Appeals", "Link not found",
-                    "This status link is not valid. It may have been deleted after the retention period.", "", 520))).withStatus(404);
+            return html(AppealPage.notFound()).withStatus(404);
         }
         Appeal a = found.get();
-        String title;
-        String lead;
-        String icon;
-        switch (a.status()) {
-            case UNBANNED -> {
-                title = "Ban lifted";
-                lead = "Your appeal was accepted. You can join the server again.";
-                icon = "check_circle";
-            }
-            case REJECTED -> {
-                title = "Appeal rejected";
-                lead = (a.reason().isEmpty() ? "Your appeal was rejected." : "Your appeal was rejected. Reason: " + a.reason())
-                        + (a.cooldownUntil() > 0 ? " You can send a new appeal after " + AdminUi.stamp(a.cooldownUntil()) + "." : "");
-                icon = "cancel";
-            }
-            case COOLDOWN -> {
-                long until = store.cooldownUntil(a.name(), clock.getAsLong());
-                title = "Please wait";
-                lead = "Appeals for this name are paused after a recent rejection" + (until > 0 ? " until " + AdminUi.stamp(until) : "") + ".";
-                icon = "hourglass_top";
-            }
-            default -> {
-                title = "Appeal received";
-                lead = "If the name is banned, staff will read your appeal and answer here. Check this page again later.";
-                icon = "hourglass_top";
-            }
-        }
-        return html(PublicUi.page("Appeal status", PublicUi.card(icon, "Appeals", title, M3.esc(lead), "", 520)));
+        long now = clock.getAsLong();
+        return html(switch (a.status()) {
+            case UNBANNED -> AppealPage.status("unbanned", "", 0, now, base());
+            case REJECTED -> AppealPage.status("rejected", a.reason(), a.cooldownUntil(), now, base());
+            case COOLDOWN -> AppealPage.status("cooldown", "", store.cooldownUntil(a.name(), now), now, base());
+            default -> AppealPage.status("open", "", 0, now, base());
+        });
     }
 
     // ------------------------------------------------------------------ staff side
@@ -302,6 +349,7 @@ public final class AppealsModule implements FeatureModule, PublicModule {
         return List.of(
                 Route.get(PAGE, READ, this::adminPage),
                 Route.post(PAGE + "/decide", WRITE, this::decide),
+                Route.post(PAGE + "/decision", WRITE, this::decision),
                 Route.post(PAGE + "/delete", WRITE, this::delete),
                 Route.post(PAGE + "/settings", WRITE, this::saveSettings).adminOnly());
     }
@@ -327,13 +375,24 @@ public final class AppealsModule implements FeatureModule, PublicModule {
     }
 
     private FeatureResponse decide(FeatureRequest r) {
+        Verdict verdict = decideForm(r);
+        return AdminUi.back(PAGE, verdict.message(), !verdict.ok());
+    }
+
+    /** The decision of the queue (one click, undo window in the page): the same checks and outcome as {@code /decide}, answered as JSON. */
+    private FeatureResponse decision(FeatureRequest r) {
+        Verdict verdict = decideForm(r);
+        return FeatureResponse.json(McpJson.write(Map.of("ok", verdict.ok(), "message", verdict.message())));
+    }
+
+    private Verdict decideForm(FeatureRequest r) {
         AppealStore s = store;
         Appeal a = s.byId(r.form("id")).orElse(null);
         if (a == null) {
-            return AdminUi.back(PAGE, "Appeal not found.", true);
+            return new Verdict(false, "Appeal not found.");
         }
         if (a.status() != AppealStore.Status.OPEN) {
-            return AdminUi.back(PAGE, "This appeal was already decided or closed.", true);
+            return new Verdict(false, "This appeal was already decided or closed.");
         }
         Settings set = settings();
         String decision = r.form("decision") == null ? "" : r.form("decision");
@@ -349,38 +408,78 @@ public final class AppealsModule implements FeatureModule, PublicModule {
                 // no template chosen
             }
         }
+        int cooldown = "unban".equals(decision) || "close".equals(decision) ? 0
+                : (int) Long.parseLong(AdminUi.number(r, "cooldown", 0, 365, set.cooldownDays()));
+        return decideCore(a, decision, reason, cooldown, r.user(), r.clientIp());
+    }
+
+    /** The outcome of a decision: a sentence for the staff member and whether it worked. */
+    public record Verdict(boolean ok, String message) {
+    }
+
+    /**
+     * Decides the open appeal {@code id} for a staff member who is not on the web form (the in-game command): {@code accept}
+     * unbans the name, otherwise the appeal is rejected with {@code reason} and the configured cooldown. Guardrails, ban list
+     * change, audit entry and staff note are the ones of the panel's buttons; the caller has already checked {@link #WRITE}.
+     */
+    public static Verdict decideNow(String id, boolean accept, String reason, String user, String source) {
+        AppealsModule m = active;
+        if (m == null || m.store == null || m.host == null) {
+            return new Verdict(false, "Ban appeals are not available right now.");
+        }
+        Appeal a = m.store.byId(id).orElse(null);
+        if (a == null) {
+            return new Verdict(false, "Appeal not found.");
+        }
+        if (a.status() != AppealStore.Status.OPEN) {
+            return new Verdict(false, "This appeal was already decided or closed.");
+        }
+        String clean = NameRules.line(reason, 300);
+        if (!accept && clean.isEmpty()) {
+            return new Verdict(false, "Write a reason for the rejection.");
+        }
+        return m.decideCore(a, accept ? "unban" : "reject", clean, accept ? 0 : m.settings().cooldownDays(), user, source);
+    }
+
+    /** {@code decision} is "unban", "close" (the name is not banned) or anything else for a rejection. */
+    private Verdict decideCore(Appeal a, String decision, String reason, int cooldown, String user, String ip) {
+        AppealStore s = store;
+        Settings set = settings();
         if ("unban".equals(decision)) {
-            FeatureHost.Guard guardrail = host.checkGuardrails("unban", r.user(), reason, Map.of("player", a.name()));
+            FeatureHost.Guard guardrail = host.checkGuardrails("unban", user, reason, Map.of("player", a.name()));
             if (guardrail != null && !guardrail.allowed()) {
-                host.audit("BAN_APPEAL_REFUSED_GUARDRAIL", "id=" + a.id() + " name=" + a.name(), r.user(), r.clientIp());
-                return AdminUi.back(PAGE, guardrail.message().isEmpty() ? "The guardrails did not allow this." : guardrail.message(), true);
+                host.audit("BAN_APPEAL_REFUSED_GUARDRAIL", "id=" + a.id() + " name=" + a.name(), user, ip);
+                return new Verdict(false, guardrail.message().isEmpty() ? "The guardrails did not allow this." : guardrail.message());
             }
             CommunityPlatform p = platform.get();
             if (p == null) {
-                return AdminUi.back(PAGE, "The ban list is not available right now.", true);
+                return new Verdict(false, "The ban list is not available right now.");
             }
             boolean was = p.pardon(a.name());
-            AppealStore.Decision d = s.decide(a.id(), true, r.user(), reason, 0, clock.getAsLong());
+            AppealStore.Decision d = s.decide(a.id(), true, user, reason, 0, clock.getAsLong());
             if (!d.ok()) {
-                return AdminUi.back(PAGE, d.message(), true);
+                return new Verdict(false, d.message());
             }
-            host.audit("BAN_APPEAL_UNBANNED", "id=" + a.id() + " name=" + a.name() + " wasBanned=" + was + (reason.isEmpty() ? "" : " reason=" + reason), r.user(), r.clientIp());
+            host.audit("BAN_APPEAL_UNBANNED", "id=" + a.id() + " name=" + a.name() + " wasBanned=" + was + (reason.isEmpty() ? "" : " reason=" + reason), user, ip);
             if (set.notifyStaff()) {
-                host.notifyStaff("Ban appeal accepted", a.name() + " was unbanned by " + r.user() + " after an appeal.", FeatureHost.Severity.WARNING);
+                host.notifyStaff("Ban appeal accepted", a.name() + " was unbanned by " + user + " after an appeal.", FeatureHost.Severity.WARNING);
             }
-            return AdminUi.back(PAGE, a.name() + (was ? " was unbanned." : " was not banned any more; the appeal is closed as accepted."), false);
+            closeTicket(a.id(), user, "Appeal accepted: " + a.name() + (was ? " was unbanned" : " was not banned any more; the appeal is closed as accepted") + " by " + user + "."
+                    + (reason.isEmpty() ? "" : "\n" + reason));
+            return new Verdict(true, a.name() + (was ? " was unbanned." : " was not banned any more; the appeal is closed as accepted."));
         }
         boolean close = "close".equals(decision);
         if (!close && reason.isEmpty()) {
-            return AdminUi.back(PAGE, "Write a reason or choose a template for the rejection.", true);
+            return new Verdict(false, "Write a reason or choose a template for the rejection.");
         }
-        int cooldown = close ? 0 : (int) Long.parseLong(AdminUi.number(r, "cooldown", 0, 365, set.cooldownDays()));
-        AppealStore.Decision d = s.decide(a.id(), false, r.user(), close ? "Closed: the name is not banned." : reason, cooldown, clock.getAsLong());
+        AppealStore.Decision d = s.decide(a.id(), false, user, close ? "Closed: the name is not banned." : reason, cooldown, clock.getAsLong());
         if (!d.ok()) {
-            return AdminUi.back(PAGE, d.message(), true);
+            return new Verdict(false, d.message());
         }
-        host.audit("BAN_APPEAL_REJECTED", "id=" + a.id() + " name=" + a.name() + " cooldownDays=" + cooldown + (reason.isEmpty() ? "" : " reason=" + reason), r.user(), r.clientIp());
-        return AdminUi.back(PAGE, "The appeal was rejected.", false);
+        host.audit("BAN_APPEAL_REJECTED", "id=" + a.id() + " name=" + a.name() + " cooldownDays=" + cooldown + (reason.isEmpty() ? "" : " reason=" + reason), user, ip);
+        closeTicket(a.id(), user, close ? "Appeal closed by " + user + ": the name is not banned any more."
+                : "Appeal rejected by " + user + "." + (reason.isEmpty() ? "" : "\n" + reason) + (cooldown > 0 ? "\nA new appeal is possible after " + cooldown + " days." : ""));
+        return new Verdict(true, "The appeal was rejected.");
     }
 
     private FeatureResponse delete(FeatureRequest r) {
@@ -409,7 +508,7 @@ public final class AppealsModule implements FeatureModule, PublicModule {
         h.configSet(P + "notify", "1".equals(r.form("notify")));
         h.configSet(P + "ticket", "1".equals(r.form("ticket")));
         h.configSet(P + "join-hint", "1".equals(r.form("join_hint")));
-        h.configSet(P + "join-hint-text", NameRules.line(r.form("join_hint_text"), 200));
+        h.configSet(P + "join-hint-text", NameRules.lines(r.form("join_hint_text"), JoinHints.MAX_TEMPLATE, JoinHints.MAX_LINES));
         h.configSet(P + "retention-days", Long.parseLong(AdminUi.number(r, "retention", 0, 3650, 30)));
         h.audit("BAN_APPEAL_SETTINGS_CHANGED", "enabled=" + "1".equals(r.form("enabled")), r.user(), r.clientIp());
         return AdminUi.back(PAGE, "The settings were saved.", false);
@@ -419,113 +518,7 @@ public final class AppealsModule implements FeatureModule, PublicModule {
         if (host == null || store == null) {
             return FeatureResponse.page("Ban appeals", M3.banner("info", "This page is not available right now.", "info"));
         }
-        boolean write = r.can(WRITE);
-        Settings set = settings();
-        StringBuilder html = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:960px\">");
-        html.append(AdminUi.notice(r));
-        html.append(M3.section("gavel", "Ban appeals", set.enabled() ? M3.chip("On", "ok") : M3.chip("Off", "neutral"),
-                "<div style=\"color:var(--onv);font-size:14px\">" + (set.enabled() ? "The public page is open at <b>" + M3.esc(base()) + "</b>. It never shows whether a name is banned."
-                        : "The page is switched off. The main admin turns it on in the settings below.") + "</div>" + PublicSiteUi.urlRow(dash.feature.PublicSite.of(host), ID + "|path")));
-        html.append(M3.section("inbox", "Open appeals", null, list(true, write, set)));
-        html.append(M3.section("history", "Decided and closed", null, list(false, write, set)));
-        html.append(M3.section("tune", "Settings", null, settingsForm(set, r.isMainAdmin())));
-        return FeatureResponse.page("Ban appeals", html.append("</div>").toString());
-    }
-
-    private String list(boolean open, boolean write, Settings set) {
-        List<Appeal> rows = new ArrayList<>();
-        for (Appeal a : store.all()) {
-            if ((a.status() == AppealStore.Status.OPEN) == open) {
-                rows.add(a);
-            }
-        }
-        if (rows.isEmpty()) {
-            return M3.empty(open ? "inbox" : "history", open ? "No open appeals" : "Nothing here yet", null);
-        }
-        CommunityPlatform p = platform.get();
-        StringBuilder b = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:10px\">");
-        int shown = 0;
-        for (Appeal a : rows) {
-            if (shown++ >= 50) {
-                break;
-            }
-            String chip = switch (a.status()) {
-                case OPEN -> M3.chip("Open", "warn");
-                case UNBANNED -> M3.chip("Unbanned", "ok");
-                case REJECTED -> M3.chip("Rejected", "err");
-                case NOT_BANNED -> M3.chip("Not banned", "neutral");
-                case DUPLICATE -> M3.chip("Duplicate", "neutral");
-                case COOLDOWN -> M3.chip("Cooldown", "neutral");
-            };
-            b.append("<details style=\"background:var(--bg);border-radius:20px;padding:12px 16px\"").append(open ? " open" : "").append("><summary style=\"cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap\">")
-                    .append("<b style=\"overflow-wrap:anywhere\">").append(M3.esc(a.name())).append("</b>").append(chip)
-                    .append("<span style=\"font-size:12px;color:var(--onv)\">").append(M3.esc(AdminUi.stamp(a.createdAt()))).append("</span></summary>")
-                    .append("<div style=\"display:flex;flex-direction:column;gap:10px;margin-top:10px\">");
-            if (a.status() == AppealStore.Status.OPEN) {
-                boolean stillBanned = p != null && p.ban(a.name()).isPresent();
-                b.append(M3.row("gavel", "Ban when the appeal was sent", M3.esc(a.banReason().isEmpty() ? "(no reason given)" : a.banReason()) + " &middot; since "
-                        + M3.esc(AdminUi.stamp(a.banCreated())) + " &middot; by " + M3.esc(a.banSource().isEmpty() ? "unknown" : a.banSource()),
-                        stillBanned ? M3.chip("Still banned", "warn") : M3.chip("Not banned now", "ok"), "14px"));
-                b.append("<div><div style=\"font-size:12px;color:var(--onv)\">Why they say they were banned</div>").append(PublicUi.multiline(a.whyBanned())).append("</div>");
-                b.append("<div><div style=\"font-size:12px;color:var(--onv)\">Why the ban should be lifted</div>").append(PublicUi.multiline(a.whyUnban())).append("</div>");
-                if (!a.evidence().isEmpty()) {
-                    b.append("<div><div style=\"font-size:12px;color:var(--onv)\">Evidence</div>").append(PublicUi.multiline(a.evidence())).append("</div>");
-                }
-            } else {
-                b.append(M3.row("info", M3.esc(a.decidedBy().isEmpty() ? "Closed" : "Closed by " + a.decidedBy()), M3.esc(AdminUi.stamp(a.decidedAt())) + (a.reason().isEmpty() ? "" : " &middot; " + M3.esc(a.reason()))
-                        + (a.cooldownUntil() > 0 ? " &middot; cooldown until " + M3.esc(AdminUi.stamp(a.cooldownUntil())) : ""), null, "14px"));
-            }
-            if (write) {
-                if (a.status() == AppealStore.Status.OPEN) {
-                    b.append(decideForm(a, set));
-                }
-                b.append(AdminUi.formOpen(PAGE + "/delete")).append(M3.hidden("id", a.id())).append("<div>")
-                        .append(M3.button("text", "delete", "Delete record", M3.confirm("delete", "Delete this appeal?", "The record and its status link are removed.", "Delete", true)))
-                        .append("</div></form>");
-            }
-            b.append("</div></details>");
-        }
-        return b.append("</div>").toString();
-    }
-
-    private String decideForm(Appeal a, Settings set) {
-        StringBuilder templates = new StringBuilder("<option value=\"\">(no template)</option>");
-        for (int i = 0; i < set.templates().size(); i++) {
-            templates.append("<option value=\"").append(i).append("\">").append(M3.esc(set.templates().get(i))).append("</option>");
-        }
-        return AdminUi.formOpen(PAGE + "/decide") + M3.hidden("id", a.id())
-                + M3.field("Reason (the applicant can read it; optional for an unban)", "<input name=\"reason\" maxlength=\"300\" autocomplete=\"off\">", "var(--bg)")
-                + M3.field("... or a template for a rejection", "<select name=\"template\">" + templates + "</select>", "var(--bg)")
-                + M3.field("Cooldown after a rejection (days)", "<input name=\"cooldown\" inputmode=\"numeric\" value=\"" + set.cooldownDays() + "\">", "var(--bg)")
-                + "<div style=\"display:flex;gap:8px;flex-wrap:wrap\">"
-                + M3.button("filled", "lock_open", "Accept and unban", "name=\"decision\" value=\"unban\" " + M3.confirm("lock_open", "Unban " + a.name() + "?", "The ban is removed now. The guardrails and the audit log apply.", "Unban", false))
-                + M3.button("danger", "close", "Reject", "name=\"decision\" value=\"reject\"")
-                + M3.button("tonal", "check", "Close (not banned)", "name=\"decision\" value=\"close\"") + "</div></form>";
-    }
-
-    private String settingsForm(Settings set, boolean admin) {
-        boolean dis = !admin;
-        StringBuilder b = new StringBuilder();
-        if (dis) {
-            b.append("<div style=\"color:var(--onv);font-size:14px\">Only the main admin can change these settings.</div>");
-        }
-        b.append(AdminUi.formOpen(PAGE + "/settings"))
-                .append(AdminUi.checkbox("enabled", "Accept appeals on the public page", set.enabled(), dis))
-                .append(AdminUi.input("title", "Page title", set.title(), 80, dis))
-                .append(AdminUi.area("intro", "Introduction text", set.intro(), 600, 2, dis))
-                .append(AdminUi.input("cooldown_days", "Days to wait after a rejected appeal", Integer.toString(set.cooldownDays()), 4, dis))
-                .append(AdminUi.area("templates", "Rejection templates (one per line)", String.join("\n", set.templates()), 3000, 4, dis))
-                .append(AdminUi.checkbox("notify", "Tell staff about new appeals and unbans", set.notifyStaff(), dis))
-                .append(AdminUi.checkbox("ticket", "Also add a ticket of type appeal to the staff inbox", set.ticket(), dis))
-                .append(AdminUi.checkbox("join_hint", "Add the appeal address to the message a banned player sees (needs the public base URL)", host.configBoolean(P + "join-hint", true), dis))
-                .append(AdminUi.input("join_hint_text", "Text added when a banned player joins ({url} = address of the form)", host.configString(P + "join-hint-text", ""), 200, dis))
-                .append(AdminUi.input("retention", "Delete decided appeals after (days, 0 = never)", Integer.toString(set.retentionDays()), 4, dis))
-                .append("<div style=\"font-size:13px;color:var(--onv)\">Appeals are kept on this server only. They contain personal data: keep the retention short. "
-                        + "Only bans of the name ban list are checked; IP bans cannot be matched to a name.</div>");
-        if (admin) {
-            b.append("<div>").append(M3.button("filled", "save", "Save settings", null)).append("</div>");
-        }
-        return b.append("</form>").toString();
+        return FeatureResponse.page("Ban appeals", AppealsAdminPage.render(settings(), store, platform.get(), host, base(), r.can(WRITE), r.isMainAdmin(), AdminUi.notice(r)));
     }
 
     // ------------------------------------------------------------------ MCP
@@ -587,7 +580,7 @@ public final class AppealsModule implements FeatureModule, PublicModule {
             "Cooldown after a rejection (days)", "Accept and unban", "Reject", "Close (not banned)", "Unban", "The ban is removed now. The guardrails and the audit log apply.",
             "Accept appeals on the public page", "Page title", "Introduction text", "Days to wait after a rejected appeal",
             "Rejection templates (one per line)", "Tell staff about new appeals and unbans", "Also add a ticket of type appeal to the staff inbox",
-            "Add the appeal address to the message a banned player sees (needs the public base URL)", "Text added when a banned player joins ({url} = address of the form)",
+            "Add the appeal address to the message a banned player sees (uses the public address)", "Text added when a banned player joins ({url} = address of the form)",
             "Delete decided appeals after (days, 0 = never)", "Save settings", "Only the main admin can change these settings.",
             "Appeals are kept on this server only. They contain personal data: keep the retention short. Only bans of the name ban list are checked; IP bans cannot be matched to a name.",
             "The page is switched off. The main admin turns it on in the settings below.", "No open appeals", "Nothing here yet", "Open ban appeals", "This page is not available right now.",

@@ -78,6 +78,8 @@ public final class CommunityTest {
         statusHttp();
         applyHttp();
         appealHttp();
+        dash.web.StaffViewTest.run();
+        TicketConversationTest.run();
         System.out.println("CommunityTest: all checks passed");
     }
 
@@ -661,9 +663,10 @@ public final class CommunityTest {
             ok(module.incidents().all().get(0).text().indexOf("ap1") < 0, "no detail from the Autopilot reaches the public text");
             // the staff page and the settings route
             FeatureResponse admin = OpsTestKit.call(module, "GET", "/community-status", Map.of(), Map.of());
-            ok(admin.body().contains("Public status page") && admin.body().contains("Widgets (everything is opt-in)"), "staff page");
+            ok(admin.body().contains("Show the public status page") && admin.body().contains("Everything is opt-in."), "staff page");
             ok(module.routes().stream().filter(r -> r.path().endsWith("/settings")).allMatch(FeatureModule.Route::mainAdminOnly), "settings are main-admin only");
-            ok(module.routes().stream().filter(r -> r.methods().contains("POST")).allMatch(r -> r.permission().equals("dash.web.status.write")), "writes need dash.web.status.write");
+            ok(module.routes().stream().filter(r -> r.methods().contains("POST")).allMatch(r -> r.permission().equals(r.path().endsWith("/address") ? "dash.web.status.address" : "dash.web.status.write")), "writes need dash.web.status.write, the address its own right");
+            ok(module.routes().stream().filter(r -> r.path().endsWith("/address-test")).allMatch(FeatureModule.Route::mainAdminOnly), "only the main admin lets the server call an address");
             FeatureResponse saved = OpsTestKit.call(module, "POST", "/community-status/settings", Map.of(), Map.of("enabled", "1", "name", "Hi", "w_uptime", "1", "keep_days", "999"));
             ok(saved.body().contains("t=The+settings+were+saved") && env.host.config.get(p + "keep-days").equals(90L) && env.host.config.get(p + "w.players").equals(false), "settings saved and clamped");
             ok(OpsTestKit.call(module, "POST", "/community-status/site", Map.of(), Map.of("site_port", "8099", "path_community_status_path", "/login")).body().contains("e=1"), "reserved path refused");
@@ -793,6 +796,10 @@ public final class CommunityTest {
             ok(env.host.audited("WHITELIST_APPLICATION_APPROVED") && env.host.guardCalls.stream().anyMatch(c -> c.startsWith("whitelist_add|root")), "audited, guardrail asked");
             ok(env.get(link, null).body().contains("Approved"), "status link: approved");
             ok(OpsTestKit.call(module, "POST", "/whitelist-applications/decide", Map.of(), Map.of("id", app.id(), "decision", "approve")).body().contains("e=1"), "second decision refused");
+            FeatureResponse jsonTwice = OpsTestKit.call(module, "POST", "/whitelist-applications/decision", Map.of(), Map.of("id", app.id(), "decision", "approve"));
+            ok(jsonTwice.body().contains("\"ok\":false") && jsonTwice.body().contains("already decided"), "the queue's JSON route answers a second decision with ok=false");
+            FeatureResponse jsonUnknown = OpsTestKit.call(module, "POST", "/whitelist-applications/decision", Map.of(), Map.of("id", "nope", "decision", "approve"));
+            ok(jsonUnknown.body().contains("\"ok\":false") && jsonUnknown.body().contains("not found"), "the queue's JSON route reports an unknown application");
             String greeting = CommunityPlatform.Holder.joinMessageFor("Alice");
             ok(greeting != null && greeting.contains("approved") && CommunityPlatform.Holder.joinMessageFor("Alice") == null, "greeting at the next join, once");
             // rejection with a template and a hostile applicant text on the staff page
@@ -917,7 +924,7 @@ public final class CommunityTest {
             ok(form.status() == 200 && form.body().contains("If this name is banned") && form.body().contains("name=\"why_unban\""), "form");
             ok(!form.body().contains("Griefing") && !form.body().contains("QaTestBanned"), "the form shows nothing about bans");
             noAdminExposure(form, "appeal form");
-            // enumeration safety: banned and not banned names get the same answers
+            // a name that is not banned is refused right in the form (no appeal, no ticket, no notice); the limits below still apply
             String ipA = "198.51.100.61";
             String ipB = "198.51.100.62";
             String tokenA = formToken(env.get("/appeal", ipA));
@@ -925,22 +932,18 @@ public final class CommunityTest {
             now.addAndGet(6_000);
             Reply banned = env.post("/appeal", ipA, appealForm(tokenA, "QaTestBanned"));
             Reply free = env.post("/appeal", ipB, appealForm(tokenB, "QaTestFree"));
-            ok(banned.status() == 200 && free.status() == 200, "both accepted");
-            ok(normalize(banned.body()).equals(normalize(free.body())), "the answers are identical apart from the token");
-            ok(banned.headers().map().keySet().stream().filter(k -> !k.equalsIgnoreCase("date")).sorted().toList()
-                    .equals(free.headers().map().keySet().stream().filter(k -> !k.equalsIgnoreCase("date")).sorted().toList()), "same response headers");
+            ok(banned.status() == 200 && banned.body().contains("?status="), "the banned name is accepted");
+            ok(free.status() == 409 && free.body().contains("This name is not banned") && free.body().contains("nothing to appeal") && !free.body().contains("?status="), "a free name is refused with a friendly text");
             String bannedLink = statusLink(banned);
             Reply statusBanned = env.get(bannedLink, ipA);
-            Reply statusFree = env.get(statusLink(free), ipB);
-            ok(normalize(statusBanned.body()).equals(normalize(statusFree.body())) && statusBanned.status() == statusFree.status(), "the status pages are identical too");
             ok(!statusBanned.body().contains("ModAnna") && !statusBanned.body().contains("Griefing") && !banned.body().contains("ModAnna"), "no ban detail on the public side");
             AppealStore store = AppealsModule.currentStore();
             ok(store.openCount() == 1, "only the banned name is open");
             AppealStore.Appeal open = store.all().stream().filter(a -> a.status() == AppealStore.Status.OPEN).findFirst().get();
             ok(open.name().equals("QaTestBanned") && open.banReason().equals("Griefing at spawn") && open.banSource().equals("ModAnna"), "staff side: ban snapshot");
-            ok(store.all().stream().anyMatch(a -> a.name().equals("QaTestFree") && a.status() == AppealStore.Status.NOT_BANNED), "staff side: not currently banned");
+            ok(store.all().stream().noneMatch(a -> a.name().equals("QaTestFree")), "a name that is not banned leaves no appeal behind");
             FeatureResponse staff = OpsTestKit.call(module, "GET", "/ban-appeals", Map.of(), Map.of());
-            ok(staff.body().contains("Griefing at spawn") && staff.body().contains("ModAnna") && staff.body().contains("Not banned"), "staff page shows the truth");
+            ok(staff.body().contains("Griefing at spawn") && staff.body().contains("ModAnna"), "staff page shows the ban");
             ok(Files.readString(env.host.dir.resolve("staff-workflow.txt")).length() > 0 && staffInbox(env).contains("Ban appeal"), "ticket of type appeal in the staff inbox");
             ok(env.host.notes.stream().anyMatch(n -> n.startsWith("New ban appeal")) && env.host.notes.stream().noneMatch(n -> n.contains("QaTestFree")), "staff alert only for the real appeal");
             // second appeal: duplicate, same answer

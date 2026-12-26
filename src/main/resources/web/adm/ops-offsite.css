@@ -1,0 +1,8 @@
+/* Offsite backups. */
+.of-tile{display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:var(--bg);border-radius:20px;margin:0}
+.of-tile+.of-tile{margin-top:6px}
+.of-code{margin:0;padding:12px 14px;border-radius:16px;background:var(--bg);overflow-x:auto;font-size:13px}
+.of-group{display:flex;flex-direction:column;gap:14px;padding:14px;border-radius:20px;background:var(--bg)}
+.of-group[hidden]{display:none}
+.of-recover{padding:8px}
+.of-recover .ops-acc{background:transparent}

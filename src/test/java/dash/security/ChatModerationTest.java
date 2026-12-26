@@ -559,6 +559,7 @@ final class ChatModerationTest {
             s.setMaxRows(3);
             check(s.applyRetention(365L * 86_400_000L) >= 4 && s.countHits() == 3, "row cap keeps the newest " + s.countHits());
             check(s.recent(10, null, null, 0).get(0).id() == lastId, "the newest entry survived");
+            s.setMaxRows(20_000); // the burst below must not be trimmed back to three rows
             // mutes and history
             ChatEngine.Mute mute = new ChatEngine.Mute(U1, "A", clock.get(), clock.get() + 600_000, "test", "chat moderation", true, 10);
             s.saveMute(mute);
@@ -571,6 +572,12 @@ final class ChatModerationTest {
             // scores input
             Map<String, String> names = new LinkedHashMap<>();
             check(s.eventsByPlayer(0, names).containsKey(U1.toString()) && names.get(U1.toString()).equals("A"), "events per player");
+            UUID calm = UUID.randomUUID();
+            s.logHit(clock.get(), calm, "C", "", "WORD", "p-de-selfharm-1", "NOTIFY", "help");
+            s.logHit(clock.get(), calm, "C", "", "WORD", "p-de-watch-1", "LOG", "harmless");
+            s.flush();
+            check(!s.eventsByPlayer(0, new LinkedHashMap<>()).containsKey(calm.toString()) && s.forPlayer(calm.toString(), 10).size() == 2, "a call for help and logged lines are no offence");
+            s.erasePlayer(calm.toString());
             // export and erasure
             s.saveMute(mute);
             long[] counts = s.countPlayer(U1.toString());
@@ -661,7 +668,7 @@ final class ChatModerationTest {
             check(GdprRegistry.shared().find("chat-moderation") != null, "registers its data provider");
             check(ChatModerationModule.current() == module, "module is current");
             FeatureResponse page = OpsTestKit.call(module, "GET", "/chat-moderation", Map.of(), Map.of());
-            check(page.body().contains("Chat moderation is off") && page.body().contains("Switch on"), "off by default, the main admin sees the switch");
+            check(page.body().contains("Chat is open") && page.body().contains("Switch on"), "off by default, the main admin sees the switch");
             check(!ChatPlatform.Hooks.active(), "hooks inactive while off");
             check(ChatPlatform.Hooks.check(new ChatEngine.Msg(U1, "Steve", "darn it", "", false, false)).allowed(), "nothing is filtered while off");
             FeatureResponse nonAdmin = OpsTestKit.call(module, "GET", "/chat-moderation", Map.of(), Map.of(), "mod", false);
@@ -751,7 +758,7 @@ final class ChatModerationTest {
                 check(!body.contains("<script>alert(1)") && !body.contains("<script>steal") && !body.contains("<img src=x"), "view " + view + " escapes names, rules and texts");
             }
             String overview = OpsTestKit.call(module, "GET", "/chat-moderation", form("v", "overview"), Map.of()).body();
-            check(overview.contains("&lt;script&gt;steal()") && overview.contains("Chat moderation is on"), "overview shows the escaped message");
+            check(overview.contains("&lt;script&gt;steal()") && overview.contains("Chat is protected"), "overview shows the escaped message");
             String players = OpsTestKit.call(module, "GET", "/chat-moderation", form("v", "players"), Map.of()).body();
             check(players.contains("Score") && players.contains("&lt;script&gt;alert(1)"), "suspicious players list");
             check(OpsTestKit.call(module, "GET", "/chat-moderation", form("v", "players", "q", "nomatch"), Map.of()).body().contains("Nobody looks suspicious."), "search with no match");

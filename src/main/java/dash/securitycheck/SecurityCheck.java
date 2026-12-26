@@ -1,7 +1,6 @@
 package dash.securitycheck;
 
 import dash.security.ClientIp;
-import dash.web.M3;
 
 import java.net.URI;
 import java.time.LocalDate;
@@ -276,49 +275,7 @@ public final class SecurityCheck {
     // ------------------------------------------------------------------ page
 
     public static String render(List<Item> items, String intro) {
-        int[] c = counts(items);
-        StringBuilder html = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:900px\">");
-        String summary;
-        String tone;
-        if (c[Status.BAD.ordinal()] > 0) {
-            summary = c[Status.BAD.ordinal()] + " item" + (c[Status.BAD.ordinal()] == 1 ? " needs" : "s need") + " attention now.";
-            tone = "err";
-        } else if (c[Status.WARN.ordinal()] > 0) {
-            summary = c[Status.WARN.ordinal()] + " item" + (c[Status.WARN.ordinal()] == 1 ? " is" : "s are") + " worth a look.";
-            tone = "warn";
-        } else {
-            summary = "Everything checked looks good.";
-            tone = "ok";
-        }
-        html.append(M3.banner(tone.equals("ok") ? "verified_user" : tone.equals("err") ? "gpp_bad" : "gpp_maybe", M3.esc(summary), tone));
-        StringBuilder rows = new StringBuilder();
-        rows.append("<div style=\"color:var(--onv);font-size:14px\">").append(M3.esc(intro)).append("</div>");
-        rows.append("<ul style=\"list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px\">");
-        for (int i = 0; i < items.size(); i++) {
-            Item item = items.get(i);
-            String trailing = chip(item.status());
-            if (item.fixHref() != null && !item.fixHref().isBlank()) {
-                trailing = trailing + M3.linkButton("text", "arrow_forward", item.fixLabel(), item.fixHref(), null);
-            }
-            rows.append("<li data-check=\"").append(M3.esc(item.id())).append("\" data-status=\"").append(item.status().name().toLowerCase(Locale.ROOT))
-                    .append("\">").append(M3.row(item.icon(), M3.esc(item.title()), M3.esc(item.explanation()),
-                            "<div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end\">" + trailing + "</div>",
-                            M3.stackRadius(i, items.size())))
-                    .append("</li>");
-        }
-        rows.append("</ul>");
-        String chip = M3.chip(c[Status.OK.ordinal()] + " of " + items.size() + " good", c[Status.BAD.ordinal()] > 0 ? "err" : c[Status.WARN.ordinal()] > 0 ? "warn" : "ok");
-        html.append(M3.section("health_and_safety", "Checks", chip, rows.toString()));
-        return html.append("</div>").toString();
-    }
-
-    private static String chip(Status status) {
-        return switch (status) {
-            case OK -> M3.chip("Good", "ok");
-            case WARN -> M3.chip("Check", "warn");
-            case BAD -> M3.chip("Fix now", "err");
-            default -> M3.chip("Info", "info");
-        };
+        return SecurityCheckView.render(items, intro);
     }
 
     /** Fixed English texts of the page (whole text nodes) for the translation run. */

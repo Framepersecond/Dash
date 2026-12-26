@@ -694,7 +694,7 @@ final class RestartTest {
             }
             // status after enabling: next 04:00 Berlin = 03:00Z
             page = OpsTestKit.call(module, "GET", "/restart-schedule", Map.of(), Map.of()).body();
-            check(page.contains("Next restart:") && page.contains("Europe/Berlin"), "next restart shown in the zone: " + page.substring(0, Math.min(200, page.length())));
+            check(page.contains("Next restart") && page.contains("Europe/Berlin"), "next restart shown in the zone: " + page.substring(0, Math.min(200, page.length())));
             // manual restart
             check(OpsTestKit.call(module, "POST", "/restart-schedule/now", Map.of(), Map.of("seconds", "abc")).body().contains("m=badseconds"), "bad seconds");
             check(OpsTestKit.call(module, "POST", "/restart-schedule/now", Map.of(), Map.of("seconds", "100000")).body().contains("m=badseconds"), "too many seconds");

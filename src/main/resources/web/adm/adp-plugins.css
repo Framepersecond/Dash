@@ -1,0 +1,22 @@
+/* plugin cards: icon, version, state, update hint, dependencies, one-line footer */
+.adp-pl-bar{position:static;box-shadow:none;padding:0;background:none;flex-wrap:wrap}
+.adp-pl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:12px}
+.adp-pl{display:flex;flex-direction:column;gap:12px;padding:18px;border-radius:30px;background:var(--scl);min-width:0;transition:background .2s,transform .25s var(--exp);animation:adp-rise .45s var(--exp) both}
+.adp-pl:hover{background:var(--sch)}
+.adp-pl[data-on="0"]{background:color-mix(in srgb,var(--scl) 70%,var(--bg))}
+.adp-pl[data-update="1"]{box-shadow:inset 0 0 0 2px var(--warn)}
+.adp-pl-head{display:flex;align-items:center;gap:14px;min-width:0}
+.adp-pl-t{min-width:0;flex:1}
+.adp-pl-t h2{margin:0;font-size:19px;line-height:26px;font-weight:700;overflow-wrap:anywhere}
+.adp-pl-sub{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--onv)}
+.adp-pl-sub code{font:600 12px/20px 'JetBrains Mono',monospace;background:var(--sch);color:var(--on);padding:1px 8px;border-radius:8px}
+.adp-pl-chips{display:flex;gap:6px;flex-wrap:wrap}
+.adp-pl-chips a.adp-chip{text-decoration:none}
+.adp-pl-d{margin:0;font-size:14px;line-height:21px;color:var(--onv);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.adp-pl-deps{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.adp-pl-dl{font-size:12px;font-weight:700;color:var(--onv);letter-spacing:.3px;text-transform:uppercase;margin-right:2px}
+.adp-pl-foot{display:flex;align-items:center;gap:10px;margin-top:auto;padding-top:4px;min-height:48px}
+.adp-pl-sw{display:inline-flex;align-items:center;gap:10px;font-size:13px;font-weight:600;color:var(--onv);min-width:0}
+.adp-pl-sw form{margin:0;display:contents}
+#pg-empty[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){.adp-pl{animation:none}}

@@ -1,0 +1,4 @@
+/* settings: the cards keep their markup; panes lay them out as masonry */
+.adp-cols{columns:340px;column-gap:16px}
+.adp-cols>*{break-inside:avoid}
+.adp-tabs{margin-top:2px}

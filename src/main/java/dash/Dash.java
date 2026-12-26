@@ -75,6 +75,7 @@ public class Dash extends JavaPlugin {
             ConsoleCatcher.register();
             getLogger().info("NeoBridge mode enabled.");
         }
+        Compat.start(this);
         this.adventure = BukkitAudiences.create(this);
         migrateBetaFlags();
         logStartupBetaBanner();
@@ -90,6 +91,7 @@ public class Dash extends JavaPlugin {
                 msg -> getLogger().warning(msg));
         discordWebhookManager = new DiscordWebhookManager(this);
         dash.rotation.WebhookStore.Holder.install(PaperWebhookStore.INSTANCE);
+        dash.guide.GuideFacts.Holder.install(new PaperGuideFacts());
         scheduledTaskManager = new ScheduledTaskManager(this);
         githubUpdater = new GithubUpdater(this);
 
@@ -138,7 +140,12 @@ public class Dash extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new GuardianBukkitListener(guardianDataManager), this);
         getServer().getPluginManager().registerEvents(new DashIngameUi(this), this);
 
-        getCommand("dash").setExecutor(new DashCommand(this));
+        dash.cmd.CmdPlatform cmdPlatform = new PaperCmdPlatform(this);
+        dash.cmd.CmdPlatform.Holder.install(cmdPlatform);
+        DashCommand dashCommand = new DashCommand(this, cmdPlatform);
+        getCommand("dash").setExecutor(dashCommand);
+        getCommand("dash").setTabCompleter(dashCommand);
+        getServer().getPluginManager().registerEvents(new DashJoinNotice(this, cmdPlatform), this);
 
         getLogger().info("Dash Admin started on port " + webPort);
 
@@ -166,13 +173,7 @@ public class Dash extends JavaPlugin {
     }
 
     private void logStartupBetaBanner() {
-        getLogger().info("=======================");
-        getLogger().info("  333333         000   ");
-        getLogger().info("       33       0   0  ");
-        getLogger().info("  33333    ..  0   0   ");
-        getLogger().info("       33  ..   0   0  ");
-        getLogger().info("  333333        000    ");
-        getLogger().info("=======================");
+        StartupBanner.lines(getDescription().getVersion()).forEach(getLogger()::info);
     }
 
     public BukkitAudiences adventure() {
@@ -253,6 +254,7 @@ public class Dash extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        dash.cmd.CmdPlatform.Holder.clear();
         // Stop the web panel first. If any later step throws, the HTTP server must not stay online as a zombie that
         // still accepts connections but can no longer answer them. Every step is isolated for the same reason.
         shutdownStep("feature modules", () -> {

@@ -73,6 +73,11 @@ public final class ChatConfig {
             new Def("ip-mode", Type.CHOICE, "mask", 0, 0, "Message log", "Addresses in the log", "mask = last part hidden (203.0.113.x), hash = only a one-way code, none = not stored.", List.of("mask", "hash", "none")),
             bool("commands.filter", false, "Commands", "Check private message commands too", "The text after /msg, /tell and the commands below is checked like chat."),
             text("commands.list", "msg,tell,w,whisper,t,pm,m,r,reply,me,say,teammsg,tm", 300, "Commands", "Commands that carry chat text", "Without the slash, comma separated."),
+            text("preset.languages", "", 60, "Presets", "Preset languages", "Language codes of the ready-made word packs, comma separated. Change them on the Presets page."),
+            new Def("preset.age", Type.CHOICE, "off", 0, 0, "Presets", "Preset audience", "off, 6, 12, 16 or 18 (modelled on USK and PEGI, not an official rating).", List.of("off", "6", "12", "16", "18")),
+            new Def("preset.strictness", Type.CHOICE, "balanced", 0, 0, "Presets", "Preset strictness", "How fuzzy the matching is.", List.of("relaxed", "balanced", "strict")),
+            text("preset.categories-off", "", 80, "Presets", "Preset categories that are switched off", ""),
+            text("preset.allow", "", 1500, "Presets", "Words the presets must never hit (one per line)", ""),
             bool("notify", true, "Staff", "Tell staff about hits that ask for it", "Discord and in-game, at most one message per player and minute."));
 
     private static final Map<String, Def> BY_KEY = new LinkedHashMap<>();

@@ -504,6 +504,10 @@ public final class FeatureHttp {
         respond(t, user, binding, response);
     }
 
+    /** Content types a module may send as binary: downloads and a module's own page script and stylesheet (never HTML, so a module cannot serve a page this way). */
+    private static final java.util.Set<String> BINARY_TYPES = java.util.Set.of("application/zip", "application/json", "text/plain",
+            "text/css; charset=utf-8", "text/javascript; charset=utf-8");
+
     private void respond(HttpExchange t, String user, FeatureRegistry.RouteBinding binding, FeatureResponse response)
             throws IOException {
         String path = binding.path();
@@ -536,7 +540,7 @@ public final class FeatureHttp {
             }
             case BINARY -> {
                 String type = response.body();
-                if (!("application/zip".equals(type) || "application/json".equals(type) || "text/plain".equals(type))) {
+                if (!BINARY_TYPES.contains(type)) {
                     String incident = registry.fail(binding.entry(), "binary response with a content type that is not allowed", new IllegalStateException(type));
                     services.send(t, 500, errorPage(incident));
                     return;

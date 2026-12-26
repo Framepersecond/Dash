@@ -10,24 +10,55 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
+import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 
-import java.util.List;
-import java.util.Locale;
+import dash.cmd.Actor;
+import dash.cmd.CmdPlatform;
+import dash.cmd.Ctx;
+import dash.cmd.DashCmd;
+import dash.cmd.Line;
+import dash.cmd.Palette;
+import dash.cmd.Tr;
+import dash.cmd.Ui;
 import dash.web.PublicReportLinks;
 
-public class DashCommand implements CommandExecutor {
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * {@code /dash}. The hub, the help and the panel-backed sub commands (tickets, whitelist, appeals, status, players,
+ * updates, backup, switch, announce, gamerule, audit, security, panel) are the shared engine in {@code dash.cmd}; what stays
+ * here is what is specific to the Paper server or was operator-only before the panel roles: report and ticket links,
+ * register, ui, site, offsite, api, 2fa, allowlist, restart, maintenance and the Dash self update.
+ */
+public class DashCommand implements CommandExecutor, TabCompleter {
 
     private final Dash plugin;
+    private final CmdPlatform platform;
+    private final DashCmd engine;
 
-    public DashCommand(Dash plugin) {
+    public DashCommand(Dash plugin, CmdPlatform platform) {
         this.plugin = plugin;
+        this.platform = platform;
+        this.engine = DashCmd.standard().legacyHelp(this::legacyHelp);
+    }
+
+    /** The sender as the engine knows them. */
+    private static Actor actorOf(CommandSender sender) {
+        return sender instanceof Player p ? PaperCmdPlatform.actorOf(p) : Actor.ofConsole();
+    }
+
+    private void runEngine(CommandSender sender, String[] args) {
+        PaperChat.send(sender, engine.run(actorOf(sender), args, platform));
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (args.length == 0) {
-            sender.sendMessage("Usage: /dash ticket | /dash report [player] | /dash ui | /dash register [user] [rank] | /dash update | /dash api | /dash restart | /dash maintenance | /dash site");
+        String word = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+        if (args.length == 0 || word.equals("help") || word.equals("hub")) {
+            runEngine(sender, args);
             return true;
         }
 
@@ -64,20 +95,21 @@ public class DashCommand implements CommandExecutor {
                 return true;
             }
             for (String line : dash.community.PublicSiteUi.consoleLines(dash.feature.PublicSite.any())) {
-                sender.sendMessage(line);
+                Compat.send(sender, linkify(line));
             }
             return true;
         }
 
-        // Plugin updates: the server console can list, check, trial, apply and roll back; operators in game can only list.
-        if (args[0].equalsIgnoreCase("updates")) {
+        // Plugin updates: the server console can list, check, trial, apply and roll back. In game, a player whose panel account
+        // may read updates gets the engine's list; operators without such an account keep the old list.
+        if (args[0].equalsIgnoreCase("updates") && !engineHandlesUpdates(sender)) {
             boolean console = sender instanceof org.bukkit.command.ConsoleCommandSender;
             if (!console && !(sender instanceof Player op && op.isOp())) {
-                sender.sendMessage("Only operators and the console can use this.");
+                runEngine(sender, args);
                 return true;
             }
             for (String line : dash.update.UpdateConsole.run(java.util.Arrays.copyOfRange(args, 1, args.length), console)) {
-                sender.sendMessage(line);
+                Compat.send(sender, linkify(line));
             }
             return true;
         }
@@ -88,6 +120,11 @@ public class DashCommand implements CommandExecutor {
         }
         if (args[0].equalsIgnoreCase("maintenance")) {
             return handleMaintenance(sender, args);
+        }
+
+        if (engine.handles(word)) {
+            runEngine(sender, args);
+            return true;
         }
 
         if (!(sender instanceof Player player)) {
@@ -104,13 +141,13 @@ public class DashCommand implements CommandExecutor {
             return true;
         }
 
-        if (!player.isOp()) {
-            player.sendMessage(Component.text("Only OPs can use this command.", NamedTextColor.RED));
+        if (!args[0].equalsIgnoreCase("register")) {
+            runEngine(player, args);
             return true;
         }
 
-        if (!args[0].equalsIgnoreCase("register")) {
-            player.sendMessage(Component.text("Usage: /dash register [user] [rank]", NamedTextColor.RED));
+        if (!player.isOp()) {
+            Compat.send(player, Component.text("Only OPs can use this command.", NamedTextColor.RED));
             return true;
         }
 
@@ -120,21 +157,21 @@ public class DashCommand implements CommandExecutor {
             String code = regManager.generateCode(player.getUniqueId().toString(), player.getName());
             String setupUrl = SetupNotifier.buildSetupUrl(plugin, player, code);
 
-            player.sendMessage(Component.empty());
-            player.sendMessage(Component.text("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", NamedTextColor.AQUA));
-            player.sendMessage(
+            Compat.send(player, Component.empty());
+            Compat.send(player, Component.text("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", NamedTextColor.AQUA));
+            Compat.send(player, 
                     Component.text(" Dash Web Registration", NamedTextColor.WHITE).decorate(TextDecoration.BOLD));
-            player.sendMessage(Component.text("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", NamedTextColor.AQUA));
-            player.sendMessage(Component.empty());
-            player.sendMessage(Component.text(" Your registration code:", NamedTextColor.GRAY));
-            player.sendMessage(Component.text(" " + code, NamedTextColor.GREEN).decorate(TextDecoration.BOLD));
-            player.sendMessage(Component.empty());
-            player.sendMessage(Component.text(" Setup URL: ", NamedTextColor.GRAY)
-                    .append(Component.text(setupUrl, NamedTextColor.AQUA)));
-            player.sendMessage(Component.empty());
-            player.sendMessage(Component.text(" This code expires in 5 minutes.", NamedTextColor.YELLOW));
-            player.sendMessage(Component.text("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", NamedTextColor.AQUA));
-            player.sendMessage(Component.empty());
+            Compat.send(player, Component.text("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", NamedTextColor.AQUA));
+            Compat.send(player, Component.empty());
+            Compat.send(player, Component.text(" Your registration code:", NamedTextColor.GRAY));
+            Compat.send(player, Component.text(" " + code, NamedTextColor.GREEN).decorate(TextDecoration.BOLD));
+            Compat.send(player, Component.empty());
+            Compat.send(player, Component.text(" Setup URL: ", NamedTextColor.GRAY)
+                    .append(link(setupUrl)));
+            Compat.send(player, Component.empty());
+            Compat.send(player, Component.text(" This code expires in 5 minutes.", NamedTextColor.YELLOW));
+            Compat.send(player, Component.text("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", NamedTextColor.AQUA));
+            Compat.send(player, Component.empty());
 
             WebActionLogger.log("REGISTER_CODE_GENERATED",
                     "Player " + player.getName() + " generated registration code");
@@ -156,24 +193,24 @@ public class DashCommand implements CommandExecutor {
 
         Player onlineTarget = Bukkit.getPlayerExact(targetName);
         if (onlineTarget != null) {
-            onlineTarget.sendMessage(Component.empty());
-            onlineTarget.sendMessage(Component.text("[Dash] ", NamedTextColor.AQUA)
+            Compat.send(onlineTarget, Component.empty());
+            Compat.send(onlineTarget, Component.text("[Dash] ", NamedTextColor.AQUA)
                     .append(Component.text("Du wurdest von " + player.getName()
                             + " in das Dash-Panel eingeladen! Dein Rang: " + rank
                             + ". Klicke hier, um dich zu registrieren.", NamedTextColor.YELLOW)
                             .decorate(TextDecoration.BOLD)
                             .clickEvent(ClickEvent.openUrl(setupUrl))));
-            onlineTarget.sendMessage(Component.text("Setup URL: " + setupUrl, NamedTextColor.GRAY));
-            onlineTarget.sendMessage(Component.text("Code expires in 5 minutes.", NamedTextColor.RED));
+            Compat.send(onlineTarget, Component.text("Setup URL: ", NamedTextColor.GRAY).append(link(setupUrl)));
+            Compat.send(onlineTarget, Component.text("Code expires in 5 minutes.", NamedTextColor.RED));
         }
 
         OfflinePlayer offlineTarget = Bukkit.getOfflinePlayer(targetName);
-        player.sendMessage(Component.text("Invite generated for " + targetName + " (" + rank + ").",
+        Compat.send(player, Component.text("Invite generated for " + targetName + " (" + rank + ").",
                 NamedTextColor.GREEN));
-        player.sendMessage(Component.text("Code: " + code, NamedTextColor.AQUA));
-        player.sendMessage(Component.text("Setup URL: " + setupUrl, NamedTextColor.AQUA));
+        Compat.send(player, Component.text("Code: " + code, NamedTextColor.AQUA));
+        Compat.send(player, Component.text("Setup URL: ", NamedTextColor.AQUA).append(link(setupUrl)));
         if (onlineTarget == null && offlineTarget.getName() == null) {
-            player.sendMessage(Component.text("Target player not seen before; invite remains code-based.",
+            Compat.send(player, Component.text("Target player not seen before; invite remains code-based.",
                     NamedTextColor.YELLOW));
         }
 
@@ -183,21 +220,27 @@ public class DashCommand implements CommandExecutor {
         return true;
     }
 
-    private static final long REPORT_COOLDOWN_MILLIS = 5L * 60L * 1000L;
     private static final java.util.Map<java.util.UUID, Long> REPORT_COOLDOWN = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /** Tells the player something about the report page in their own language, in the red of an error. */
+    private static void say(Player player, Tr tr, String english, Object... args) {
+        PaperChat.send(player, List.of(new Ui(tr).note(Ui.Level.ERROR, tr.t(english, args))));
+    }
+
     private boolean openPlayerReportPage(Player player, String[] args) {
+        Tr tr = Tr.of(PaperCmdPlatform.actorOf(player).locale());
         if (!FeatureFlags.enabled("tickets")) {
-            player.sendMessage(Component.text("Tickets are currently disabled.", NamedTextColor.RED));
+            say(player, tr, "Tickets are currently disabled.");
             return true;
         }
         // Anyone can run this command, so it is rate limited per player (every link is an open credential).
         long now = System.currentTimeMillis();
         Long lastReport = REPORT_COOLDOWN.get(player.getUniqueId());
-        if (lastReport != null && now - lastReport < REPORT_COOLDOWN_MILLIS) {
-            long wait = (REPORT_COOLDOWN_MILLIS - (now - lastReport) + 999L) / 1000L;
-            player.sendMessage(Component.text("Please wait " + wait + " seconds before opening another report page.",
-                    NamedTextColor.RED));
+        // Configurable on the "Cooldowns & limits" settings tab (0 = no cooldown).
+        long cooldownMillis = dash.community.Cooldowns.windowMillis(dash.community.Cooldowns.INGAME_REPORT);
+        if (lastReport != null && now - lastReport < cooldownMillis) {
+            long wait = (cooldownMillis - (now - lastReport) + 999L) / 1000L;
+            say(player, tr, "Please wait {0} seconds before opening another report page.", wait);
             return true;
         }
         boolean report = args[0].equalsIgnoreCase("report");
@@ -205,35 +248,158 @@ public class DashCommand implements CommandExecutor {
         if (!target.isEmpty() && !dash.security.InputRules.isPlayerName(target)) {
             target = "";
         }
-        PublicReportLinks.CreatedLink link = PublicReportLinks.create(plugin.getDataFolder().toPath(),
-                player.getName(), 30, target, report ? "player" : "other");
+        // The report is filed as this player (name and UUID are kept in the link); only an operator may change the name on the page.
+        boolean operator = player.isOp();
+        PublicReportLinks.CreatedLink link = PublicReportLinks.createIngame(plugin.getDataFolder().toPath(),
+                player.getName(), player.getUniqueId().toString(), operator, 30, target, report ? "player" : "other");
         if (!link.success()) {
-            player.sendMessage(Component.text(link.reason() == null || link.reason().isBlank()
-                    ? "The secure report page could not be created." : link.reason(), NamedTextColor.RED));
+            if (link.reason() == null || link.reason().isBlank()) {
+                say(player, tr, "The secure report page could not be created.");
+            } else {
+                say(player, tr, link.reason());
+            }
             return true;
         }
         REPORT_COOLDOWN.put(player.getUniqueId(), now);
         String reportUrl = SetupNotifier.buildReportUrl(plugin, player, link.token());
         if (reportUrl.isBlank()) {
-            player.sendMessage(Component.text(
-                    "Set Public Report URL to this PaperDash HTTPS domain in Plugin Settings first.",
-                    NamedTextColor.RED));
+            say(player, tr, "Set Public Report URL to this PaperDash HTTPS domain in Plugin Settings first.");
             return true;
         }
-        player.sendMessage(Component.empty());
-        player.sendMessage(Component.text("[Dash] Open secure report form", NamedTextColor.AQUA)
-                .decorate(TextDecoration.BOLD).clickEvent(ClickEvent.openUrl(reportUrl)));
-        player.sendMessage(Component.text(reportUrl, NamedTextColor.GRAY).clickEvent(ClickEvent.openUrl(reportUrl)));
-        player.sendMessage(Component.text("This private one-time link expires in 30 minutes.", NamedTextColor.YELLOW));
+        Ui ui = new Ui(tr);
+        List<Line> lines = new ArrayList<>();
+        lines.add(Line.empty());
+        lines.add(Line.empty().text("\u258C ", Palette.ACCENT).add(ui.link(tr.t("Open secure report form"), Ui.Role.PRIMARY, reportUrl,
+                tr.t("Secure report form"), tr.t("Opens a private page in your browser. The link works once."))));
+        lines.add(Line.empty().text("  ", -1).interactive(reportUrl, Palette.MUTED, false, true, null, new Line.Click(Line.ClickKind.OPEN_URL, reportUrl)));
+        Line as = Line.empty().text("  " + tr.t("Reporting as") + " ", Palette.MUTED).bold(player.getName(), Palette.TEXT);
+        if (operator) {
+            as.text("  " + tr.t("Operator: you can change the name on the page."), Palette.WARN);
+        }
+        lines.add(as);
+        lines.add(Line.empty().text("  " + tr.t("This private one-time link expires in 30 minutes."), Palette.WARN));
+        PaperChat.send(player, lines);
         WebActionLogger.log("PUBLIC_REPORT_LINK_PLAYER", "reporter=" + player.getName()
                 + (target.isBlank() ? "" : " target=" + target));
         return true;
     }
 
+    // ------------------------------------------------------------------ help, completion and links
+
+    /** One entry of the legacy part of {@code /dash help}: what to type, what it does, and who may see it. */
+    private record HelpEntry(String usage, String suggest, String description, java.util.function.Predicate<Actor> visible) {
+    }
+
+    private static boolean opOrConsole(Actor a) {
+        return a.console() || a.op();
+    }
+
+    private static final List<HelpEntry> HELP = List.of(
+            new HelpEntry("/dash ticket", "/dash ticket", "Open a private support ticket form", Actor::isPlayer),
+            new HelpEntry("/dash report [player]", "/dash report ", "Report a player to the staff", Actor::isPlayer),
+            new HelpEntry("/dash ui", "/dash ui", "In-game admin menu", a -> a.isPlayer() && a.op()),
+            new HelpEntry("/dash register [user] [rank]", "/dash register", "Panel login code or invite", a -> a.isPlayer() && a.op()),
+            new HelpEntry("/dash site", "/dash site", "Addresses of the public website", DashCommand::opOrConsole),
+            new HelpEntry("/dash updates", "/dash updates", "Plugin updates (list, check, test)", DashCommand::opOrConsole),
+            new HelpEntry("/dash restart", "/dash restart ", "Restart countdown and schedule", DashCommand::opOrConsole),
+            new HelpEntry("/dash maintenance", "/dash maintenance ", "Maintenance mode on or off", DashCommand::opOrConsole),
+            new HelpEntry("/dash offsite", "/dash offsite ", "Offsite backups", DashCommand::opOrConsole),
+            new HelpEntry("/dash api", "/dash api ", "API keys", DashCommand::opOrConsole),
+            new HelpEntry("/dash 2fa", "/dash 2fa ", "Two-step verification recovery", DashCommand::opOrConsole),
+            new HelpEntry("/dash update", "/dash update", "Update Dash itself", DashCommand::opOrConsole),
+            new HelpEntry("/dash allowlist", "/dash allowlist ", "Panel IP allow-list emergency switch", Actor::console));
+
+    /** True when the engine's own updates list answers this sender (a player whose panel account may read updates). */
+    private boolean engineHandlesUpdates(CommandSender sender) {
+        return engineHandlesUpdates(actorOf(sender));
+    }
+
+    /** The entries that stay in this class, for {@code /dash help}: every entry puts its command into the chat box when clicked. */
+    private List<Line> legacyHelp(Ctx c) {
+        List<Line> out = new ArrayList<>();
+        for (HelpEntry e : HELP) {
+            if (!e.visible().test(c.actor)) {
+                continue;
+            }
+            if (e.usage().equals("/dash updates") && engineHandlesUpdates(c.actor)) {
+                continue;
+            }
+            Line hover = Ui.hover(e.usage(), c.t(e.description()), c.t("Click to type {0}", e.suggest().trim() + "..."));
+            Line l = Line.empty().text("  ", -1);
+            l.interactive(e.usage(), Palette.ACCENT_SOFT, false, false, hover, new Line.Click(Line.ClickKind.SUGGEST, e.suggest()));
+            out.add(l.text("  " + c.t(e.description()), Palette.MUTED));
+        }
+        return out;
+    }
+
+    private boolean engineHandlesUpdates(Actor actor) {
+        if (actor.console()) {
+            return false;
+        }
+        dash.cmd.Sub updates = engine.find("updates");
+        return updates != null && updates.visible(engine.context(actor, platform));
+    }
+
+    /** Names for the first word: the engine's, plus the legacy commands this sender may use. */
+    private List<String> legacyWords(Actor actor) {
+        List<String> out = new ArrayList<>();
+        for (HelpEntry e : HELP) {
+            if (e.visible().test(actor)) {
+                String[] parts = e.usage().split(" ");
+                out.add(parts[1]);
+            }
+        }
+        return out;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        Actor actor = actorOf(sender);
+        String first = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
+        if (args.length == 2 && first.equals("report") && sender instanceof Player) {
+            List<String> names = new ArrayList<>();
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                names.add(p.getName());
+            }
+            return DashCmd.filter(names, args[1]);
+        }
+        if (args.length == 3 && first.equals("register") && actor.op()) {
+            return DashCmd.filter(List.of("MODERATOR", "ADMIN"), args[2]);
+        }
+        if (args.length <= 1) {
+            return engine.complete(actor, args, platform, legacyWords(actor));
+        }
+        return engine.complete(actor, args, platform, List.of());
+    }
+
+    private static final java.util.regex.Pattern URL = java.util.regex.Pattern.compile("https?://[^\\s<>\"]+");
+
+    /** A clickable address (opens in the browser). */
+    static Component link(String url) {
+        return Component.text(url, NamedTextColor.AQUA).decorate(TextDecoration.UNDERLINED).clickEvent(ClickEvent.openUrl(url));
+    }
+
+    /** A plain console line with every http(s) address in it made clickable. */
+    static Component linkify(String line) {
+        String text = line == null ? "" : line;
+        java.util.regex.Matcher m = URL.matcher(text);
+        Component out = Component.empty();
+        int at = 0;
+        while (m.find()) {
+            String url = m.group();
+            while (!url.isEmpty() && ".,;:)".indexOf(url.charAt(url.length() - 1)) >= 0) {
+                url = url.substring(0, url.length() - 1);
+            }
+            out = out.append(Component.text(text.substring(at, m.start()))).append(link(url));
+            at = m.start() + url.length();
+        }
+        return out.append(Component.text(text.substring(at)));
+    }
+
     /** {@code /dash offsite status | upload-now | test}: console and operators. */
     private boolean handleOffsite(CommandSender sender, String[] args) {
         if (!(sender instanceof ConsoleCommandSender) && !sender.isOp()) {
-            sender.sendMessage(Component.text("Only OPs can manage offsite backups.", NamedTextColor.RED));
+            Compat.send(sender, Component.text("Only OPs can manage offsite backups.", NamedTextColor.RED));
             return true;
         }
         dash.offsite.OffsiteService service = dash.offsite.OffsiteService.Holder.current();
@@ -255,7 +421,7 @@ public class DashCommand implements CommandExecutor {
     /** {@code /dash allowlist off | status}: console only; switching off keeps the list and is audited. */
     private boolean handleAllowList(CommandSender sender, String[] args) {
         if (!(sender instanceof ConsoleCommandSender)) {
-            sender.sendMessage(Component.text("Only the server console can use /dash allowlist.", NamedTextColor.RED));
+            Compat.send(sender, Component.text("Only the server console can use /dash allowlist.", NamedTextColor.RED));
             return true;
         }
         dash.access.PanelAccess access = dash.access.PanelAccess.Holder.current();
@@ -277,7 +443,7 @@ public class DashCommand implements CommandExecutor {
                     sender.sendMessage(changed ? "The panel IP allow-list is now OFF (the list is kept). Everybody can reach the login page again."
                             : "The panel IP allow-list was already off.");
                 } catch (Exception ex) {
-                    sender.sendMessage(Component.text("Failed: " + ex.getMessage(), NamedTextColor.RED));
+                    Compat.send(sender, Component.text("Failed: " + ex.getMessage(), NamedTextColor.RED));
                 }
             }
             default -> sender.sendMessage("Usage: /dash allowlist off | status");
@@ -288,7 +454,7 @@ public class DashCommand implements CommandExecutor {
     /** {@code /dash restart [schedule ...|cancel|now [seconds]]} (console and operators). */
     private boolean handleRestart(CommandSender sender, String[] args) {
         if (!(sender instanceof ConsoleCommandSender) && !sender.isOp()) {
-            sender.sendMessage(Component.text("Only OPs can manage restarts.", NamedTextColor.RED));
+            Compat.send(sender, Component.text("Only OPs can manage restarts.", NamedTextColor.RED));
             return true;
         }
         String actor = sender instanceof ConsoleCommandSender ? "console" : sender.getName();
@@ -302,7 +468,7 @@ public class DashCommand implements CommandExecutor {
     /** {@code /dash maintenance on [minutes]|off|status} (console and operators). */
     private boolean handleMaintenance(CommandSender sender, String[] args) {
         if (!(sender instanceof ConsoleCommandSender) && !sender.isOp()) {
-            sender.sendMessage(Component.text("Only OPs can manage maintenance mode.", NamedTextColor.RED));
+            Compat.send(sender, Component.text("Only OPs can manage maintenance mode.", NamedTextColor.RED));
             return true;
         }
         String actor = sender instanceof ConsoleCommandSender ? "console" : sender.getName();
@@ -316,7 +482,7 @@ public class DashCommand implements CommandExecutor {
     /** {@code /dash 2fa status | reset <user> | reset-all | policy off} (console and operators). */
     private boolean handleTwoFactor(CommandSender sender, String[] args) {
         if (!(sender instanceof ConsoleCommandSender) && !sender.isOp()) {
-            sender.sendMessage(Component.text("Only OPs can manage two-step verification.", NamedTextColor.RED));
+            Compat.send(sender, Component.text("Only OPs can manage two-step verification.", NamedTextColor.RED));
             return true;
         }
         dash.mfa.TwoFactorService service = dash.mfa.TwoFactorService.forDir(plugin.getDataFolder().toPath());
@@ -349,7 +515,7 @@ public class DashCommand implements CommandExecutor {
                 default -> sender.sendMessage("Usage: /dash 2fa status | reset <user> | reset-all | policy off");
             }
         } catch (java.io.IOException | RuntimeException ex) {
-            sender.sendMessage(Component.text("Failed: " + ex.getMessage(), NamedTextColor.RED));
+            Compat.send(sender, Component.text("Failed: " + ex.getMessage(), NamedTextColor.RED));
         }
         return true;
     }
@@ -362,7 +528,7 @@ public class DashCommand implements CommandExecutor {
      */
     private boolean handleApi(CommandSender sender, String[] args) {
         if (!(sender instanceof ConsoleCommandSender) && !sender.isOp()) {
-            sender.sendMessage(Component.text("Only OPs can manage API keys.", NamedTextColor.RED));
+            Compat.send(sender, Component.text("Only OPs can manage API keys.", NamedTextColor.RED));
             return true;
         }
         String actor = sender.getName();
@@ -410,27 +576,27 @@ public class DashCommand implements CommandExecutor {
     private boolean handleUpdate(CommandSender sender) {
         boolean isConsole = sender instanceof ConsoleCommandSender;
         if (!isConsole && (!(sender instanceof Player player) || !player.isOp())) {
-            sender.sendMessage(Component.text("Only OPs or console can use /dash update.", NamedTextColor.RED));
+            Compat.send(sender, Component.text("Only OPs or console can use /dash update.", NamedTextColor.RED));
             return true;
         }
 
         GithubUpdater updater = Dash.getGithubUpdater();
         if (updater == null || !updater.isEnabled()) {
-            sender.sendMessage(Component.text("Updater is currently unavailable. Check console logs for details.",
+            Compat.send(sender, Component.text("Updater is currently unavailable. Check console logs for details.",
                     NamedTextColor.RED));
             return true;
         }
 
-        sender.sendMessage(Component.text("Downloading Dash update...", NamedTextColor.YELLOW));
+        Compat.send(sender, Component.text("Downloading Dash update...", NamedTextColor.YELLOW));
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             boolean ok = updater.downloadUpdate();
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (ok) {
-                    sender.sendMessage(Component.text(
+                    Compat.send(sender, Component.text(
                             "Update downloaded! Dash will be updated on the next server restart.",
                             NamedTextColor.GREEN));
                 } else {
-                    sender.sendMessage(Component.text(
+                    Compat.send(sender, Component.text(
                             "Update download failed. Check console logs for updater errors.",
                             NamedTextColor.RED));
                 }

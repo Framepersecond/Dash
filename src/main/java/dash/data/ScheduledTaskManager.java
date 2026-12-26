@@ -207,7 +207,7 @@ public class ScheduledTaskManager {
         // The task text is operator input: it is logged as data, never read for an actor ("SYSTEM" is explicit).
         switch (task.taskType()) {
             case TYPE_BROADCAST -> {
-                Bukkit.broadcast(net.kyori.adventure.text.Component.text(task.payload()));
+                dash.Compat.broadcast(net.kyori.adventure.text.Component.text(task.payload()));
                 dash.WebActionLogger.log("SCHEDULED_BROADCAST", "task=" + task.id() + " text=" + task.payload(), "SYSTEM", "");
             }
             case TYPE_COMMAND -> {

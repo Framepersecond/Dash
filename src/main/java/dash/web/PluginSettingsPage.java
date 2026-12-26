@@ -3,6 +3,7 @@ package dash.web;
 import dash.Dash;
 import dash.DiscordWebhookManager;
 import dash.DiscordWebhookManager.WebhookEntry;
+import dash.web.adp.AdpUi;
 
 import java.util.List;
 import java.util.Locale;
@@ -12,6 +13,16 @@ import java.util.Locale;
  * "Dash M3 Expressive v2" design language.
  */
 public class PluginSettingsPage {
+
+    private static String groupOf(String label) {
+        return switch (label) {
+            case "Features", "Connection", "Language" -> "Panel";
+            case "NeoBridge", "Webhooks", "API access", "Status page", "Public address" -> "Connections";
+            case "Login alerts", "Cooldowns & limits", "Cooldowns &amp; limits" -> "Safety";
+            case "Whitelist applications", "Ban appeals", "Public tickets and reports" -> "Community";
+            default -> "More";
+        };
+    }
 
     public static String render(String message) {
         boolean canWrite = HtmlTemplate.can("dash.web.pluginsettings.write");
@@ -38,6 +49,10 @@ public class PluginSettingsPage {
 
         StringBuilder html = new StringBuilder(20_000);
         html.append("<div data-screen-label=\"").append(HtmlTemplate.PLUGIN_WORD).append(" Settings\" style=\"display:flex;flex-direction:column;gap:16px\">");
+        html.append(AdpUi.styles("adp-pset.css")).append(AdpUi.hero("secondary", "tune", HtmlTemplate.PLUGIN_WORD + " settings",
+                M3.esc("Connection, NeoBridge, Discord webhooks and the panel language."), AdpUi.chip(bridgeEnabled ? "NeoBridge on" : "NeoBridge off", bridgeEnabled ? "ok" : "neutral", "hub"), null,
+                AdpUi.tile("lan", String.valueOf(currentPort), "Web port", null) + AdpUi.tile("webhook", String.valueOf(webhooks.size()), "Webhooks", null)
+                        + AdpUi.tile("backup", String.valueOf(maxBackups), "Backups kept", null)));
         if (message != null && !message.isEmpty()) {
             String lower = message.toLowerCase(Locale.ROOT);
             boolean isError = lower.contains("error") || lower.contains("fail");
@@ -46,15 +61,25 @@ public class PluginSettingsPage {
         // Feature modules append one tab per settings section they provide (panels follow after the form).
         String[][] tabs = FeatureUi.settingsTabs(new String[][]{{"features", "toggle_on", "Features"}, {"general", "tune", "Connection"}, {"bridge", "hub", "NeoBridge"},
                 {"webhooks", "webhook", "Webhooks"}, {"language", "language", "Language"}});
-        html.append("<div class=\"m3-tabrow\" role=\"tablist\" aria-label=\"Settings sections\" style=\"display:flex;gap:2px;flex-wrap:wrap\">");
-        for (int i = 0; i < tabs.length; i++) {
-            html.append("<button type=\"button\" role=\"tab\" data-ps-tab=\"").append(tabs[i][0]).append("\" data-i=\"").append(i)
-                    .append("\" style=\"height:48px;padding:0 18px;border:0;border-radius:").append(M3.segRadius(i, tabs.length, i == 0))
-                    .append(";background:").append(M3.segBg(i == 0)).append(";color:").append(M3.segFg(i == 0))
-                    .append(";font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer;flex:1 0 auto;justify-content:center;transition:background var(--dur-s) var(--std),color var(--dur-s) var(--std),border-radius .3s var(--std)\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\" style=\"font-size:20px\">")
-                    .append(tabs[i][1]).append("</span>").append(tabs[i][2]).append("</button>");
+        html.append("<div class=\"adp-ps\"><nav class=\"adp-psnav\" role=\"tablist\" aria-label=\"Settings sections\" aria-orientation=\"vertical\">");
+        String[] groupOrder = {"Panel", "Connections", "Safety", "Community", "More"};
+        for (String group : groupOrder) {
+            StringBuilder items = new StringBuilder();
+            for (int i = 0; i < tabs.length; i++) {
+                if (!groupOf(tabs[i][2]).equals(group)) {
+                    continue;
+                }
+                items.append("<button type=\"button\" role=\"tab\" data-ps-tab=\"").append(tabs[i][0]).append("\" data-i=\"").append(i)
+                        .append("\" aria-selected=\"").append(i == 0).append("\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">")
+                        .append(tabs[i][1]).append("</span><span>").append(tabs[i][2]).append("</span></button>");
+            }
+            if (items.length() > 0) {
+                html.append("<div class=\"adp-psg\"><span class=\"adp-psh\">").append(group).append("</span>").append(items).append("</div>");
+            }
         }
-        html.append("</div>");
+        html.append("</nav><div class=\"adp-ps-main\">");
+        // Inline result of a failed save (validation errors stay visible next to the tabs instead of a toast only).
+        html.append("<div id=\"ps-save-error\" role=\"alert\" hidden></div>");
         html.append("<div data-ps-panel=\"features\">").append(SettingsPage.featureControlPanel(canWrite)).append("</div>");
         html.append("<form method=\"post\" action=\"/action\" id=\"plugin-settings-form\" style=\"display:flex;flex-direction:column;gap:16px;margin:0\">")
                 .append(M3.hidden("action", "save_plugin_settings"));
@@ -92,14 +117,19 @@ public class PluginSettingsPage {
             html.append("<div class=\"m3-savebar\" data-ps-save hidden style=\"position:sticky;bottom:16px;display:flex;justify-content:flex-end;z-index:5;pointer-events:none\"><div style=\"pointer-events:auto;box-shadow:0 6px 20px rgba(0,0,0,.3);border-radius:16px\">")
                     .append(M3.button("filled", "save", "Save settings", "id=\"plugin-settings-save\"")).append("</div></div>");
         }
-        html.append("</form>").append(FeatureUi.settingsPanels()).append("</div>");
+        html.append("</form>").append(FeatureUi.settingsPanels()).append("</div></div></div>");
         html.append(webhookScript(canWrite)).append(sslScript(canWrite));
         html.append("<script>(function(){var tabs=[].slice.call(document.querySelectorAll('[data-ps-tab]')),panels=[].slice.call(document.querySelectorAll('[data-ps-panel]')),save=document.querySelector('[data-ps-save]');\n")
                 .append("function seg(i,n,on){return on||n===1?'20px':(i===0?'20px 6px 6px 20px':i===n-1?'6px 20px 20px 6px':'6px');}\n")
                 .append("function show(id,anim){if(!tabs.some(function(t){return t.dataset.psTab===id;}))id='features';tabs.forEach(function(t,i){var on=t.dataset.psTab===id;t.setAttribute('aria-selected',String(on));t.style.borderRadius=seg(i,tabs.length,on);t.style.background=on?'var(--p)':'var(--sch)';t.style.color=on?'var(--op)':'var(--onv)';});\n")
                 .append(" panels.forEach(function(p){var on=p.dataset.psPanel===id;p.hidden=!on;if(on&&anim)m3.panelIn(p);});\n")
                 .append(" if(save)save.hidden=['general','bridge','webhooks'].indexOf(id)<0;try{history.replaceState(history.state,'',location.pathname+location.search+(id==='features'?'':'#'+id));}catch(_){}}\n")
-                .append("tabs.forEach(function(t){t.id='ps-tab-'+t.dataset.psTab;t.setAttribute('aria-controls','ps-panel-'+t.dataset.psTab);t.addEventListener('click',function(){show(t.dataset.psTab,true);});});panels.forEach(function(p){p.id='ps-panel-'+p.dataset.psPanel;p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby','ps-tab-'+p.dataset.psPanel);});show((location.hash||'').replace('#',''),false);})();</script>");
+                .append("tabs.forEach(function(t){t.id='ps-tab-'+t.dataset.psTab;t.setAttribute('aria-controls','ps-panel-'+t.dataset.psTab);t.addEventListener('click',function(){show(t.dataset.psTab,true);});});panels.forEach(function(p){p.id='ps-panel-'+p.dataset.psPanel;p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby','ps-tab-'+p.dataset.psPanel);});show((location.hash||'').replace('#',''),false);\n")
+                // A required or malformed field in a hidden tab would block the submit without any visible hint: open its tab,
+                // focus it and say what is wrong (applies to the core form and to every module form in the panels).
+                .append("var pf=document.getElementById('plugin-settings-form');if(pf)pf.__psShow=show;var root=tabs.length?tabs[0].closest('[data-screen-label]'):null,told=0;\n")
+                .append("if(root)root.addEventListener('invalid',function(e){var c=e.target,p=c&&c.closest?c.closest('[data-ps-panel]'):null;if(p&&p.hidden)show(p.dataset.psPanel,false);if(told)return;told=1;\n")
+                .append(" setTimeout(function(){told=0;try{c.focus();}catch(_){}var lab=c.getAttribute('aria-label')||'';var f=c.closest('label,.m3-field');if(!lab&&f){var t=f.querySelector('span,legend,div');lab=t?t.textContent.trim():'';}m3.toast((lab?lab+': ':'')+(c.validationMessage||'Check this field'),{error:true});},0);},true);})();</script>");
         html.append("<script>(function(){var sel=document.getElementById('ui-language-select');if(!sel)return;sel.addEventListener('change',function(){fetch(m3.url('/api/ui-language'),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},credentials:'same-origin',body:'language='+encodeURIComponent(sel.value)})\n")
                 .append(".then(function(r){return r.json().catch(function(){return{success:r.ok};});}).then(function(j){if(j&&j.success){m3.toast('Language preference saved');setTimeout(function(){location.reload();},350);}else m3.toast('Failed to save language preference',{error:true});}).catch(function(){m3.toast('Failed to save language preference',{error:true});});});})();</script>");
         return HtmlTemplate.page(HtmlTemplate.PLUGIN_WORD + " Settings", "/plugin-settings", html.toString());
@@ -143,6 +173,10 @@ public class PluginSettingsPage {
         if (!canWrite) return "";
         return "<script>(function(){var form=document.getElementById('plugin-settings-form'),list=document.getElementById('webhook-list'),empty=document.getElementById('webhook-empty');if(!form)return;\n"
                 + "var whIdx=list.querySelectorAll('[data-wh-row]').length,tpl=" + M3.json(webhookRow("__I__", "", List.of(), true)) + ";\n"
+                + "var errBox=document.getElementById('ps-save-error'),errTpl=" + M3.json(M3.banner("error", "__MSG__", "err")) + ";\n"
+                // A validation error from the server is shown inline and its tab is opened; nothing is submitted a second time.
+                + "function psErr(msg){if(!errBox)return;if(!msg){errBox.hidden=true;errBox.innerHTML='';return;}errBox.innerHTML=errTpl.split('__MSG__').join(m3.esc(String(msg).replace(/^Error:\\s*/,'')));errBox.hidden=false;\n"
+                + " var tab=/webhook/i.test(msg)?'webhooks':/bridge|neodash/i.test(msg)?'bridge':'general';if(form.__psShow)form.__psShow(tab,false);try{errBox.scrollIntoView({block:'nearest'});}catch(_){}}\n"
                 + "function sync(){var n=list.querySelectorAll('[data-wh-row]').length;empty.hidden=n>0;var c=document.getElementById('wh-count');if(c)c.textContent=n+' configured';}\n"
                 + "var add=document.getElementById('add-webhook-btn');if(add)add.addEventListener('click',function(){var w=document.createElement('div');w.innerHTML=tpl.split('__I__').join(String(whIdx++));var row=w.firstChild;list.appendChild(row);sync();row.querySelector('input[type=text]').focus();});\n"
                 + "list.addEventListener('click',function(e){var b=e.target.closest('[data-wh-remove]');if(!b)return;var row=b.closest('[data-wh-row]');row.style.animation='m3popOut .2s forwards';setTimeout(function(){row.remove();sync();},200);});\n"
@@ -150,15 +184,18 @@ public class PluginSettingsPage {
                 + "var eye=document.getElementById('bridge-secret-toggle');if(eye)eye.addEventListener('click',function(){var input=document.getElementById('bridge-secret-input'),icon=document.getElementById('bridge-secret-eye');var showing=input.type==='text';input.type=showing?'password':'text';icon.textContent=showing?'visibility':'visibility_off';eye.setAttribute('aria-pressed',String(!showing));});\n"
                 + "form.addEventListener('submit',function(e){e.preventDefault();var rows=list.querySelectorAll('[data-wh-row]'),hiddenBox=document.getElementById('wh-hidden-fields');if(!hiddenBox){hiddenBox=document.createElement('div');hiddenBox.id='wh-hidden-fields';form.appendChild(hiddenBox);}\n"
                 + " hiddenBox.innerHTML='<input type=\"hidden\" name=\"wh_count\" value=\"'+rows.length+'\">';var btn=document.getElementById('plugin-settings-save');m3.busy(btn,true);var fd=new FormData(form);fd.delete('action');var payload=new URLSearchParams();fd.forEach(function(v,k){payload.append(k,v);});\n"
-                + " fetch(m3.url('/api/settings'),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},credentials:'same-origin',body:payload.toString()}).then(function(r){return r.json().catch(function(){return null;}).then(function(j){if(!r.ok||!j||j.success!==true)throw new Error((j&&j.error)||'Save failed');});})\n"
-                + " .then(function(){m3.toast('Settings saved');}).catch(function(err){m3.toast((err&&err.message)||'Failed to save settings');form.setAttribute('data-m3-full','');HTMLFormElement.prototype.submit.call(form);}).then(function(){m3.busy(btn,false);});});\n"
+                + " fetch(m3.url('/api/settings'),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},credentials:'same-origin',body:payload.toString()}).then(function(r){return r.json().catch(function(){return null;}).then(function(j){if(!r.ok||!j||j.success!==true){var ex=new Error((j&&j.error)||'Save failed');ex.server=!!(j&&j.error);throw ex;}});})\n"
+                + " .then(function(){psErr('');m3.toast('Settings saved');}).catch(function(err){if(err&&err.server){psErr(err.message);m3.toast(err.message,{error:true});return;}\n"
+                + "  m3.toast('Failed to save settings',{error:true});var tab=document.createElement('input');tab.type='hidden';tab.name='ps_tab';tab.value=(location.hash||'').replace('#','');hiddenBox.appendChild(tab);form.setAttribute('data-m3-full','');HTMLFormElement.prototype.submit.call(form);}).then(function(){m3.busy(btn,false);});});\n"
                 + "})();</script>";
     }
 
     private static String sslScript(boolean canWrite) {
         if (!canWrite) return "";
         return "<script>(function(){var ssl=document.getElementById('ssl-enabled-toggle'),serverIp=document.getElementById('server-ip-input'),panelUrl=document.getElementById('panel-url-input');if(!ssl||!serverIp||!panelUrl)return;\n"
-                + "function sync(){serverIp.required=ssl.checked;panelUrl.required=ssl.checked;}ssl.addEventListener('change',sync);sync();})();</script>";
+                + "var reportUrl=document.querySelector('input[name=\"report_url\"]');\n"
+                // The server also needs the public report URL with SSL on; mark it so the browser says so before the save.
+                + "function sync(){serverIp.required=ssl.checked;panelUrl.required=ssl.checked;if(reportUrl)reportUrl.required=ssl.checked;}ssl.addEventListener('change',sync);sync();})();</script>";
     }
 
     private static String eventLabel(String event) {

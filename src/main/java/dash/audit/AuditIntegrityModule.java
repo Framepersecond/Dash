@@ -1,5 +1,6 @@
 package dash.audit;
 
+import dash.adm.SecUi;
 import dash.feature.FeatureHost;
 import dash.feature.FeatureModule;
 import dash.feature.FeatureRequest;
@@ -133,43 +134,65 @@ public final class AuditIntegrityModule implements FeatureModule {
 
     private String page(AuditChain.Result result) {
         AuditChainAccess access = AuditChainAccess.Holder.current();
-        StringBuilder html = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:900px\">");
         if (access == null) {
-            return html.append(M3.banner("info", "The audit store is not available right now.", "info")).append("</div>").toString();
-        }
-        if (result != null) {
-            html.append(M3.banner(result.intact() ? "verified" : "gpp_bad", M3.esc(result.summary()), result.intact() ? "ok" : "err"));
-            if (result.intact() && result.started()) {
-                html.append(M3.banner("info", M3.esc(result.unsignedTail() == 0 ? "Every entry is covered by a signed checkpoint."
-                        : result.unsignedTail() + " newer entr" + (result.unsignedTail() == 1 ? "y is" : "ies are")
-                        + " chained but not yet covered by a signed checkpoint (the next one follows within the hour; an export signs them at once).")
-                        + (result.checkpointsOtherKey() > 0 ? " " + result.checkpointsOtherKey() + " checkpoint(s) were signed by another key and could not be checked." : ""), "info"));
-            }
+            return SecUi.page("integrity", SecUi.note("info", "info", "The audit store is not available right now."));
         }
         AuditChainAccess.Status s = access.status();
+        StringBuilder html = new StringBuilder(10_000).append(SecUi.open("integrity"));
         if (!s.keyProblem().isEmpty()) {
-            html.append(M3.banner("warning", M3.esc(s.keyProblem()), "warn"));
+            html.append(SecUi.note("warn", "warning", M3.esc(s.keyProblem())));
         }
+        String tone = result == null ? "info" : result.intact() ? "ok" : "err";
+        String icon = result == null ? "fact_check" : result.intact() ? "verified" : "gpp_bad";
+        String title = result == null ? "The audit log is chained and signed" : result.intact() ? "The chain is intact" : "The chain is broken";
+        String lead = result == null ? "Every audit entry stores the hash of the entry before it, so changing, deleting or reordering an entry breaks the chain. "
+                + "Press Verify to check all of it now."
+                : M3.esc(result.summary());
+        String actions = "<form action=\"" + PAGE + "/verify\" method=\"post\">" + SecUi.button("filled", "verified", "Verify now", null) + "</form>"
+                + "<form action=\"" + PAGE + "/export\" method=\"post\">" + SecUi.button("tonal", "download", "Download export (JSON Lines)", null) + "</form>"
+                + (s.keyId().isEmpty() ? "" : SecUi.link("outline", "key", "Download public key", PAGE + "/public-key", "download"));
+        String stats = SecUi.stat(Long.toString(s.entries()), s.entries() == 1 ? "Chained entry" : "Chained entries", "")
+                + SecUi.stat(Long.toString(s.checkpoints()), s.checkpoints() == 1 ? "Checkpoint" : "Checkpoints", "");
+        SecUi.heroArt("err".equals(tone) ? "chain-broken" : "chain");
+        html.append(SecUi.hero(tone, icon, 3, "Audit integrity", title, lead, actions, stats));
+        if (result != null) {
+            html.append("<div class=\"sx-chips\">").append(SecUi.chip(result.intact() ? "Intact" : "Broken", result.intact() ? "ok" : "err")).append("</div>");
+            if (result.intact() && result.started()) {
+                html.append(SecUi.note("info", "info", M3.esc(result.unsignedTail() == 0 ? "Every entry is covered by a signed checkpoint."
+                        : result.unsignedTail() + " newer entr" + (result.unsignedTail() == 1 ? "y is" : "ies are")
+                        + " chained but not yet covered by a signed checkpoint (the next one follows within the hour; an export signs them at once).")
+                        + (result.checkpointsOtherKey() > 0 ? " " + result.checkpointsOtherKey() + " checkpoint(s) were signed by another key and could not be checked." : "")));
+            }
+        }
+        html.append("<div class=\"sx-cols\"><div class=\"sx-stack\">");
         StringBuilder b = new StringBuilder();
-        b.append("<div style=\"color:var(--onv);font-size:14px\">Every audit entry stores the hash of the entry before it, so changing, deleting or reordering an entry breaks the chain. "
-                + "Signed checkpoints (Ed25519) are written regularly, so even rewriting the whole tail is detected. Entries from before the chain was switched on are kept unchanged.</div>");
-        b.append(M3.row("link", "Chain started " + when(s.chainStarted()), s.entries() + " chained entries" + (s.legacyEntries() > 0 ? ", " + s.legacyEntries() + " older entries outside the chain" : ""), null, null));
-        b.append(M3.row("draw", "Last signed checkpoint " + when(s.lastCheckpoint()), s.checkpoints() + " checkpoints"
-                + (s.lastCheckpointId() >= 0 ? ", the last one covers entry #" + s.lastCheckpointId() : ""), null, null));
-        b.append(M3.row("key", "Signing key " + (s.keyId().isEmpty() ? "unavailable" : M3.esc(s.keyId())), "Ed25519. The private key never leaves the server; keep a copy of the public key somewhere else.", null, null));
-        b.append("<div style=\"display:flex;gap:8px;flex-wrap:wrap\">")
-                .append("<form action=\"").append(PAGE).append("/verify\" method=\"post\">").append(M3.button("filled", "verified", "Verify now", null)).append("</form>")
-                .append("<form action=\"").append(PAGE).append("/export\" method=\"post\">").append(M3.button("tonal", "download", "Download export (JSON Lines)", null)).append("</form>")
-                .append(s.keyId().isEmpty() ? "" : M3.linkButton("outline", "key", "Download public key", PAGE + "/public-key", "download"))
-                .append("</div>");
-        html.append(M3.section("verified", "Audit integrity", result == null ? null : M3.chip(result.intact() ? "Intact" : "Broken", result.intact() ? "ok" : "err"), b.toString()));
+        b.append("<p class=\"sx-note\">Every audit entry stores the hash of the entry before it, so changing, deleting or reordering an entry breaks the chain. "
+                + "Signed checkpoints (Ed25519) are written regularly, so even rewriting the whole tail is detected. Entries from before the chain was switched on are kept unchanged.</p>");
+        b.append("<ol class=\"sx-chain\">");
+        b.append(chainNode("link", "Chain started " + when(s.chainStarted()),
+                s.entries() + " chained entries" + (s.legacyEntries() > 0 ? ", " + s.legacyEntries() + " older entries outside the chain" : "")));
+        b.append(chainNode("draw", "Last signed checkpoint " + when(s.lastCheckpoint()),
+                s.checkpoints() + " checkpoints" + (s.lastCheckpointId() >= 0 ? ", the last one covers entry #" + s.lastCheckpointId() : "")));
+        b.append(chainNode("key", "Signing key " + (s.keyId().isEmpty() ? "unavailable" : M3.esc(s.keyId())),
+                "Ed25519. The private key never leaves the server; keep a copy of the public key somewhere else."));
+        b.append("</ol>");
+        html.append(SecUi.card("verified", "Audit integrity", tone, result == null ? "" : SecUi.chip(result.intact() ? "Intact" : "Broken", result.intact() ? "ok" : "err"), b.toString()));
+        html.append("</div><aside class=\"sx-stack\">");
         String pem = access.publicKeyPem();
         if (!pem.isEmpty()) {
-            html.append(M3.section("key", "Public key", null, "<pre style=\"margin:0;padding:12px;border-radius:12px;background:var(--bg);overflow-x:auto;font-size:12px\">"
-                    + M3.esc(pem) + "</pre><div style=\"font-size:13px;color:var(--onv)\">The export contains this key and every checkpoint signature. "
-                    + "It can be checked offline without the panel (see the documentation).</div>"));
+            html.append(SecUi.card("key", "Public key", "sec", null, "<pre class=\"sx-code\" id=\"pubkey\">" + M3.esc(pem) + "</pre>"
+                    + "<p class=\"sx-small\">The export contains this key and every checkpoint signature. It can be checked offline without the panel (see the documentation).</p>"
+                    + "<div class=\"sx-actions\">" + SecUi.smallButton("tonal", "content_copy", "Copy", "type=\"button\" data-sx-copy=\"#pubkey\"") + "</div>"));
+        } else {
+            html.append(SecUi.card("key", "Public key", "sec", null, SecUi.empty("key_off", "No key yet", "The signing key is created with the first checkpoint.", null)));
         }
-        return html.append("</div>").toString();
+        html.append("</aside></div>").append(SecUi.close());
+        return html.toString();
+    }
+
+    private static String chainNode(String icon, String titleHtml, String subHtml) {
+        return "<li><span class=\"node\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">" + icon + "</span></span><div class=\"tx\"><b>" + titleHtml
+                + "</b><small>" + subHtml + "</small></div></li>";
     }
 
     static final List<String> TEXTS = List.of(

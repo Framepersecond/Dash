@@ -86,7 +86,7 @@ public final class LagRanker {
             categorySuspects(profile, suspects);
         } else {
             facts.add(ev.spark().installed() ? "spark could not give a profile this time: " + ev.spark().note()
-                    : "spark is not installed, so the ranking below uses entity and chunk counts, memory, plugin tasks and listeners only. Install spark (Paper 1.21 and newer bundles it) for exact plugin attribution.");
+                    : "spark is not installed, so the ranking below uses entity and chunk counts, " + dash.web.Words.pick("memory, plugin tasks and listeners", "and memory") + " only. Install spark " + dash.web.Words.pick("(Paper 1.21 and newer bundles it) for exact plugin", "for exact mod") + " attribution.");
         }
         boolean entitiesHot = profile != null && profile.categories().stream().anyMatch(c -> c.id().equals("entities") && c.percent() >= 10);
         entitySuspects(ev, entities, entitiesHot, suspects);
@@ -138,7 +138,7 @@ public final class LagRanker {
             String perTick = profile.ticks() > 0 ? String.format(Locale.ROOT, " (about %.1f ms of every 50 ms tick)", profile.msPerTick(pc.millis())) : "";
             String recommendation;
             if (pc.percent() >= 40) {
-                recommendation = "This plugin alone can slow the whole server. Open its configuration and switch off or tone down expensive options (large radii, short update intervals, checks for every player), update it, and if the lag stays, disable it for a while to confirm. Give its author the methods listed here.";
+                recommendation = "This " + dash.web.Words.pick("plugin", "mod") + " alone can slow the whole server. Open its configuration and switch off or tone down expensive options (large radii, short update intervals, checks for every player), update it, and if the lag stays, disable it for a while to confirm. Give its author the methods listed here.";
             } else if (pc.percent() >= 15) {
                 recommendation = "Check its configuration for expensive options and update it. If you do not really need it, remove it. Give its author the methods listed here if it stays high.";
             } else {
@@ -153,18 +153,18 @@ public final class LagRanker {
     }
 
     private static final Map<String, String[]> CATEGORY_TEXT = Map.of(
-            "entities", new String[] {"entities", "Mobs, dropped items and vehicles are updated every tick. This is server code that no plugin called.",
-                    "Look at the crowded chunks listed on this page (if any): thin out animals and mobs, clear piles of dropped items, break up big mob farms. In the Paper and spigot settings lower the entity activation ranges and the per-chunk mob limits."},
+            "entities", new String[] {"entities", dash.web.Words.pick("Mobs, dropped items and vehicles are updated every tick. This is server code that no plugin called.", "Mobs, dropped items and vehicles are updated every tick. This is server code that no mod called."),
+                    "Look at the crowded chunks listed on this page (if any): thin out animals and mobs, clear piles of dropped items, break up big mob farms." + (dash.web.Words.MODS ? "" : " In the Paper and spigot settings lower the entity activation ranges and the per-chunk mob limits.")},
             "chunks", new String[] {"chunks", "Loading, generating and unloading chunks is expensive, especially when players move fast into new terrain.",
-                    "Pregenerate the world with a chunk pregenerator, lower view-distance and simulation-distance in server.properties, set a world border, and check for players flying fast or plugins that load many chunks."},
+                    "Pregenerate the world with a chunk pregenerator, lower view-distance and simulation-distance in server.properties, set a world border, and check for players flying fast or " + dash.web.Words.pick("plugins", "mods") + " that load many chunks."},
             "block-entities", new String[] {"block-entities", "Hoppers, furnaces, chests and similar blocks do work in every tick.",
-                    "Reduce long hopper chains and big item-sorting systems, and use the hopper options of Paper. A chunk with many block entities is usually one big storage or farm."},
+                    "Reduce long hopper chains and big item-sorting systems" + dash.web.Words.pick(", and use the hopper options of Paper", "") + ". A chunk with many block entities is usually one big storage or farm."},
             "redstone", new String[] {"redstone", "Redstone contraptions and block updates run on the server thread and can chain into many updates.",
                     "Find the machine (clocks, observer loops, large redstone builds) and switch it off. The chunk list on this page and a spark profile with the thread option help to locate it."},
             "lighting", new String[] {"lighting", "Light updates are heavy after big builds, world edits or explosions.",
-                    "Let big edits finish before the next one, avoid mass block changes at busy times, and keep Paper up to date."},
+                    dash.web.Words.pick("Let big edits finish before the next one, avoid mass block changes at busy times, and keep Paper up to date.", "Let big edits finish before the next one and avoid mass block changes at busy times.")},
             "network", new String[] {"network", "Handling the packets of the players takes server thread time.",
-                    "Look for clients or bots that send many packets, plugins that update many players every tick, and the anti-cheat settings."});
+                    dash.web.Words.pick("Look for clients or bots that send many packets, plugins that update many players every tick, and the anti-cheat settings.", "Look for clients or bots that send many packets, mods that update many players every tick, and the anti-cheat settings.")});
 
     private static void categorySuspects(SparkProfile profile, List<Suspect> out) {
         for (SparkProfile.Category c : profile.categories()) {
@@ -208,7 +208,7 @@ public final class LagRanker {
                     "Crowded chunk in " + chunk.world() + " around x " + bx + ", z " + bz + ": " + chunk.entities() + " entities",
                     chunk.entities() + " entities share one chunk" + (types.length() > 0 ? " (" + types + ")" : "") + ". Every entity is updated every tick, so a crowd like this is expensive."
                             + (profileConfirms ? " The profile confirms that entities take a large part of the tick time." : ""),
-                    "Go there and thin out the animals or items, or break up the farm. A lower mob cap per chunk in the Paper settings prevents it from coming back. Dash does not remove anything itself.",
+                    "Go there and thin out the animals or items, or break up the farm. " + dash.web.Words.pick("A lower mob cap per chunk in the Paper settings prevents it from coming back. ", "") + "Dash does not remove anything itself.",
                     List.of(chunk.entities() + " entities at chunk " + chunk.x() + "," + chunk.z() + (types.length() > 0 ? ": " + types : ""))));
         }
         if (totalEntities >= MANY_ENTITIES) {
@@ -218,8 +218,8 @@ public final class LagRanker {
             out.add(new Suspect("entities", dominant ? type : "entity count", Math.min(70, totalEntities / 60), profileConfirms ? 70 : 50,
                     dominant ? "Many " + type + " entities: " + top.count() + " of " + totalEntities : "Many entities on the server: " + totalEntities,
                     totalEntities + " entities exist in all worlds together" + (dominant ? ", " + top.count() + " of them are " + type : "") + ". The more entities, the more work in every tick.",
-                    dominant && top.type().equalsIgnoreCase("ITEM") ? "Dropped items pile up (item farms, broken sorters). Clear them, fix the farm that produces them and shorten the item despawn time in the Paper settings."
-                            : "Reduce the number of animals and mobs per area, remove unused farms, and lower the mob caps and entity activation ranges in the Paper settings.",
+                    dominant && top.type().equalsIgnoreCase("ITEM") ? dash.web.Words.pick("Dropped items pile up (item farms, broken sorters). Clear them, fix the farm that produces them and shorten the item despawn time in the Paper settings.", "Dropped items pile up (item farms, broken sorters). Clear them and fix the farm that produces them.")
+                            : dash.web.Words.pick("Reduce the number of animals and mobs per area, remove unused farms, and lower the mob caps and entity activation ranges in the Paper settings.", "Reduce the number of animals and mobs per area and remove unused farms."),
                     top == null ? List.of() : List.of(top.count() + " " + type)));
         }
     }
@@ -241,7 +241,7 @@ public final class LagRanker {
         out.add(new Suspect("memory", "memory", (int) Math.min(90, 40 + (heap - 90) * 5), 55,
                 String.format(Locale.ROOT, "Memory is almost full (%.0f%%)", heap),
                 "When the heap is nearly full, the garbage collector runs again and again and freezes the server for short moments, which feels like lag spikes.",
-                "Give the server more memory (the -Xmx option), look for a plugin that keeps too much data (a spark heap summary shows it), and restart if the memory never goes down again.",
+                "Give the server more memory (the -Xmx option), look for a " + dash.web.Words.pick("plugin", "mod") + " that keeps too much data (a spark heap summary shows it), and restart if the memory never goes down again.",
                 List.of(String.format(Locale.ROOT, "heap use %.0f%% (average of the last samples)", heap))));
     }
 
@@ -255,8 +255,8 @@ public final class LagRanker {
             out.add(new Suspect("chunks", w.name(), Math.min(50, per / 30), 40,
                     "A lot of chunks are loaded in " + w.name() + ": " + w.loadedChunks() + (w.players() > 0 ? " for " + w.players() + (w.players() == 1 ? " player" : " players") : ""),
                     "Loaded chunks are ticked: " + w.loadedChunks() + " chunks" + (w.players() > 0 ? " are about " + per + " per player (a normal view distance needs a few hundred)." : " are loaded although nobody is in this world.")
-                            + " This often comes from a high view or simulation distance, chunk loaders, or a plugin that keeps chunks loaded.",
-                    "Lower view-distance and simulation-distance in server.properties (and the Paper per-world settings), and look for chunk loaders or plugins that force-load chunks.",
+                            + dash.web.Words.pick(" This often comes from a high view or simulation distance, chunk loaders, or a plugin that keeps chunks loaded.", " This often comes from a high view or simulation distance, chunk loaders, or a mod that keeps chunks loaded."),
+                    "Lower view-distance and simulation-distance in server.properties " + dash.web.Words.pick("(and the Paper per-world settings), ", "") + "and look for chunk loaders or " + dash.web.Words.pick("plugins", "mods") + " that force-load chunks.",
                     List.of(w.loadedChunks() + " chunks, " + w.entities() + " entities, " + w.players() + " players")));
         }
     }

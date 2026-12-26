@@ -1,5 +1,6 @@
 package dash.backupdiff;
 
+import dash.ops.OpsUi;
 import dash.web.M3;
 
 import java.util.List;
@@ -12,52 +13,62 @@ public final class BackupDiffUi {
 
     /** The page body. {@code backHref}/{@code backLabel}: the restore form this preview belongs to (may be null). */
     public static String body(BackupDiff.Result r, String backHref, String backLabel) {
-        StringBuilder html = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:1080px\">");
+        StringBuilder html = new StringBuilder();
         if (!r.ok()) {
-            html.append(M3.banner("error", M3.esc(r.error()), "err"));
-            return html.append(back(backHref, backLabel)).append("</div>").toString();
+            html.append(OpsUi.hero("err", 16, OpsUi.hchip("visibility", "Preview only: nothing was changed."), "error", "Restore preview", "No preview", M3.esc(r.error()), "", back(backHref, backLabel)));
+            return html.toString();
         }
-        html.append(M3.banner("visibility", "<b>" + M3.esc(r.backup()) + "</b> &middot; " + M3.esc("Preview only: nothing was changed.")
-                + " " + M3.esc("This compares the backup with the files on the server right now."), "info"));
+        int total = r.added() + r.changed() + r.removed() + r.unchanged();
+        String tone = r.changes() == 0 ? "ok" : "primary";
+        String facts = OpsUi.fact("Backup", r.entries() + " " + M3.esc("files") + " &middot; " + M3.esc(bytes(r.archiveBytes()))) + OpsUi.fact("Compared in", r.elapsedMillis() + " ms")
+                + OpsUi.fact("Would be restored", r.added() + " (" + M3.esc(bytes(r.addedBytes())) + ")") + OpsUi.fact("Would be overwritten", r.changed() + " (" + M3.esc(bytes(r.changedBytes())) + ")");
+        String sub = "<b>" + M3.esc(r.backup()) + "</b> &middot; " + M3.esc("Preview only: nothing was changed.") + " " + M3.esc("This compares the backup with the files on the server right now.");
+        String seg = total == 0 ? "" : "<div class=\"bd-seg\" role=\"img\" aria-label=\"" + M3.esc("What would change") + "\">" + seg("add", r.added(), total) + seg("chg", r.changed(), total) + seg("rem", r.removed(), total) + seg("same", r.unchanged(), total) + "</div>";
+        html.append(OpsUi.hero(tone, 16, OpsUi.hchip("visibility", "Preview only"), r.changes() == 0 ? "task_alt" : "difference", "Restore preview",
+                r.changes() == 0 ? "The server matches this backup" : r.changes() + " " + "changes", sub, facts, back(backHref, backLabel), seg.isEmpty() ? null : seg));
         if (r.partial()) {
-            html.append(M3.banner("hourglass_bottom", "<b>" + M3.esc("Partial result") + "</b> &middot; " + M3.esc(partialText(r.partialReason()))
-                    + " " + M3.esc("The counts below cover only the part that was compared."), "warn"));
+            html.append(OpsUi.callout("warn", "hourglass_bottom", "<b>" + M3.esc("Partial result") + "</b> &middot; " + M3.esc(partialText(r.partialReason()))
+                    + " " + M3.esc("The counts below cover only the part that was compared.")));
         }
-        html.append("<div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px\">")
-                .append(tile("add_circle", "Missing now (would be restored)", r.added(), r.addedBytes()))
-                .append(tile("difference", "Different (would be overwritten)", r.changed(), r.changedBytes()))
-                .append(tile("fiber_new", "Only on the server (newer than the backup)", r.removed(), r.removedBytes()))
-                .append(tile("check_circle", "Unchanged", r.unchanged(), -1L))
-                .append("</div>");
-        html.append("<div style=\"font-size:13px;color:var(--onv)\">").append(M3.esc("Backup")).append(": ").append(r.entries()).append(' ')
-                .append(M3.esc("files")).append(", ").append(M3.esc(bytes(r.archiveBytes()))).append(" &middot; ")
-                .append(M3.esc("Compared in")).append(' ').append(r.elapsedMillis()).append(" ms");
+        html.append("<div class=\"bd-tiles\">")
+                .append(tile("add", "add_circle", "Missing now (would be restored)", r.added(), r.addedBytes()))
+                .append(tile("chg", "difference", "Different (would be overwritten)", r.changed(), r.changedBytes()))
+                .append(tile("rem", "fiber_new", "Only on the server (newer than the backup)", r.removed(), r.removedBytes()))
+                .append(tile("same", "check_circle", "Unchanged", r.unchanged(), -1L)).append("</div>");
+        StringBuilder note = new StringBuilder();
         if (r.protectedSkipped() > 0) {
-            html.append(" &middot; ").append(r.protectedSkipped()).append(' ').append(M3.esc("entries in the panel data folder are never restored and were skipped"));
+            note.append(r.protectedSkipped()).append(' ').append(M3.esc("entries in the panel data folder are never restored and were skipped"));
         }
         if (r.unsafeSkipped() > 0) {
-            html.append(" &middot; ").append(r.unsafeSkipped()).append(' ').append(M3.esc("unsafe entries were skipped"));
+            note.append(note.length() > 0 ? " &middot; " : "").append(r.unsafeSkipped()).append(' ').append(M3.esc("unsafe entries were skipped"));
         }
-        html.append("</div>");
-        html.append(M3.section("folder_zip", "Changes by folder", r.changes() == 0 ? M3.chip("No changes", "ok") : M3.chip(r.changes() + " " + "changes", "warn"),
-                groups(r.groups())));
-        html.append(M3.banner("info", M3.esc("A restore writes the files of the backup. Files that exist only on the server are left as they are."), "info"));
-        return html.append(back(backHref, backLabel)).append("</div>").toString();
+        html.append(OpsUi.card("folder_zip", "Changes by folder", r.changes() == 0 ? M3.chip("No changes", "ok") : M3.chip(r.changes() + " " + "changes", "warn"),
+                groups(r.groups()) + (note.length() > 0 ? "<div class=\"ops-note\">" + note + "</div>" : "")));
+        html.append(OpsUi.callout(null, "info", M3.esc("A restore writes the files of the backup. Files that exist only on the server are left as they are.")));
+        return html.toString();
+    }
+
+    private static String seg(String cls, int n, int total) {
+        return n <= 0 ? "" : "<i class=\"" + cls + "\" style=\"flex:" + n + "\"></i>";
     }
 
     private static String groups(List<BackupDiff.Group> groups) {
         boolean any = groups.stream().anyMatch(g -> g.total() > 0);
         if (!any) {
-            return M3.empty("task_alt", "No changes", "The server files match this backup.");
+            return OpsUi.empty("task_alt", "No changes", "The server files match this backup.", null);
         }
-        StringBuilder b = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:8px\">");
+        long max = 1;
+        for (BackupDiff.Group g : groups) {
+            max = Math.max(max, g.total());
+        }
+        StringBuilder b = new StringBuilder("<div class=\"ops-stack\" style=\"gap:8px\">");
         for (BackupDiff.Group g : groups) {
             if (g.total() == 0) {
                 continue;
             }
             String folder = g.folder().isEmpty() ? "(server folder)" : g.folder() + "/";
-            b.append("<details style=\"background:var(--bg);border-radius:16px;padding:12px 16px\"><summary style=\"cursor:pointer;display:flex;gap:8px;align-items:center;flex-wrap:wrap\">")
-                    .append("<b style=\"flex:1;min-width:0;overflow-wrap:anywhere\">").append(M3.esc(folder)).append("</b>");
+            b.append("<details class=\"bd-group\"><summary><span class=\"bd-name\">").append(M3.esc(folder)).append("</span>")
+                    .append("<span class=\"bd-mini\" style=\"width:").append(Math.max(8, g.total() * 100 / max)).append("%\">").append(seg("add", g.added(), g.total())).append(seg("chg", g.changed(), g.total())).append(seg("rem", g.removed(), g.total())).append("</span>");
             if (g.added() > 0) {
                 b.append(M3.chip("+" + g.added(), "ok"));
             }
@@ -67,11 +78,11 @@ public final class BackupDiffUi {
             if (g.removed() > 0) {
                 b.append(M3.chip("*" + g.removed(), "info"));
             }
-            b.append("<span style=\"font-size:12px;color:var(--onv)\">").append(M3.esc(bytes(g.addedBytes() + g.changedBytes()))).append("</span></summary>")
+            b.append("<span class=\"bd-size\">").append(M3.esc(bytes(g.addedBytes() + g.changedBytes()))).append("</span><span class=\"material-symbols-rounded chev\" aria-hidden=\"true\">expand_more</span></summary><div class=\"bd-paths\">")
                     .append(paths("Missing now (would be restored)", g.addedPaths(), g.added()))
                     .append(paths("Different (would be overwritten)", g.changedPaths(), g.changed()))
                     .append(paths("Only on the server (newer than the backup)", g.removedPaths(), g.removed()))
-                    .append("</details>");
+                    .append("</div></details>");
         }
         return b.append("</div>").toString();
     }
@@ -80,30 +91,26 @@ public final class BackupDiffUi {
         if (total <= 0) {
             return "";
         }
-        StringBuilder b = new StringBuilder("<div style=\"margin-top:10px\"><div style=\"font-size:13px;font-weight:600\">").append(M3.esc(title))
-                .append(" (").append(total).append(")</div><ul style=\"margin:4px 0 0;padding-left:20px;font-family:var(--mono,monospace);font-size:12px\">");
+        StringBuilder b = new StringBuilder("<div><div class=\"bd-pt\">").append(M3.esc(title)).append(" (").append(total).append(")</div><ul class=\"bd-pl\">");
         for (String p : paths) {
-            b.append("<li style=\"overflow-wrap:anywhere\">").append(M3.esc(p)).append("</li>");
+            b.append("<li>").append(M3.esc(p)).append("</li>");
         }
         if (total > paths.size()) {
-            b.append("<li style=\"list-style:none;color:var(--onv)\">").append(M3.esc("and")).append(' ').append(total - paths.size()).append(' ').append(M3.esc("more"))
-                    .append("</li>");
+            b.append("<li class=\"more\">").append(M3.esc("and")).append(' ').append(total - paths.size()).append(' ').append(M3.esc("more")).append("</li>");
         }
         return b.append("</ul></div>").toString();
     }
 
-    private static String tile(String icon, String label, int count, long size) {
-        return "<div style=\"padding:14px 16px;border-radius:20px;background:var(--sc2);color:var(--osc2);display:flex;gap:12px;align-items:center\">"
-                + "<span class=\"material-symbols-rounded\">" + icon + "</span><div style=\"min-width:0\"><div style=\"font-size:12px;opacity:.8\">" + M3.esc(label)
-                + "</div><div style=\"font-size:18px;font-weight:650\">" + count + (size >= 0 ? " <span style=\"font-size:13px;font-weight:400\">(" + M3.esc(bytes(size)) + ")</span>" : "")
-                + "</div></div></div>";
+    private static String tile(String cls, String icon, String label, int count, long size) {
+        return "<div class=\"bd-tile " + cls + "\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">" + icon + "</span><div><div class=\"bd-l\">" + M3.esc(label)
+                + "</div><div class=\"bd-n\">" + count + (size >= 0 ? " <small>(" + M3.esc(bytes(size)) + ")</small>" : "") + "</div></div></div>";
     }
 
     private static String back(String href, String label) {
         if (href == null || href.isBlank()) {
             return "";
         }
-        return "<div>" + M3.linkButton("tonal", "arrow_back", label == null || label.isBlank() ? "Back" : label, href, null) + "</div>";
+        return M3.linkButton("filled", "arrow_back", label == null || label.isBlank() ? "Back" : label, href, null);
     }
 
     public static String partialText(String reason) {
@@ -140,5 +147,5 @@ public final class BackupDiffUi {
             "The read limit of the preview was reached.", "The backup has more files than the preview reads.",
             "The server folder has more files than the preview reads.", "A limit of the preview was reached.", "Preview restore",
             "Back to the backup explorer", "The backup was not found.", "Restoring needs the intelligence write right as well.",
-            "A preview is already running. Try again in a moment.", "What would change");
+            "A preview is already running. Try again in a moment.", "What would change", "Preview only", "No preview", "The server matches this backup", "Would be restored", "Would be overwritten", "Preview only: nothing was changed.");
 }

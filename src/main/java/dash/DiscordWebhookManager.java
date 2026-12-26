@@ -209,10 +209,12 @@ public class DiscordWebhookManager {
             }
 
             int status = conn.getResponseCode();
+            dash.ops.DeliveryLog.record(maskUrl(webhookUrl), status >= 200 && status < 300, "HTTP " + status, System.currentTimeMillis());
             if (status < 200 || status >= 300) {
                 plugin.getLogger().warning("[Webhook] Discord returned HTTP " + status + ".");
             }
         } catch (Exception ex) {
+            dash.ops.DeliveryLog.record(maskUrl(webhookUrl), false, String.valueOf(ex.getMessage()), System.currentTimeMillis());
             plugin.getLogger().warning("[Webhook] Failed to send: " + ex.getMessage());
         }
     }

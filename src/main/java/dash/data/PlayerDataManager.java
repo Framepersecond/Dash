@@ -19,15 +19,65 @@ public class PlayerDataManager implements Listener {
 
     private final JavaPlugin plugin;
     private Connection connection;
-    private final ConcurrentHashMap<UUID, Long> sessionStartTimes = new ConcurrentHashMap<>();
+    /** Join of every online player: wall clock (for the record) and monotonic clock (for the length, immune to clock changes). */
+    private final ConcurrentHashMap<UUID, long[]> sessionStartTimes = new ConcurrentHashMap<>();
+    private org.bukkit.scheduler.BukkitTask heartbeat;
 
     public PlayerDataManager(JavaPlugin plugin) {
         this.plugin = plugin;
         initDatabase();
         Bukkit.getPluginManager().registerEvents(this, plugin);
 
+        long now = System.currentTimeMillis();
+        java.util.Set<String> online = new java.util.HashSet<>();
         for (Player p : Bukkit.getOnlinePlayers()) {
-            sessionStartTimes.put(p.getUniqueId(), System.currentTimeMillis());
+            online.add(p.getUniqueId().toString());
+        }
+        synchronized (this) {
+            try {
+                if (connection != null) {
+                    // sessions that a crash left open are closed at their last heartbeat; online players (a reload) keep theirs
+                    int closed = SessionRepair.closeOrphans(connection, online, now);
+                    if (closed > 0) {
+                        plugin.getLogger().info("Closed " + closed + " player session" + (closed == 1 ? "" : "s") + " that a crash or kill had left open.");
+                    }
+                    int raised = SessionRepair.reconcileTotals(connection, null);
+                    if (raised > 0) {
+                        plugin.getLogger().info("Corrected the play time total of " + raised + " player" + (raised == 1 ? "" : "s") + " to match their sessions.");
+                    }
+                    for (Player p : Bukkit.getOnlinePlayers()) {
+                        long join = SessionRepair.openJoin(connection, p.getUniqueId().toString());
+                        long sinceJoin = join > 0 ? Math.max(0, now - join) : 0;
+                        sessionStartTimes.put(p.getUniqueId(), new long[] {join > 0 ? join : now, System.nanoTime() - sinceJoin * 1_000_000L});
+                    }
+                }
+            } catch (SQLException ex) {
+                plugin.getLogger().warning("Player sessions could not be checked: " + ex.getMessage());
+            }
+        }
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            sessionStartTimes.computeIfAbsent(p.getUniqueId(), k -> new long[] {now, System.nanoTime()});
+        }
+        try {
+            heartbeat = Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, this::beat, 1200L, 1200L);
+        } catch (RuntimeException ignored) {
+            heartbeat = null;
+        }
+    }
+
+    /** Once a minute: remember that the open sessions are still running (the end of a session that a crash cuts off). */
+    private void beat() {
+        List<String> online = new ArrayList<>();
+        for (UUID id : sessionStartTimes.keySet()) {
+            online.add(id.toString());
+        }
+        synchronized (this) {
+            try {
+                if (connection != null && !connection.isClosed()) {
+                    SessionRepair.heartbeat(connection, online, System.currentTimeMillis());
+                }
+            } catch (SQLException ignored) {
+            }
         }
     }
 
@@ -76,12 +126,19 @@ public class PlayerDataManager implements Listener {
                 stmt.execute("CREATE INDEX IF NOT EXISTS idx_sessions_uuid ON sessions(uuid)");
                 stmt.execute("CREATE INDEX IF NOT EXISTS idx_notes_uuid ON notes(uuid)");
             }
+            SessionRepair.migrate(connection);
         } catch (SQLException e) {
             plugin.getLogger().severe("SQLite init failed: " + e.getMessage());
         }
     }
 
     public void close() {
+        if (heartbeat != null) {
+            try {
+                heartbeat.cancel();
+            } catch (RuntimeException ignored) {
+            }
+        }
         for (Player p : Bukkit.getOnlinePlayers()) {
             recordPlayerLeave(p);
         }
@@ -102,10 +159,14 @@ public class PlayerDataManager implements Listener {
         long now = System.currentTimeMillis();
         String ip = player.getAddress() != null ? player.getAddress().getAddress().getHostAddress() : "Unknown";
 
-        sessionStartTimes.put(uuid, now);
+        sessionStartTimes.put(uuid, new long[] {now, System.nanoTime()});
 
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             try {
+                synchronized (this) {
+                    // an earlier session of this player that never ended (crash) is closed before the new one starts
+                    SessionRepair.closeOrphans(connection, java.util.Set.of(), uuid.toString(), now);
+                }
                 try (PreparedStatement stmt = connection.prepareStatement("""
                             INSERT INTO players (uuid, name, first_join, last_join, total_playtime)
                             VALUES (?, ?, ?, ?, 0)
@@ -139,27 +200,18 @@ public class PlayerDataManager implements Listener {
 
     private void recordPlayerLeave(Player player) {
         UUID uuid = player.getUniqueId();
-        Long joinTime = sessionStartTimes.remove(uuid);
-        if (joinTime == null)
+        long[] start = sessionStartTimes.remove(uuid);
+        if (start == null)
             return;
 
-        long now = System.currentTimeMillis();
-        long sessionDuration = now - joinTime;
+        // the length comes from the monotonic clock: a changed system clock cannot make it negative or huge
+        long sessionDuration = Math.max(0, (System.nanoTime() - start[1]) / 1_000_000L);
 
         Runnable leaveWrite = () -> {
             try {
-                try (PreparedStatement stmt = connection.prepareStatement(
-                        "UPDATE sessions SET leave_time = ? WHERE id = (SELECT id FROM sessions WHERE uuid = ? AND leave_time IS NULL ORDER BY join_time DESC LIMIT 1)")) {
-                    stmt.setLong(1, now);
-                    stmt.setString(2, uuid.toString());
-                    stmt.executeUpdate();
-                }
-
-                try (PreparedStatement stmt = connection.prepareStatement(
-                        "UPDATE players SET total_playtime = total_playtime + ? WHERE uuid = ?")) {
-                    stmt.setLong(1, sessionDuration);
-                    stmt.setString(2, uuid.toString());
-                    stmt.executeUpdate();
+                synchronized (this) {
+                    SessionRepair.closeSession(connection, uuid.toString(), sessionDuration);
+                    SessionRepair.reconcileTotals(connection, uuid.toString());
                 }
             } catch (SQLException ignored) {
             }
@@ -176,6 +228,16 @@ public class PlayerDataManager implements Listener {
         }
     }
 
+    /** Stored total plus the running session of an online player: the one play time every page, card, API and MCP shows. */
+    private long withLive(String uuid, long stored) {
+        try {
+            long[] start = sessionStartTimes.get(UUID.fromString(uuid));
+            return start == null ? stored : stored + Math.max(0, (System.nanoTime() - start[1]) / 1_000_000L);
+        } catch (IllegalArgumentException ex) {
+            return stored;
+        }
+    }
+
     public PlayerInfo getPlayerInfo(String uuidOrName) {
         try {
             String sql = "SELECT * FROM players WHERE uuid = ? OR name = ? COLLATE NOCASE";
@@ -189,7 +251,7 @@ public class PlayerDataManager implements Listener {
                             rs.getString("name"),
                             rs.getLong("first_join"),
                             rs.getLong("last_join"),
-                            rs.getLong("total_playtime"));
+                            withLive(rs.getString("uuid"), rs.getLong("total_playtime")));
                 }
             }
         } catch (SQLException ignored) {
@@ -290,7 +352,7 @@ public class PlayerDataManager implements Listener {
                             rs.getString("name"),
                             rs.getLong("first_join"),
                             rs.getLong("last_join"),
-                            rs.getLong("total_playtime")));
+                            withLive(rs.getString("uuid"), rs.getLong("total_playtime"))));
                 }
             }
         } catch (SQLException ignored) {
@@ -314,7 +376,7 @@ public class PlayerDataManager implements Listener {
                                 rs.getString("name"),
                                 rs.getLong("first_join"),
                                 rs.getLong("last_join"),
-                                rs.getLong("total_playtime")));
+                                withLive(rs.getString("uuid"), rs.getLong("total_playtime"))));
                     }
                 }
             }

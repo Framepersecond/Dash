@@ -1,6 +1,7 @@
 package dash.web;
 
 import dash.Dash;
+import dash.adm.SecUi;
 import dash.data.AuditDataManager;
 import dash.data.AuditDataManager.AuditEntry;
 import dash.security.ClientIp;
@@ -65,75 +66,85 @@ public class AuditLogPage {
         ZoneId zone = ZoneId.systemDefault();
 
         Map<String, Integer> counts = new LinkedHashMap<>();
+        int blocked = 0;
+        int notable = 0;
         for (AuditEntry entry : entries) {
             counts.merge(category(entry.action()), 1, Integer::sum);
+            String flag = flag(entry.action() == null ? "" : entry.action().toUpperCase(Locale.ROOT));
+            if ("blocked".equals(flag)) {
+                blocked++;
+            } else if ("notable".equals(flag)) {
+                notable++;
+            }
         }
+        int attention = blocked + notable;
+        String encodedQuery = q.isBlank() ? "" : java.net.URLEncoder.encode(q.trim(), java.nio.charset.StandardCharsets.UTF_8);
 
-        StringBuilder html = new StringBuilder(64_000);
-        html.append("<style>.au-row{display:flex;align-items:flex-start;gap:14px;padding:12px 14px;border-radius:20px;cursor:pointer;transition:background var(--dur-s) var(--std)}")
-                .append(".au-row:hover{background:var(--sch)}.au-row:active{background:var(--schh)}.au-row[aria-expanded=true]{background:var(--sch)}")
-                // details open and close by animating the grid track (no height measuring, no display switch)
-                .append(".au-rawwrap{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .3s var(--std),visibility 0s .3s}.au-rawin{overflow:hidden;min-height:0}")
-                .append(".au-row[aria-expanded=true] .au-rawwrap{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows .3s var(--std),visibility 0s 0s}")
-                .append(".au-chev{transition:transform .3s var(--std)}.au-row[aria-expanded=true] .au-chev{transform:rotate(180deg)}")
-                .append(".au-meta{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;font-size:12px;color:var(--onv);margin-top:2px}</style>")
-                .append("<div data-screen-label=\"Audit Log\" style=\"display:flex;flex-direction:column;gap:16px\">")
-                .append("<div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\">")
-                .append("<form method=\"get\" action=\"/audit\" style=\"display:flex;flex:1 1 280px;max-width:520px;min-width:0;margin:0\"><label style=\"display:flex;align-items:center;gap:8px;height:48px;padding:0 6px 0 16px;border-radius:24px;border:1px solid var(--ol);flex:1;min-width:0;color:var(--onv);box-sizing:border-box\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\" style=\"font-size:20px\">manage_search</span>")
-                .append("<input name=\"q\" type=\"search\" aria-label=\"Search the audit log\" value=\"").append(M3.esc(q)).append("\" placeholder=\"Search people, actions, IPs…\" autocomplete=\"off\" style=\"border:0;background:none;outline:none;color:var(--on);font-size:15px;flex:1;min-width:0;padding:0;box-shadow:none\">")
-                .append("<button style=\"height:40px;padding:0 16px;border:0;border-radius:20px;background:var(--p);color:var(--op);font-weight:600;cursor:pointer\">Search</button></label></form>")
-                .append(q.isBlank() ? "" : M3.linkButton("outline", "close", "Clear", "/audit", null))
-                .append("<span style=\"flex:1\"></span>")
-                .append(M3.linkButton("outline", "download", "Export CSV", "/audit/export?format=csv" + (q.isBlank() ? "" : "&q=" + java.net.URLEncoder.encode(q.trim(), java.nio.charset.StandardCharsets.UTF_8)), null))
-                .append(M3.chip(entries.isEmpty() ? M3.num(totalCount) + " records"
-                        : "Showing " + M3.num((page - 1) * PAGE_SIZE + 1) + "-" + M3.num((page - 1) * PAGE_SIZE + entries.size())
-                                + " of " + M3.num(matchCount), "neutral")).append("</div>");
+        StringBuilder html = new StringBuilder(64_000).append(SecUi.open("audit"));
+        String shown = entries.isEmpty() ? M3.num(totalCount) + " records"
+                : "Showing " + M3.num((page - 1) * PAGE_SIZE + 1) + "-" + M3.num((page - 1) * PAGE_SIZE + entries.size()) + " of " + M3.num(matchCount);
+        String stats = SecUi.stat(M3.num(totalCount), "Records", "")
+                + SecUi.stat(Integer.toString(blocked), "Blocked on this page", blocked > 0 ? "err" : "")
+                + SecUi.stat(Integer.toString(notable), "Notable on this page", notable > 0 ? "warn" : "");
+        SecUi.heroSlim();
+        html.append(SecUi.hero(blocked > 0 ? "warn" : "info", "history", 5, "Audit log",
+                blocked > 0 ? "Something was blocked recently" : "Everything the panel did, in order",
+                "Every panel action is recorded with who did it, when and from where. Click an entry to see the original record.",
+                SecUi.link("outline", "download", "Export CSV", "/audit/export?format=csv" + (encodedQuery.isEmpty() ? "" : "&q=" + encodedQuery), null), stats));
 
-        // Category filter chips
-        html.append("<div id=\"au-filters\" style=\"display:flex;gap:8px;flex-wrap:wrap\">")
-                .append("<label class=\"m3-fchip\"><input type=\"radio\" name=\"au-cat\" value=\"all\" hidden checked><span class=\"material-symbols-rounded m3-fchip-check\">check</span>All · ")
-                .append(entries.size()).append("</label>");
+        html.append("<section class=\"sx-card sx-au-bar\"><form method=\"get\" action=\"/audit\" class=\"sx-au-search\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">search</span>")
+                .append("<input name=\"q\" type=\"search\" aria-label=\"Search the audit log\" value=\"").append(M3.esc(q))
+                .append("\" placeholder=\"Search people, actions, IPs…\" autocomplete=\"off\">")
+                .append(SecUi.smallButton("filled", "search", "Search", null)).append("</form>")
+                .append(q.isBlank() ? "" : SecUi.link("outline", "close", "Clear", "/audit", null))
+                .append("<span class=\"sp\"></span>").append(SecUi.chip(shown, "neutral")).append("</section>");
+
+        html.append("<div id=\"au-filters\" class=\"sx-seg\" role=\"radiogroup\" aria-label=\"Category\">")
+                .append("<label class=\"sx-fc\"><input type=\"radio\" name=\"au-cat\" value=\"all\" hidden checked><span>All · ").append(entries.size()).append("</span></label>");
+        if (attention > 0) {
+            html.append("<label class=\"sx-fc warn\"><input type=\"radio\" name=\"au-cat\" value=\"attention\" hidden><span class=\"material-symbols-rounded\" aria-hidden=\"true\">priority_high</span><span>Needs attention · ")
+                    .append(attention).append("</span></label>");
+        }
         for (String[] c : CATEGORIES) {
             Integer n = counts.get(c[0]);
             if (n == null) continue;
-            html.append("<label class=\"m3-fchip\"><input type=\"radio\" name=\"au-cat\" value=\"").append(c[0]).append("\" hidden><span class=\"material-symbols-rounded m3-fchip-check\">check</span><span class=\"material-symbols-rounded\" style=\"font-size:18px\">")
-                    .append(c[2]).append("</span>").append(c[1]).append(" · ").append(n).append("</label>");
+            html.append("<label class=\"sx-fc\"><input type=\"radio\" name=\"au-cat\" value=\"").append(c[0]).append("\" hidden><span class=\"material-symbols-rounded\" aria-hidden=\"true\">")
+                    .append(c[2]).append("</span><span>").append(c[1]).append(" · ").append(n).append("</span></label>");
         }
         html.append("</div>");
 
-        html.append("<section style=\"background:var(--scl);border-radius:32px;padding:12px 8px;display:flex;flex-direction:column;gap:2px\" id=\"au-list\">");
+        html.append("<section class=\"sx-card sx-au-list\" id=\"au-list\">");
         LocalDate lastDay = null;
         for (AuditEntry entry : entries) {
             LocalDate day = Instant.ofEpochMilli(entry.timestamp()).atZone(zone).toLocalDate();
             if (!day.equals(lastDay)) {
-                html.append("<div data-au-day style=\"padding:14px 14px 6px;font-size:12px;font-weight:700;letter-spacing:.6px;color:var(--onv);text-transform:uppercase\">")
-                        .append(dayLabel(day)).append("</div>");
+                html.append("<div class=\"au-day\" data-au-day>").append(dayLabel(day)).append("</div>");
                 lastDay = day;
             }
             html.append(row(entry, zone));
         }
         if (entries.isEmpty()) {
-            html.append(M3.empty("receipt_long", q.isBlank() ? "No audit records yet" : "Nothing matches “" + q + "”", "Every panel action is recorded here."));
+            html.append(SecUi.empty("receipt_long", q.isBlank() ? "No audit records yet" : "Nothing matches “" + q + "”", "Every panel action is recorded here.", null));
         }
-        html.append("<div id=\"au-none\" hidden style=\"padding:32px;text-align:center;color:var(--onv)\">No records in this category.</div></section>");
+        html.append("<div id=\"au-none\" class=\"au-none\" hidden>No records in this category.</div></section>");
         int totalPages = Math.max(1, (matchCount + PAGE_SIZE - 1) / PAGE_SIZE);
         if (totalPages > 1) {
-            String base = "/audit?" + (q.isBlank() ? "" : "q=" + java.net.URLEncoder.encode(q.trim(), java.nio.charset.StandardCharsets.UTF_8) + "&");
-            html.append("<div style=\"display:flex;align-items:center;gap:8px;justify-content:center\">")
-                    .append(page > 1 ? M3.linkButton("outline", "chevron_left", "Newer", base + "page=" + (page - 1), null) : "")
-                    .append("<span style=\"font-size:13px;color:var(--onv)\">Page ").append(page).append(" of ").append(totalPages).append("</span>")
-                    .append(page < totalPages ? M3.linkButton("outline", "chevron_right", "Older", base + "page=" + (page + 1), null) : "")
+            String base = "/audit?" + (q.isBlank() ? "" : "q=" + encodedQuery + "&");
+            html.append("<div class=\"sx-pager\">")
+                    .append(page > 1 ? SecUi.link("outline", "chevron_left", "Newer", base + "page=" + (page - 1), null) : "")
+                    .append("<span class=\"sx-small\">Page ").append(page).append(" of ").append(totalPages).append("</span>")
+                    .append(page < totalPages ? SecUi.link("outline", "chevron_right", "Older", base + "page=" + (page + 1), null) : "")
                     .append("</div>");
         }
-        html.append("</div>");
-        html.append("<script>(function(){var list=document.getElementById('au-list');if(!list)return;\n")
-                .append("list.addEventListener('click',function(e){var r=e.target.closest('.au-row');if(!r||e.target.closest('a'))return;r.setAttribute('aria-expanded',r.getAttribute('aria-expanded')==='true'?'false':'true');});\n")
-                .append("list.addEventListener('keydown',function(e){var r=e.target.closest('.au-row');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();r.click();}});\n")
-                .append("var f=document.getElementById('au-filters');f.addEventListener('change',function(){var v=(f.querySelector('input:checked')||{}).value||'all',n=0;\n")
-                .append("[].forEach.call(list.querySelectorAll('.au-row'),function(r){var on=v==='all'||r.getAttribute('data-cat')===v,was=r.hidden;r.hidden=!on;if(on){n++;if(was&&r.animate&&!m3.reduced())r.animate([{opacity:0,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:150,easing:m3.STD});}});\n")
-                .append("[].forEach.call(list.querySelectorAll('[data-au-day]'),function(d){var x=d.nextElementSibling,any=false;while(x&&!x.hasAttribute('data-au-day')){if(x.classList.contains('au-row')&&!x.hidden){any=true;break;}x=x.nextElementSibling;}d.hidden=!any;});\n")
-                .append("document.getElementById('au-none').hidden=n>0;});})();</script>");
+        html.append(SecUi.close());
         return HtmlTemplate.page("Audit Log", "/audit", html.toString());
+    }
+
+    /** "blocked" for refused or failed actions, "notable" for the few that deserve a second look, else empty. */
+    private static String flag(String action) {
+        if (action.endsWith("_FAILED") || action.endsWith("_BLOCKED") || action.equals("ACCESS_DENIED")) return "blocked";
+        if (action.equals("STOP") || action.equals("RESTART") || action.equals("USER_DELETE") || action.equals("FILE_DELETE") || action.equals("BAN")) return "notable";
+        return "";
     }
 
     /** CSV export of audit entries; cells that a spreadsheet could read as a formula are prefixed with a quote. */
@@ -176,33 +187,30 @@ public class AuditLogPage {
         String sentence = sentence(action, shownActor, details, kv);
 
         StringBuilder html = new StringBuilder(1_200);
-        html.append("<div class=\"au-row\" role=\"button\" tabindex=\"0\" aria-expanded=\"false\" data-cat=\"").append(cat[0]).append("\">")
-                .append("<span style=\"width:40px;height:40px;border-radius:14px;background:").append(cat[3]).append(";color:").append(cat[4])
-                .append(";display:grid;place-items:center;flex:none\"><span class=\"material-symbols-rounded\" style=\"font-size:20px;font-variation-settings:'FILL' 1\">")
-                .append(icon(action, cat[2])).append("</span></span><div style=\"flex:1;min-width:0\"><div style=\"font-size:14.5px;line-height:21px;overflow-wrap:anywhere\">")
-                .append(sentence).append("</div><div class=\"au-meta\"><span style=\"font-family:'JetBrains Mono',monospace\">")
+        String flag = flag(action);
+        html.append("<div class=\"au-row\" role=\"button\" tabindex=\"0\" aria-expanded=\"false\" data-cat=\"").append(cat[0]).append("\" data-flag=\"").append(flag).append("\">")
+                .append("<span class=\"au-node\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">").append(icon(action, cat[2])).append("</span></span>")
+                .append("<div class=\"au-body\"><div class=\"au-sentence\">").append(sentence).append("</div><div class=\"au-meta\"><span class=\"au-time\">")
                 .append(TIME.format(Instant.ofEpochMilli(entry.timestamp()).atZone(zone))).append("</span>");
         if (!ip.isBlank()) {
             boolean proxy = ClientIp.isTrustedProxy(ip);
-            html.append("<span style=\"display:inline-flex;align-items:center;gap:4px;font-family:'JetBrains Mono',monospace\"><span class=\"material-symbols-rounded\" style=\"font-size:15px\">lan</span>")
-                    .append(M3.esc(ip)).append("</span>");
+            html.append("<span class=\"au-ip\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">lan</span>").append(M3.esc(ip)).append("</span>");
             if (proxy) {
-                html.append("<span title=\"A private or local address: usually your reverse proxy or LAN. Newer entries record the visitor's real IP when the proxy forwards it.\" style=\"height:20px;padding:0 8px;border-radius:10px;background:var(--schh);color:var(--onv);font-size:12px;font-weight:700;display:inline-flex;align-items:center\">local / proxy</span>");
+                html.append("<span class=\"au-proxy\" title=\"A private or local address: usually your reverse proxy or LAN. Newer entries record the visitor's real IP when the proxy forwards it.\">local / proxy</span>");
             }
         }
         if (suspicious) {
-            html.append(M3.chip("Suspicious input", "err"));
+            html.append(SecUi.chip("Suspicious input", "err"));
         }
-        if (action.endsWith("_FAILED") || action.endsWith("_BLOCKED") || action.equals("ACCESS_DENIED")) {
-            html.append(M3.chip("Blocked", "err"));
-        } else if (action.equals("STOP") || action.equals("RESTART") || action.equals("USER_DELETE") || action.equals("FILE_DELETE") || action.equals("BAN")) {
-            html.append(M3.chip("Notable", "warn"));
+        if ("blocked".equals(flag)) {
+            html.append(SecUi.chip("Blocked", "err"));
+        } else if ("notable".equals(flag)) {
+            html.append(SecUi.chip("Notable", "warn"));
         }
-        html.append("<span style=\"height:20px;padding:0 8px;border-radius:6px;background:var(--sch);font:600 11.5px/20px 'JetBrains Mono',monospace;color:var(--onv)\">")
-                .append(M3.esc(action)).append("</span></div>")
-                .append("<div class=\"au-rawwrap\"><div class=\"au-rawin\"><pre class=\"au-raw\" style=\"margin:8px 0 0;padding:10px 12px;border-radius:12px;background:var(--bg);font:12px/18px 'JetBrains Mono',monospace;color:var(--onv);white-space:pre-wrap;overflow-wrap:anywhere\">")
+        html.append("<span class=\"au-code\">").append(M3.esc(action)).append("</span></div>")
+                .append("<div class=\"au-rawwrap\"><div class=\"au-rawin\"><pre class=\"au-raw\">")
                 .append(M3.esc("user: " + (entry.username() == null ? "" : entry.username()) + "\n" + details)).append("</pre></div></div></div>")
-                .append("<span class=\"material-symbols-rounded au-chev\" aria-hidden=\"true\" style=\"color:var(--onv);font-size:20px;margin-top:8px\">expand_more</span></div>");
+                .append("<span class=\"material-symbols-rounded au-chev\" aria-hidden=\"true\">expand_more</span></div>");
         return html.toString();
     }
 

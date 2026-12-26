@@ -100,7 +100,7 @@ final class PaperMaintenancePlatform implements MaintenancePlatform, Listener {
         onMainThread(() -> {
             Player player = Bukkit.getPlayerExact(name);
             if (player != null) {
-                player.kick(Component.text(clean(message, 200)));
+                Compat.kick(player, Component.text(clean(message, 200)));
             }
         });
     }
@@ -108,7 +108,7 @@ final class PaperMaintenancePlatform implements MaintenancePlatform, Listener {
     @Override
     public void announce(String chat) {
         Component line = LEGACY.deserialize(clean(chat, 300));
-        onMainThread(() -> Bukkit.getServer().broadcast(line));
+        onMainThread(() -> Compat.broadcast(line));
     }
 
     private void onMainThread(Runnable task) {
@@ -128,7 +128,7 @@ final class PaperMaintenancePlatform implements MaintenancePlatform, Listener {
     public void onPing(ServerListPingEvent event) {
         Component text = override;
         if (text != null) {
-            event.motd(text);
+            Compat.motd(event, text);
         }
     }
 
@@ -146,7 +146,7 @@ final class PaperMaintenancePlatform implements MaintenancePlatform, Listener {
             }
             return;
         }
-        event.disallow(PlayerLoginEvent.Result.KICK_WHITELIST, Component.text(clean(engine.loginMessage(), 200)));
+        Compat.disallow(event, PlayerLoginEvent.Result.KICK_WHITELIST, Component.text(clean(engine.loginMessage(), 200)));
     }
 
     private static String clean(String text, int max) {

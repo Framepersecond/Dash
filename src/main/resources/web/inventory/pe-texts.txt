@@ -1,0 +1,203 @@
+# English source texts of the inventory page (one per line, {0} marks a value). Generated: extract_texts.py. The panel dictionaries
+# (web/i18n/*.json) are keyed by exactly these texts.
+The server did not answer.
+Failed
+Dialog
+Amount
+Less
+More
+Copied
+Hotbar {0}
+Inventory slot {0}
+Ender chest slot {0}
+Offhand
+Helmet
+Chestplate
+Leggings
+Boots
+All
+Blocks
+Tools
+Armor
+Food
+Redstone
+Brewing
+Materials
+Spawn eggs
+Operator
+Other
+Recent
+Quick give
+Set item
+Give item
+Set item in {0}
+Fill the ender chest of {0}
+Give items to {0}
+Search items, e.g. sword, golden, shulker
+Search items
+Clear search
+Categories
+Items
+Game textures
+Simple tiles
+Pick an item
+Choose one on the left. You can set the amount and customize it here.
+If the inventory is full
+Keep what fits
+Drop the rest
+Custom name, for example &6Excalibur
+Custom name
+One lore line per row. Use & codes for colors.
+Lore
+Text formatting
+Color {0}
+Bold
+Italic
+Underline
+Strikethrough
+Reset formatting
+Add an enchantment…
+Add an enchantment
+Allow levels above the normal maximum
+Unbreakable
+Never loses durability.
+Stack size
+Use the normal size
+Customize
+Name
+Enchantments
+Your own item syntax
+Advanced
+What the game builds
+Copy
+Replaces the item above, for example minecraft:dirt[max_stack_size=99]. The game checks it. The fields above still apply on top.
+Back to the list
+Close
+No item found
+Try a shorter word or another category.
+Nothing in this category.
+{0} results
+{0} items in this game
+above the normal maximum
+normal maximum {0}
+Remove {0}
+up to {0}
+Items with durability always stay at 1 per slot.
+How many of this item fit in one slot, from 1 to 99. Normally {0}. Only this item gets the new size.
+stacks to {0}
+Pick an item first.
+name
+lore
+{0} enchantments
+unbreakable
+Full stack ({0})
+1 stack ({0})
+{0} stacks
+Fill ender chest ({0})
+Fill inventory ({0})
+{0} full stacks and {1} more
+{0} full stacks
+One item
+{0} items
+{0} will be dropped at the feet.
+Only {0} fit. {1} will not be given.
+There is no free space. {0} will not be given.
+What does not fit falls at the player's feet, where anyone nearby can pick it up.
+What does not fit is not given. Nothing is lost or dropped.
+Set slot
+Give {0}
+Give
+Given {0} × {1}
+{0} dropped at the feet
+{0} did not fit
+Drop the other {0} instead
+Item set.
+Slot details
+Slot
+This slot is empty.
+Copy the id
+Renamed
+Durability
+Saving…
+Saved
+Clear slot
+Really clear?
+Slot cleared.
+Replace item
+Raw components
+Swapped {0} and {1}
+Health
+Heal
+Feed
+Vitals
+Less health
+More health
+Less food
+More food
+Saturation
+Less saturation
+More saturation
+You can look at the values, but changing them needs the right to edit player stats.
+Attribute groups
+Presets
+Set several values at once. You can undo every preset.
+Reset all
+Changed
+Reset all ({0})
+{0}, exact value
+Different from the default
+Reset
+This setting comes from your game version. Dash has no description for it yet.
+Default {0}
+Default unknown
+Effective {0}
+Applied
+Applied: the game kept {0}
+{0} not available in this version
+Undone
+Undo
+{0} applied
+{0} values reset to the default
+Inventory
+Ender chest
+Attributes
+Profile
+Give items
+Fill the ender chest
+Search every item of this game, pick how many and customize it.
+Armor & offhand
+Hotbar
+Online
+Rotate
+Walk
+Ender chest · 27 slots
+Click a slot to edit it. Drag one slot onto another to swap them.
+Click a slot to see its details.
+Player not online
+Open profile
+All players
+Read-only access: you can view items, but not add new ones.
+Player editing is not available.
+Too many requests. Wait a moment.
+Invalid player name.
+Unknown slot.
+Player is not online.
+Too many changes in a short time. Wait a minute.
+Unknown slot action.
+Pick two different slots.
+Giving items with components needs the right to edit inventories.
+Health must be above 0.
+Saturation must be 0 or more.
+Nothing to change.
+Unknown attribute.
+The value must be a number.
+Unknown preset.
+This player has none of the attributes of the preset.
+The values must look like key=number.
+Unknown file.
+Enter an item id, optionally with components, for example minecraft:dirt[max_stack_size=99].
+An enchantment needs a name and a level.
+Unknown enchantment.
+An enchantment level must be at least 1.
+The name contains characters that are not allowed.
+The lore contains characters that are not allowed.

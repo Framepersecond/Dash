@@ -194,7 +194,7 @@ public final class PluginBrowserPage {
             case "downloads", "follows", "updated" -> sort.toLowerCase(Locale.ROOT);
             default -> "relevance";
         };
-        String gameVersion = Bukkit.getMinecraftVersion();
+        String gameVersion = dash.Compat.minecraftVersion();
         String versionedFacets = addGameVersionFacet(facetsJson, gameVersion);
         String base = "https://api.modrinth.com/v2/search?limit=18&query=" + encodeUrl(trimmed)
                 + "&index=" + encodeUrl(safeSort);

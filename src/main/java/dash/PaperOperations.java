@@ -23,6 +23,7 @@ final class PaperOperations {
     private static PaperChatModeration chat;
     private static PaperGdprPlatform gdpr;
     private static PaperQolPlatform qol;
+    private static PaperPlayerEditPlatform playerEdit;
 
     private PaperOperations() {
     }
@@ -45,6 +46,8 @@ final class PaperOperations {
         dash.gdpr.GdprPlatform.Holder.install(gdpr);
         qol = new PaperQolPlatform(plugin);
         dash.qol.QolPlatform.Holder.install(qol);
+        playerEdit = new PaperPlayerEditPlatform(plugin);
+        dash.playeredit.PlayerEditPlatform.Holder.install(playerEdit);
         if (plugin instanceof Dash dash) {
             lag = new PaperLagCollector(dash);
             LagCollector.Holder.install(lag);
@@ -78,6 +81,10 @@ final class PaperOperations {
         if (qol != null) {
             dash.qol.QolPlatform.Holder.uninstall(qol);
             qol = null;
+        }
+        if (playerEdit != null) {
+            dash.playeredit.PlayerEditPlatform.Holder.uninstall(playerEdit);
+            playerEdit = null;
         }
         if (lag != null) {
             LagCollector.Holder.uninstall(lag);

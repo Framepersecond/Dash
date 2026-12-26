@@ -38,10 +38,15 @@ public final class StatusModule implements FeatureModule, PublicModule {
     public static final String ID = "community-status";
     public static final String READ = "dash.web.status.read";
     public static final String WRITE = "dash.web.status.write";
+    /** Set the public address by hand. The role ADMIN has it through its wildcard; the main admin can switch it off for everyone else. */
+    public static final String ADDRESS = "dash.web.status.address";
+    public static final String ADMINS_MAY = "public-site.admins-may-edit";
     static final String PAGE = "/community-status";
     private static final String P = Settings.P;
     private static final long CACHE_MILLIS = 15_000L;
     private static final long PLANNED_GAP_MINUTES = 15;
+
+    private static volatile StatusModule active;
 
     private final LongSupplier clock;
     private final Supplier<CommunityPlatform> platform;
@@ -81,8 +86,30 @@ public final class StatusModule implements FeatureModule, PublicModule {
 
     // ------------------------------------------------------------------ lifecycle
 
+    /**
+     * What the front page of the public website shows next to the link to the status page: the mood, its headline, and the players
+     * (-1 unless the owner switched that widget on). {@code null} when the status page is off.
+     */
+    public record Glance(StatusView.Mood mood, String label, int players, int maxPlayers, String path) {
+    }
+
+    public static Glance glance() {
+        StatusModule m = active;
+        if (m == null || m.host == null) {
+            return null;
+        }
+        Settings set = m.settings();
+        if (!set.enabled()) {
+            return null;
+        }
+        Snapshot s = m.snapshot(set);
+        StatusView.Mood mood = StatusView.mood(s, set);
+        return new Glance(mood, StatusPage.title(mood, s.state()), set.players() ? s.players() : -1, set.players() && set.maxPlayers() ? s.maxPlayers() : -1, m.basePath());
+    }
+
     @Override
     public void onEnable(FeatureHost host) {
+        active = this;
         this.host = host;
         this.dir = host.moduleDataDir(ID);
         this.incidents = new Incidents(dir.resolve("incidents.txt"));
@@ -108,6 +135,9 @@ public final class StatusModule implements FeatureModule, PublicModule {
 
     @Override
     public void onDisable() {
+        if (active == this) {
+            active = null;
+        }
         Path d = dir;
         if (d == null) {
             return;
@@ -328,6 +358,12 @@ public final class StatusModule implements FeatureModule, PublicModule {
         return new Snapshot(now, set.name(), state, players, max, band, tps, u24, u7, u30, bars, list, maint, set.maintenance() ? nextRestart : 0, now, dayBars);
     }
 
+    /** Minutes the server was seen running in the last 24 hours and 30 days; the staff page shows "not enough data yet" when this is short. */
+    public synchronized long[] runningMinutes() {
+        long minute = Uptime.minuteOf(clock.getAsLong());
+        return new long[] {history.runningMinutes(minute, 1440), history.runningMinutes(minute, 30 * 1440)};
+    }
+
     /** The 30-day strip for staff pages: every incident counts and the tooltips carry the down and maintenance minutes. */
     public String staffStrip() {
         long now = clock.getAsLong();
@@ -352,8 +388,11 @@ public final class StatusModule implements FeatureModule, PublicModule {
     public List<Route> routes() {
         return List.of(
                 Route.get(PAGE, READ, this::adminPage),
+                Route.get(PAGE + "/preview", READ, this::preview),
                 Route.post(PAGE + "/settings", WRITE, this::saveSettings).adminOnly(),
                 Route.post(PAGE + "/site", WRITE, this::saveSite).adminOnly(),
+                Route.post(PAGE + "/address", ADDRESS, this::saveAddress),
+                Route.post(PAGE + "/address-test", WRITE, this::testAddress).adminOnly(),
                 Route.post(PAGE + "/incident", WRITE, this::createIncident),
                 Route.post(PAGE + "/incident-save", WRITE, this::saveIncident),
                 Route.post(PAGE + "/incident-resolve", WRITE, this::resolveIncident),
@@ -414,6 +453,52 @@ public final class StatusModule implements FeatureModule, PublicModule {
         return AdminUi.back(PAGE, "The settings were saved.", false);
     }
 
+    static final String ADDRESS_TAB = "feature-" + ID + "-address";
+    private volatile long lastAddressTest;
+
+    /** The address players use: empty = use the detected one. */
+    /** The main admin always; others with the permission unless the main admin switched that off. */
+    public static boolean mayEditAddress(dash.feature.FeatureHost host, String user) {
+        return user != null && !user.isBlank()
+                && (host.isMainAdmin(user) || host.configBoolean(ADMINS_MAY, true) && host.hasPermission(user, ADDRESS));
+    }
+
+    private FeatureResponse saveAddress(FeatureRequest r) {
+        if (!mayEditAddress(host, r.user())) {
+            return FeatureResponse.redirect("/plugin-settings?msg=" + java.net.URLEncoder.encode("The main admin has reserved changing the public address.", java.nio.charset.StandardCharsets.UTF_8)
+                    + "#" + ADDRESS_TAB);
+        }
+        String typed = r.form("address") == null ? "" : r.form("address").trim();
+        String clean = dash.feature.PublicAddress.clean(typed);
+        String back = "/plugin-settings?msg=";
+        if (!typed.isEmpty() && clean.isEmpty()) {
+            return FeatureResponse.redirect(back + java.net.URLEncoder.encode("This does not look like an address. Use the form https://paper.example.de", java.nio.charset.StandardCharsets.UTF_8) + "#" + ADDRESS_TAB);
+        }
+        if (r.isMainAdmin() && r.form("admins_shown") != null) {
+            boolean allowed = r.form("admins_may") != null;
+            if (allowed != host.configBoolean(ADMINS_MAY, true)) {
+                host.configSet(ADMINS_MAY, allowed);
+                host.audit("PUBLIC_ADDRESS_RIGHTS", "admins=" + allowed, r.user(), r.clientIp());
+            }
+        }
+        host.configSet("public-site.base-url", clean);
+        host.audit("PUBLIC_ADDRESS_CHANGED", clean.isEmpty() ? "reset to detected" : "address=" + clean, r.user(), r.clientIp());
+        cached = null;
+        return FeatureResponse.redirect(back + java.net.URLEncoder.encode(clean.isEmpty() ? "The address was reset to the detected one." : "The address was saved.", java.nio.charset.StandardCharsets.UTF_8)
+                + "#" + ADDRESS_TAB);
+    }
+
+    /** The server asks the address itself and says what came back (JSON for the test button). */
+    private FeatureResponse testAddress(FeatureRequest r) {
+        long now = System.currentTimeMillis();
+        if (now - lastAddressTest < 2_000) {
+            return FeatureResponse.json(dash.mcp.McpJson.write(java.util.Map.of("ok", false, "message", "Please wait a moment and try again.")));
+        }
+        lastAddressTest = now;
+        dash.feature.PublicAddress.Check result = dash.feature.PublicAddress.test(r.form("address"));
+        return FeatureResponse.json(dash.mcp.McpJson.write(java.util.Map.of("ok", result.ok(), "message", result.template(), "args", java.util.List.of(result.args()))));
+    }
+
     private FeatureResponse saveSite(FeatureRequest r) {
         PublicSite site = PublicSite.of(host);
         if (site == null) {
@@ -424,7 +509,7 @@ public final class StatusModule implements FeatureModule, PublicModule {
             paths.put(page.key(), r.form(PublicSiteUi.pathField(page)));
         }
         PublicSite.Result res = site.save("1".equals(r.form("site_enabled")), r.form("site_port"), r.form("site_bind"), "1".equals(r.form("site_also_panel")),
-                r.form("site_title"), r.form("site_tagline"), r.form("site_base_url"), paths);
+                r.form("site_title"), r.form("site_tagline"), site.settings().baseUrl(), paths);
         if (res.ok()) {
             host.audit("PUBLIC_SITE_SETTINGS_CHANGED", "enabled=" + site.settings().enabled(), r.user(), r.clientIp());
             cached = null;
@@ -472,114 +557,92 @@ public final class StatusModule implements FeatureModule, PublicModule {
         if (host == null || incidents == null) {
             return FeatureResponse.page("Status page", M3.banner("info", "This page is not available right now.", "info"));
         }
-        boolean admin = r.isMainAdmin();
-        boolean write = r.can(WRITE);
         Settings set = settings();
-        StringBuilder html = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:960px\">");
-        html.append(AdminUi.notice(r));
+        // the band shows everything the server knows, whatever widgets the public page shows
+        Settings full = new Settings(set.enabled(), set.name(), true, true, true, true, true, true, true, set.badge(), set.keepDays());
+        Snapshot snap = build(full, clock.getAsLong());
+        StatusView.Mood mood = StatusView.mood(snap, full);
+        return FeatureResponse.page("Status page", StatusAdminPage.render(set, snap, mood, runningMinutes(), autoIncidents(), incidents.all(), staffStrip(), PublicSite.of(host), host, basePath(),
+                r.can(WRITE), r.isMainAdmin(), AdminUi.notice(r)));
+    }
+
+    /**
+     * The public page as it would look with the settings in the query (the form of the editor), for the live picture in the panel. {@code mood}
+     * shows the page in another state with an example incident; nothing is stored or published.
+     */
+    private FeatureResponse preview(FeatureRequest r) {
+        if (host == null || incidents == null) {
+            return notFound();
+        }
+        String name = NameRules.line(r.query("name"), 60);
+        int keep = 14;
+        try {
+            keep = Math.max(1, Math.min(90, Integer.parseInt(r.query("keep_days") == null ? "14" : r.query("keep_days").trim())));
+        } catch (NumberFormatException ignored) {
+            // the default stays
+        }
+        Settings set = new Settings(true, name.isEmpty() ? "Server" : name, flag(r, "w_players"), flag(r, "w_max"), flag(r, "w_tps"), flag(r, "w_tpsn"), flag(r, "w_uptime"),
+                flag(r, "w_incidents"), flag(r, "w_maintenance"), flag(r, "w_badge"), keep);
+        long now = clock.getAsLong();
+        Snapshot s = build(set, now);
+        String want = r.query("mood") == null ? "" : r.query("mood");
+        if (List.of("operational", "degraded", "maintenance", "outage").contains(want)) {
+            List<Incident> list = new ArrayList<>();
+            for (Incident i : s.incidents()) {
+                if (!i.status().open()) {
+                    list.add(i);
+                }
+            }
+            StatusView.State state = StatusView.State.ONLINE;
+            boolean maint = false;
+            StatusView.Band band = set.tps() ? StatusView.Band.GOOD : null;
+            double tps = set.tps() ? 20.0 : Double.NaN;
+            Incidents.Impact impact = null;
+            switch (want) {
+                case "degraded" -> {
+                    impact = Incidents.Impact.MINOR;
+                    band = set.tps() ? StatusView.Band.DEGRADED : null;
+                    tps = set.tps() ? 16.5 : Double.NaN;
+                }
+                case "maintenance" -> {
+                    state = StatusView.State.MAINTENANCE;
+                    maint = true;
+                }
+                case "outage" -> impact = Incidents.Impact.MAJOR;
+                default -> {
+                }
+            }
+            if (impact != null) {
+                list.add(0, new Incident("preview", "preview", false, "Example incident", "This is an example for the preview. Nothing was published.",
+                        Incidents.Status.INVESTIGATING, impact, now - 600_000L, now - 300_000L, 0, ""));
+                set = new Settings(true, set.name(), set.players(), set.maxPlayers(), set.tps(), set.tpsNumbers(), set.uptime(), true, set.maintenance(), set.badge(), keep);
+            }
+            s = new Snapshot(s.generatedAt(), s.name(), state, s.players(), s.maxPlayers(), band, tps, s.uptime24h(), s.uptime7d(), s.uptime30d(), s.dailyBars(), list, maint,
+                    maint ? now + 3_600_000L : s.nextRestartAt(), s.lastSeenAt(), s.days());
+        }
         String base = basePath();
-        html.append(M3.section("monitor_heart", "Public status page", set.enabled() ? M3.chip("On", "ok") : M3.chip("Off", "neutral"),
-                "<div style=\"color:var(--onv);font-size:14px\">" + (set.enabled() ? "Visible to everybody (no sign-in) at <b>" + M3.esc(base) + "</b>, as JSON at <b>" + M3.esc(base + ".json")
-                        + "</b>" + (set.badge() ? " and as a badge at <b>" + M3.esc(base + "/badge.svg") + "</b>" : "") + "."
-                        : "The page is switched off. Nobody can see it until the main admin turns it on below.")
-                        + " The page shows no player names, no addresses and no version numbers.</div>" + PublicSiteUi.urlRow(PublicSite.of(host), ID + "|path")));
-        html.append(M3.section("insights", "Uptime", null, staffStrip()));
-        html.append(M3.section("campaign", "New incident", null, newIncidentForm(write)));
-        html.append(M3.section("report", "Incidents", null, incidentList(write)));
-        PublicSite site = PublicSite.of(host);
-        if (site != null) {
-            html.append("<div id=\"public-website\">").append(M3.section("public", "Public website", site.settings().enabled() ? M3.chip("On", "ok") : M3.chip("Off", "neutral"),
-                    PublicSiteUi.urlRows(site) + PublicSiteUi.settingsForm(site, PAGE + "/site", admin))).append("</div>");
+        String doc = StatusView.html(s, set, PublicSite.absolute(host, base + ".json"), PublicSite.absolute(host, base + "/badge.svg"));
+        if ("light".equals(r.query("theme"))) {
+            doc = doc.replace("data-theme=\"dark\"", "data-theme=\"light\"");
         }
-        html.append(M3.section("tune", "Settings", null, settingsForm(set, admin)));
-        return FeatureResponse.page("Status page", html.append("</div>").toString());
+        return FeatureResponse.html(doc).withHeader("Cache-Control", "no-store");
     }
 
-    private String newIncidentForm(boolean write) {
-        if (!write) {
-            return "<div style=\"color:var(--onv)\">You need the permission dash.web.status.write to write incidents.</div>";
-        }
-        return AdminUi.formOpen(PAGE + "/incident")
-                + AdminUi.input("title", "Title (shown to the public)", "", Incidents.MAX_TITLE, false)
-                + AdminUi.area("text", "Text (shown to the public)", "", Incidents.MAX_TEXT, 3, false)
-                + AdminUi.select("impact", "Impact", new String[][] {{"minor", "Minor"}, {"major", "Major"}, {"maintenance", "Maintenance"}, {"none", "Information"}}, "minor", false)
-                + "<div>" + M3.button("filled", "add", "Publish incident", null) + "</div></form>";
-    }
-
-    private String incidentList(boolean write) {
-        List<Incident> all = incidents.all();
-        if (all.isEmpty()) {
-            return M3.empty("check_circle", "No incidents", "Automatic incidents appear here when the server restarts, goes into maintenance or was unavailable.");
-        }
-        StringBuilder b = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:12px\">");
-        int shown = 0;
-        for (Incident i : all) {
-            if (shown++ >= 40) {
-                break;
-            }
-            b.append("<div style=\"background:var(--bg);border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:10px\">")
-                    .append("<div style=\"display:flex;gap:8px;align-items:center;flex-wrap:wrap\">")
-                    .append(i.status().open() ? M3.chip(StatusView.statusLabel(i.status()), "warn") : M3.chip("Resolved", "ok"))
-                    .append(i.auto() ? M3.chip("Automatic", "info") : "")
-                    .append("<span style=\"font-size:12px;color:var(--onv)\">").append(M3.esc(AdminUi.stamp(i.createdAt()))).append(i.resolvedAt() > 0 ? " - " + M3.esc(AdminUi.stamp(i.resolvedAt())) : "")
-                    .append("</span></div>");
-            if (!write) {
-                b.append("<div style=\"font-weight:600;overflow-wrap:anywhere\">").append(M3.esc(i.title())).append("</div>").append(PublicUi.multiline(i.text()));
-            } else {
-                b.append(AdminUi.formOpen(PAGE + "/incident-save")).append(M3.hidden("id", i.id()))
-                        .append(AdminUi.input("title", "Title", i.title(), Incidents.MAX_TITLE, false))
-                        .append(AdminUi.area("text", "Text", i.text(), Incidents.MAX_TEXT, 2, false))
-                        .append("<div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px\">")
-                        .append(AdminUi.select("status", "Status", new String[][] {{"investigating", "Investigating"}, {"identified", "Identified"}, {"monitoring", "Monitoring"}, {"resolved", "Resolved"}},
-                                i.status().name().toLowerCase(Locale.ROOT), false))
-                        .append(AdminUi.select("impact", "Impact", new String[][] {{"none", "Information"}, {"minor", "Minor"}, {"major", "Major"}, {"maintenance", "Maintenance"}},
-                                i.impact().name().toLowerCase(Locale.ROOT), false)).append("</div>")
-                        .append("<div style=\"display:flex;gap:8px;flex-wrap:wrap\">").append(M3.button("filled", "save", "Save", null))
-                        .append(i.status().open() ? M3.button("tonal", "task_alt", "Resolve", "formaction=\"" + PAGE + "/incident-resolve\"") : "")
-                        .append(M3.button("danger", "delete", "Delete", "formaction=\"" + PAGE + "/incident-delete\" " + M3.confirm("delete", "Delete this incident?", "It disappears from the public page.", "Delete", true)))
-                        .append("</div></form>");
-            }
-            b.append("</div>");
-        }
-        return b.append("</div>").toString();
-    }
-
-    private String settingsForm(Settings set, boolean admin) {
-        boolean dis = !admin;
-        StringBuilder b = new StringBuilder();
-        if (dis) {
-            b.append("<div style=\"color:var(--onv);font-size:14px\">Only the main admin can change these settings.</div>");
-        }
-        b.append(AdminUi.formOpen(PAGE + "/settings"))
-                .append(AdminUi.checkbox("enabled", "Show the public status page", set.enabled(), dis))
-                .append(AdminUi.input("name", "Name shown on the page", set.name(), 60, dis))
-                .append("<div style=\"font-weight:600\">Widgets (everything is opt-in)</div>")
-                .append(AdminUi.checkbox("w_players", "Number of players online", set.players(), dis))
-                .append(AdminUi.checkbox("w_max", "... and the maximum", set.maxPlayers(), dis))
-                .append(AdminUi.checkbox("w_tps", "Performance band (smooth / slightly slow / lagging)", set.tps(), dis))
-                .append(AdminUi.checkbox("w_tpsn", "... with the TPS number", set.tpsNumbers(), dis))
-                .append(AdminUi.checkbox("w_uptime", "Uptime over 24 hours, 7 and 30 days", set.uptime(), dis))
-                .append(AdminUi.checkbox("w_incidents", "Incidents", set.incidents(), dis))
-                .append(AdminUi.checkbox("w_maintenance", "Maintenance mode and the next planned restart", set.maintenance(), dis))
-                .append(AdminUi.checkbox("w_badge", "Embeddable badge (SVG)", set.badge(), dis))
-                .append(AdminUi.checkbox("auto", "Create incidents automatically (restart, maintenance, outage, Autopilot)", autoIncidents(), dis))
-                .append(AdminUi.input("keep_days", "Show resolved incidents for (days)", Integer.toString(set.keepDays()), 3, dis));
-        if (admin) {
-            b.append("<div>").append(M3.button("filled", "save", "Save settings", null)).append("</div>");
-        }
-        return b.append("</form>").toString();
+    private static boolean flag(FeatureRequest r, String key) {
+        return "1".equals(r.query(key));
     }
 
     @Override
     public List<SettingsSection> settingsSections() {
         return List.of(new SettingsSection("status", "Status page", "monitor_heart", READ,
                 () -> "<div style=\"display:flex;flex-direction:column;gap:8px\"><div>The public status page is "
-                        + (settings().enabled() ? "<b>on</b>" : "<b>off</b>") + ".</div>" + M3.linkButton("tonal", "arrow_forward", "Open the status page settings", PAGE, null) + "</div>"));
+                        + (settings().enabled() ? "<b>on</b>" : "<b>off</b>") + ".</div>" + M3.linkButton("tonal", "arrow_forward", "Open the status page settings", PAGE, null) + "</div>"),
+                new SettingsSection("address", "Public address", "public", READ, () -> AddressSettings.section(host, PAGE + "/address", PAGE + "/address-test")));
     }
 
     @Override
     public List<String> translations() {
-        return CommunityTexts.with(java.util.stream.Stream.concat(TEXTS.stream(), PublicSiteUi.TEXTS.stream()).toList());
+        return CommunityTexts.with(java.util.stream.Stream.concat(java.util.stream.Stream.concat(TEXTS.stream(), PublicSiteUi.TEXTS.stream()), AddressSettings.TEXTS.stream()).toList());
     }
 
     static final List<String> TEXTS = List.of(

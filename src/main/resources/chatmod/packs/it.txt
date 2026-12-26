@@ -1,0 +1,668 @@
+# Dash chat moderation word pack: Italian. Accents are folded automatically.
+version: 1
+lang: it
+name: Italiano
+
+[mild:1]
+accidenti
+mannaggia
+porca miseria
+idiota
+idioti
+stupido
+stupida
+stupidi
+scemo
+scema
+scemi
+cretino
+cretina
+cretini
+imbecille
+imbecilli
+deficiente
+deficienti
+babbeo
+babbei
+fai schifo
+schifoso
+schifosa
+sfigato
+sfigata
+
+[mild:2]
+merda
+merde
+merdoso
+merdosa
+cazzo
+cazzi
+cazzata
+cazzate
+stronzo
+stronza
+stronzi
+stronze
+stronzata
+stronzate
+coglione
+coglioni
+rompicoglioni
+rompiballe
+rompipalle
+sfigati
+bastardo
+bastarda
+bastardi
+vaffanculo
+vaffa
+fanculo
+va a cagare
+vai a cagare
+vai a quel paese
+testa di cazzo
+testa di minchia
+minchia
+minchione
+cagare
+
+[strong:1]
+puttana
+puttane
+puttanata
+puttanate
+troia
+troie
+zoccola
+zoccole
+mignotta
+mignotte
+figlio di puttana
+figli di puttana
+figlio di troia
+figlia di puttana
+porco dio
+porcodio
+porca madonna
+dio cane
+dio bestia
+madonna puttana
+bocchinara
+pompinara
+frocio
+froci
+finocchio
+finocchi
+ricchione
+ricchioni
+culattone
+culattoni
+fica
+fiche
+figa
+fighe
+culo
+culi
+sborra
+sborrare
+segaiolo
+segaioli
+cornuto
+bagascia
+rottinculo
+
+[strong:2]
+vaffanculo a te
+vai a farti fottere
+vai a fanculo
+fottiti
+fottiti stronzo
+ti fotto
+ti inculo
+inculare
+inculato
+inculata
+in culo
+in culo a te
+succhiami il cazzo
+succhia il cazzo
+succhiamelo
+succhiamela
+ciucciami il cazzo
+leccami il culo
+leccami le palle
+mangia merda
+mangiati la merda
+vai a morire male
+mortacci tua
+mortacci tuoi
+mortacci
+sorca tua
+tua madre puttana
+tua madre è una puttana
+tua madre e una puttana
+tua sorella è una puttana
+tua sorella e una puttana
+
+[strong:3]
+figlio di una grandissima puttana
+figlio di mille puttane
+tua madre troia
+tua madre è una troia
+tua madre e una troia
+tua sorella troia
+tua sorella è una troia
+tua sorella e una troia
+porco dio madonna puttana
+
+[sexual:1]
+sesso
+sexy
+porno
+porni
+nudo
+nuda
+nudi
+nude
+tette
+tetta
+vagina
+pene
+erezione
+orgasmo
+masturbarsi
+masturbazione
+pompino
+pompini
+bocchino
+bocchini
+sperma
+sborrata
+scopare
+scopata
+scopate
+chiavare
+chiavata
+chiavate
+trombare
+trombata
+trombate
+nudes
+
+[sexual:2]
+mandami nudes
+mandami le nudes
+manda nudes
+manda le nudes
+mostrami le tette
+mostra le tette
+mostrami la figa
+mostra la figa
+mostrami il cazzo
+mostra il cazzo
+mostrami il culo
+mostra il culo
+ti voglio scopare
+voglio scoparti
+voglio scopare con te
+scopiamo
+facciamo sesso
+fai sesso con me
+sesso con me
+sesso con te
+ti scopo
+ti chiavo
+ti trombo
+succhiamelo
+succhiamela
+fammi un pompino
+fammi un bocchino
+gangbang
+bdsm
+sexting
+sextape
+camgirl
+onlyfans
+
+[sexual:3]
+stupro
+stuprare
+stupratore
+stupratori
+stuprata
+stuprato
+ti stupro
+ti violento
+violentare
+violentatore
+pedofilo
+pedofila
+pedofili
+pedofilia
+pedopornografia
+pedopornografico
+pedo
+bambini nudi
+bambine nude
+
+[hate:2]
+negro di merda
+negri di merda
+negraccio
+negracci
+negro
+negri
+sporco negro
+sporchi negri
+sporco ebreo
+sporchi ebrei
+sporco arabo
+sporchi arabi
+sporco cinese
+sporchi cinesi
+sporco zingaro
+sporchi zingari
+zingaro di merda
+zingari di merda
+zingaro
+zingari
+terrone
+terroni
+terrona
+terrone di merda
+terroni di merda
+polentone
+polentoni
+marocchino di merda
+marocchini di merda
+extracomunitario di merda
+extracomunitari di merda
+frocio di merda
+froci di merda
+finocchio di merda
+finocchi di merda
+ricchione di merda
+culattone di merda
+mongoloide
+mongoloidi
+ritardato
+ritardata
+ritardati
+ritardate
+handicappato
+handicappata
+handicappati
+handicappate
+spastico
+spastica
+spastici
+spastiche
+comunista di merda
+comunisti di merda
+musulmano di merda
+musulmani di merda
+sporca razza
+
+[hate:3]
+negro di merda
+negri di merda
+sporco negro di merda
+sporchi negri di merda
+sieg heil
+heil hitler
+viva hitler
+hitler aveva ragione
+morte agli ebrei
+morte ai negri
+morte agli arabi
+morte ai froci
+morte ai gay
+morte agli omosessuali
+morte agli immigrati
+morte agli stranieri
+bruciate gli ebrei
+bruciamo gli ebrei
+gasate gli ebrei
+gassare gli ebrei
+nelle camere a gas
+camera a gas
+camere a gas
+tornatene al tuo paese
+tornatene nel tuo paese
+tornate al vostro paese
+tornatene in africa
+tornate in africa
+white power
+suprematismo bianco
+supremazia bianca
+
+[threat:2]
+so dove abiti
+so dove vivi
+so dove stai
+conosco il tuo indirizzo
+conosco il tuo ip
+conosco casa tua
+ammazzo la tua famiglia
+uccido la tua famiglia
+ammazzo tua madre
+uccido tua madre
+ammazzo tuo padre
+uccido tuo padre
+ammazzo tua sorella
+uccido tua sorella
+ammazzo tuo fratello
+uccido tuo fratello
+faccio saltare la scuola
+ti doxxo
+ti ddosso
+ti faccio swat
+brucio casa tua
+ti accoltello
+sparatoria a scuola
+sparatoria in una scuola
+minaccia di bomba
+allarme bomba
+
+[threat:3]
+suicidati
+ammazzati
+uccidi te stesso
+uccidi te stessa
+impiccati
+tagliati le vene
+tagliati i polsi
+buttati dal ponte
+buttati sotto il treno
+buttati dalla finestra
+buttati giù
+buttati giu
+vai ad ammazzarti
+vai a suicidarti
+vai a impiccarti
+vai a buttarti
+nessuno sentirà la tua mancanza
+nessuno sentira la tua mancanza
+il mondo starebbe meglio senza di te
+il mondo starebbe meglio senza te
+kys
+kill yourself
+
+[drugs:1]
+marijuana
+cannabis
+hashish
+hascisc
+spinello
+spinelli
+joint
+joints
+bong
+fumare erba
+fumare spinelli
+fumare marijuana
+fumare weed
+weed
+
+[drugs:2]
+cocaina
+crack
+eroina
+metanfetamina
+metanfetamine
+cristal meth
+meth
+lsd
+ecstasy
+extasi
+mdma
+funghi allucinogeni
+funghetti
+ketamina
+fentanyl
+oppio
+xanax
+rivotril
+tramadolo
+codeina
+anfetamine
+anfetamina
+droga
+droghe
+spacciatore
+spacciatori
+pusher
+spaccio
+spacciare
+vendo droga
+vendo droghe
+vendo erba
+vendo coca
+vendo cocaina
+vendo weed
+vendo marijuana
+compro droga
+compro droghe
+compro erba
+compro coca
+compro cocaina
+compro weed
+compro marijuana
+comprare droga
+comprare droghe
+comprare erba
+comprare coca
+comprare cocaina
+comprare weed
+comprare marijuana
+vendere droga
+vendere droghe
+vendere erba
+vendere coca
+vendere cocaina
+vendere weed
+vendere marijuana
+
+[scam:1]
+nitro gratis
+nitro gratuito
+robux gratis
+robux gratuiti
+vbucks gratis
+vbucks gratuiti
+v-bucks gratis
+v-bucks gratuiti
+minecraft gratis
+account minecraft gratis
+account minecraft gratuiti
+grado gratis
+gradi gratis
+grado gratuito
+gradi gratuiti
+op gratis
+admin gratis
+carta regalo gratis
+carte regalo gratis
+carte regalo gratuite
+skin gratis
+generatore di robux
+generatore di vbucks
+generatore di nitro
+generatore di account
+generatore minecraft
+
+[scam:2]
+compro account
+vendo account
+vendita account
+vendita di account
+account in vendita
+account da vendere
+vendo gradi
+vendo grado
+vendita gradi
+vendita di gradi
+vendo cheat
+vendo hack
+vendita cheat
+vendita di cheat
+cheat in vendita
+hack in vendita
+compro cheat
+compro hack
+discord gg
+reimposta la tua password qui
+guadagnare robux
+guadagnare nitro
+ddosso il server
+qual è la tua password
+qual e la tua password
+dammi op
+dammi admin
+dammi i tuoi oggetti
+dammi i tuoi item
+dammi il tuo inventario
+dammi il tuo account
+mandami il codice
+inviami il codice
+manda bitcoin
+invia bitcoin
+manda cripto
+invia cripto
+sono amministratore
+sono di mojang
+sono di microsoft
+lavoro per mojang
+lavoro per microsoft
+lavoro per hypixel
+supporto mojang
+supporto microsoft
+supporto minecraft
+dipendente mojang
+dipendente microsoft
+
+[scam:3]
+dammi la tua password
+dammi la password
+mandami la tua password
+mandami la password
+inviami la tua password
+inviami la password
+dimmi la tua password
+dammi la tua carta
+dammi i dati della tua carta
+mandami i dati della tua carta
+inviami i dati della tua carta
+dammi il tuo codice 2fa
+mandami il tuo codice 2fa
+dammi la tua frase di recupero
+
+[selfharm:1]
+mi ammazzo
+mi uccido
+mi suicido
+mi impicco
+mi butto
+mi butto dal ponte
+mi butto sotto il treno
+voglio morire
+voglio ammazzarmi
+voglio uccidermi
+voglio suicidarmi
+voglio farla finita
+non voglio più vivere
+non voglio piu vivere
+non voglio vivere
+non voglio più vivere così
+non voglio piu vivere cosi
+voglio sparire
+
+[watch:1]
+aristois
+soldi gratis
+hack client
+hacked client
+client hack
+wurst client
+impact client
+meteor client
+entra nel mio server
+entrate nel mio server
+unisciti al mio server
+unitevi al mio server
+entra nel nostro server
+entrate nel nostro server
+unisciti al nostro server
+unitevi al nostro server
+gioca sul mio server
+giocate sul mio server
+gioca sul nostro server
+giocate sul nostro server
+guadagna soldi facilmente
+guadagna soldi velocemente
+vai a morire
+vai a crepare
+
+[safe]
+cassa
+casse
+classe
+classi
+classico
+classici
+passa
+passare
+passato
+passata
+passaggio
+passaggi
+passeggero
+passeggeri
+basso
+bassi
+bassista
+assistente
+assistenti
+assistenza
+associazione
+associazioni
+associato
+associati
+assassino
+assassini
+cocktail
+cocktails
+cazzuola
+cazzuole
+scopa
+scope
+scopo
+scopi
+sega
+seghe
+fumo
+fumi
+neve
+nevi
+erba
+erbe
+canna
+canne
+maria
+roba
+coca
+cola
+acido
+acidi
+down
+fascio
+fasci
+panico
+analisi
+analista
+analizzare
+analogia
+penale
+penalità
+penalita
+penalty

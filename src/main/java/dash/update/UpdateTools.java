@@ -28,7 +28,14 @@ public final class UpdateTools {
 
     public static void register() {
         McpStandardTools.registerExtra(listUpdates());
-        McpStandardTools.registerExtra(runTrial());
+        if (trialAvailable()) {
+            McpStandardTools.registerExtra(runTrial());
+        }
+    }
+
+    private static boolean trialAvailable() {
+        UpdateBackend b = UpdateBackend.Holder.current();
+        return b == null || b.trialAvailable();
     }
 
     public static void unregister() {
@@ -37,15 +44,15 @@ public final class UpdateTools {
     }
 
     static McpTool listUpdates() {
-        return new McpTool("list_updates", "Plugin updates",
-                "Installed plugins that have a newer version on Modrinth (or a configured GitHub repository) with the installed and the new "
+        return new McpTool("list_updates", dash.web.Words.pick("Plugin updates", "Mod updates"),
+                dash.web.Words.pick("Installed plugins that have a newer version on Modrinth (or a configured GitHub repository) with the installed and the new ", "Installed mods that have a newer version on Modrinth (or a configured GitHub repository) with the installed and the new ")
                         + "version, release type, release date, changelog and whether it is compatible with this server, plus the state of every update "
-                        + "trial, rollout and rollback. Read-only: it changes nothing. Use refresh=true to ask Modrinth again (rate limited).",
+                        + (trialAvailable() ? "trial, rollout and rollback." : "installation and rollback.") + " Read-only: it changes nothing. Use refresh=true to ask Modrinth again (rate limited).",
                 object(props("refresh", bool("Ask the update sources again before answering.", false))),
                 true, false, true, ApiScope.READ_STATUS, List.of(READ_PERMISSION), (c, a) -> {
                     UpdateService s = UpdateService.current();
                     if (s == null) {
-                        return McpResult.error("The plugin update manager is not running.");
+                        return McpResult.error(dash.web.Words.pick("The plugin update manager is not running.", "The mod update manager is not running."));
                     }
                     if (Boolean.TRUE.equals(a.get("refresh")) || s.discovery() == null) {
                         s.discover(c.owner(), c.clientIp(), false);
@@ -55,16 +62,16 @@ public final class UpdateTools {
     }
 
     static McpTool runTrial() {
-        return new McpTool("run_update_trial", "Test plugin updates in an isolated boot",
-                "Downloads the newer version of the named plugins (hash-verified from Modrinth or GitHub), boots an isolated copy of the server "
+        return new McpTool("run_update_trial", dash.web.Words.pick("Test plugin updates in an isolated boot", "Test mod updates in an isolated boot"),
+                dash.web.Words.pick("Downloads the newer version of the named plugins (hash-verified from Modrinth or GitHub), boots an isolated copy of the server ", "Downloads the newer version of the named mods (hash-verified from Modrinth or GitHub), boots an isolated copy of the server ")
                         + "with them on a free loopback port and reports PASS or FAIL with the console evidence. The live server is never touched. "
                         + "It does not install anything: a human rolls out a passed update in the panel. Returns at once; poll list_updates for the "
                         + "result (a trial takes one to three minutes). Rate limited; one trial runs at a time.",
-                object(props("plugins", string("Plugin names with an update, separated by commas.", 1, 500)), "plugins"),
+                object(props("plugins", string(dash.web.Words.pick("Plugin names with an update, separated by commas.", "Mod names with an update, separated by commas."), 1, 500)), "plugins"),
                 false, false, false, ApiScope.WRITE_SETTINGS, List.of(WRITE_PERMISSION), (c, a) -> {
                     UpdateService s = UpdateService.current();
                     if (s == null) {
-                        return McpResult.error("The plugin update manager is not running.");
+                        return McpResult.error(dash.web.Words.pick("The plugin update manager is not running.", "The mod update manager is not running."));
                     }
                     List<String> names = new ArrayList<>(UpdateSettings.parseList(String.valueOf(a.get("plugins"))));
                     if (s.discovery() == null) {

@@ -3,8 +3,13 @@ package dash.web;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
+import dash.web.adp.AdpUi;
 
-/** Teleport a player to coordinates or another player, in the "Dash M3 Expressive v2" design language. */
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Teleport a player: pick a spot on a live map of the world, or another player. */
 public class TeleportPage {
 
     public static String render(String targetPlayerName) {
@@ -13,55 +18,122 @@ public class TeleportPage {
         Player targetPlayer = targetPlayerName == null ? null : Bukkit.getPlayerExact(targetPlayerName);
         String dis = canModerate ? "" : " disabled";
 
-        StringBuilder players = new StringBuilder();
-        int index = 0;
-        java.util.List<Player> online = new java.util.ArrayList<>(Bukkit.getOnlinePlayers());
+        List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
         online.removeIf(p -> p.getName().equalsIgnoreCase(targetPlayerName));
+        String world = targetPlayer != null ? targetPlayer.getWorld().getName() : online.isEmpty() ? "" : online.get(0).getWorld().getName();
+
+        // map bounds: everybody in the same world, padded, kept square
+        List<Player> onMap = new ArrayList<>();
+        for (Player p : online) {
+            if (p.getWorld().getName().equals(world)) {
+                onMap.add(p);
+            }
+        }
+        double minX = 0;
+        double maxX = 0;
+        double minZ = 0;
+        double maxZ = 0;
+        boolean first = true;
+        List<Player> bounds = new ArrayList<>(onMap);
+        if (targetPlayer != null && targetPlayer.getWorld().getName().equals(world)) {
+            bounds.add(targetPlayer);
+        }
+        for (Player p : bounds) {
+            Location l = p.getLocation();
+            if (first) {
+                minX = maxX = l.getX();
+                minZ = maxZ = l.getZ();
+                first = false;
+            } else {
+                minX = Math.min(minX, l.getX());
+                maxX = Math.max(maxX, l.getX());
+                minZ = Math.min(minZ, l.getZ());
+                maxZ = Math.max(maxZ, l.getZ());
+            }
+        }
+        double span = Math.max(Math.max(maxX - minX, maxZ - minZ) * 1.5, 64);
+        double cx = (minX + maxX) / 2;
+        double cz = (minZ + maxZ) / 2;
+        double x0 = cx - span / 2;
+        double z0 = cz - span / 2;
+
+        StringBuilder dots = new StringBuilder();
+        if (targetPlayer != null && targetPlayer.getWorld().getName().equals(world)) {
+            dots.append(dot(targetPlayer, x0, z0, span, true));
+        }
+        for (Player p : onMap) {
+            dots.append(dot(p, x0, z0, span, false));
+        }
+
+        StringBuilder players = new StringBuilder();
+        Location from = targetPlayer == null ? null : targetPlayer.getLocation();
         for (Player p : online) {
             String name = M3.esc(p.getName());
             Location loc = p.getLocation();
-            String inner = M3.avatar(p.getName(), index, 40, 16, 700, null)
-                    + "<span style=\"flex:1;min-width:0\"><span style=\"display:block;font-weight:600\">" + name + "</span><span style=\"display:block;font:12px 'JetBrains Mono',monospace;color:var(--onv)\">"
-                    + M3.esc(p.getWorld().getName()) + " · " + loc.getBlockX() + " " + loc.getBlockY() + " " + loc.getBlockZ() + "</span></span>"
-                    + "<span class=\"material-symbols-rounded\" style=\"color:var(--p)\">near_me</span>";
-            String style = "display:flex;align-items:center;gap:12px;width:100%;padding:8px 14px 8px 8px;border:0;border-radius:" + M3.stackRadius(index, online.size()) + ";background:var(--bg);color:var(--on);text-align:left;font:inherit;box-sizing:border-box";
-            if (canModerate) {
-                players.append(M3.actionForm("tp_player_to_player", "data-toast=\"Teleported " + target + " to " + name + "\"",
-                        "<button type=\"submit\" style=\"" + style + ";cursor:pointer\" style-hover=\"background:var(--sch)\">" + inner + "</button>",
-                        "target", targetPlayerName, "destination", p.getName()));
-            } else {
-                players.append("<div style=\"").append(style).append(";opacity:.7\">").append(inner).append("</div>");
-            }
-            index++;
+            String dist = from != null && from.getWorld() == loc.getWorld() ? Math.round(Math.hypot(loc.getX() - from.getX(), loc.getZ() - from.getZ())) + " blocks away" : "other world";
+            players.append("<button type=\"button\" class=\"adp-tp-p\" data-tp-pick=\"").append(name).append("\"").append(canModerate ? "" : " disabled").append(">")
+                    .append(AdpUi.avatar(p.getName(), p.getUniqueId().toString(), false, 44)).append("<span class=\"adp-tp-pt\"><b>").append(name).append("</b><small><code>")
+                    .append(M3.esc(p.getWorld().getName())).append(" · ").append(loc.getBlockX()).append(" ").append(loc.getBlockY()).append(" ").append(loc.getBlockZ())
+                    .append("</code></small></span><span class=\"adp-tp-d\">").append(M3.esc(dist)).append("</span></button>");
         }
         if (online.isEmpty()) {
-            players.append(M3.empty("group_off", "No other players online", null));
+            players.append(AdpUi.empty("group_off", "No other players online", "When someone joins, you can send " + (targetPlayerName == null ? "the player" : targetPlayerName) + " to them from here.", null));
         }
 
         String where = "";
+        int defY = 100;
         if (targetPlayer != null) {
             Location loc = targetPlayer.getLocation();
-            where = "<div style=\"display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:24px;background:var(--bg)\">" + M3.avatar(targetPlayer.getName(), 0, 48, 20, 800, null)
-                    + "<div style=\"flex:1;min-width:0\"><div style=\"font-weight:650\">" + target + " is in " + M3.esc(targetPlayer.getWorld().getName()) + "</div><div style=\"font:13px 'JetBrains Mono',monospace;color:var(--onv)\">X "
-                    + loc.getBlockX() + " · Y " + loc.getBlockY() + " · Z " + loc.getBlockZ() + "</div></div></div>";
+            defY = loc.getBlockY();
+            where = "<div class=\"adp-tp-now\">" + AdpUi.avatar(targetPlayer.getName(), targetPlayer.getUniqueId().toString(), true, 52) + "<span class=\"adp-tp-pt\"><b>" + target + "</b><small>"
+                    + "<code>" + M3.esc(targetPlayer.getWorld().getName()) + " · " + loc.getBlockX() + " " + loc.getBlockY() + " " + loc.getBlockZ() + "</code></small></span></div>";
         }
 
-        StringBuilder html = new StringBuilder(8_000);
-        html.append("<div data-screen-label=\"Teleport\" style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:16px;align-items:start;max-width:1100px\">")
-                .append(M3.section("my_location", "Teleport to coordinates", null,
-                        where + (canModerate ? "" : M3.banner("lock", "Read-only access: teleport actions are disabled.", "info"))
-                                + "<form action=\"/action\" method=\"post\" data-toast=\"Teleported " + target + "\" style=\"display:flex;flex-direction:column;gap:16px;margin:8px 0 0\">"
-                                + M3.hidden("action", "tp_to_coords") + M3.hidden("player", targetPlayerName == null ? "" : targetPlayerName)
-                                + "<div style=\"display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px\">"
-                                + M3.field("X", "<input type=\"number\" name=\"x\" placeholder=\"0\" required" + dis + ">", null)
-                                + M3.field("Y", "<input type=\"number\" name=\"y\" placeholder=\"64\" required" + dis + ">", null)
-                                + M3.field("Z", "<input type=\"number\" name=\"z\" placeholder=\"0\" required" + dis + ">", null) + "</div>"
-                                + "<div style=\"display:flex;justify-content:flex-end\">" + M3.button("filled", "near_me", "Teleport", canModerate ? null : "disabled") + "</div></form>"))
-                .append(M3.section("group", "Teleport to player", M3.chip(online.size() + " online", "neutral"),
-                        "<div style=\"display:flex;flex-direction:column;gap:4px;max-height:480px;overflow-y:auto\">" + players + "</div>"))
-                .append("</div>");
+        StringBuilder html = new StringBuilder(12_000);
+        html.append(AdpUi.styles("adp-teleport.css")).append("<div class=\"adp\" data-screen-label=\"Teleport\">")
+                .append(AdpUi.hero("tertiary", "near_me", targetPlayerName == null ? "Teleport" : "Teleport " + targetPlayerName,
+                        M3.esc("Click the map to pick a spot, or choose another player. Nothing happens until you press the button."),
+                        targetPlayer == null ? null : AdpUi.chip(targetPlayer.getWorld().getName(), "ok", "public"), null,
+                        AdpUi.tile("group", String.valueOf(online.size()), "Other players online", null)))
+                .append(canModerate ? "" : M3.banner("lock", "Read-only access: teleport actions are disabled.", "info"))
+                .append("<div class=\"adp-tp\">");
+        // the map
+        html.append("<section class=\"adp-card\"><h3 class=\"adp-h\">").append(AdpUi.icon("explore")).append("<span class=\"adp-grow\">Map of ").append(M3.esc(world.isEmpty() ? "the world" : world))
+                .append("</span>").append(AdpUi.chip(Math.round(span) + " blocks wide", "neutral", "straighten")).append("</h3>")
+                .append("<div class=\"adp-map\" id=\"tp-map\" data-x0=\"").append(String.format(Locale.ROOT, "%.2f", x0)).append("\" data-z0=\"").append(String.format(Locale.ROOT, "%.2f", z0))
+                .append("\" data-span=\"").append(String.format(Locale.ROOT, "%.2f", span)).append("\"").append(canModerate ? "" : " data-ro").append(">")
+                .append("<span class=\"adp-map-c adp-map-nw\">").append(Math.round(x0)).append(", ").append(Math.round(z0)).append("</span><span class=\"adp-map-c adp-map-se\">")
+                .append(Math.round(x0 + span)).append(", ").append(Math.round(z0 + span)).append("</span>")
+                .append("<span class=\"adp-pin\" id=\"tp-pin\" hidden>").append(AdpUi.icon("location_on")).append("</span>").append(dots).append("</div></section>");
+        // the controls
+        html.append("<div class=\"adp-col\"><section class=\"adp-card\"><h3 class=\"adp-h\">").append(AdpUi.icon("my_location")).append("<span class=\"adp-grow\">Teleport to coordinates</span></h3>").append(where)
+                .append("<form action=\"/action\" method=\"post\" data-toast=\"Teleported ").append(target).append("\" class=\"adp-tp-form\">")
+                .append(M3.hidden("action", "tp_to_coords")).append(M3.hidden("player", targetPlayerName == null ? "" : targetPlayerName))
+                .append("<div class=\"adp-tp-xyz\">")
+                .append(M3.field("X", "<input type=\"number\" name=\"x\" placeholder=\"0\" required" + dis + ">", null))
+                .append(M3.field("Y", "<input type=\"number\" name=\"y\" placeholder=\"64\" value=\"" + defY + "\" required" + dis + ">", null))
+                .append(M3.field("Z", "<input type=\"number\" name=\"z\" placeholder=\"0\" required" + dis + ">", null)).append("</div>")
+                .append(M3.button("filled", "near_me", "Teleport", canModerate ? null : "disabled")).append("</form></section>");
+        html.append("<section class=\"adp-card\"><h3 class=\"adp-h\">").append(AdpUi.icon("group")).append("<span class=\"adp-grow\">Teleport to player</span>")
+                .append(AdpUi.chip(online.size() + " online", "neutral", null)).append("</h3><div class=\"adp-tp-list\">").append(players).append("</div>");
+        if (canModerate && !online.isEmpty()) {
+            html.append(M3.actionForm("tp_player_to_player", "data-toast=\"Teleported " + target + "\" id=\"tp-pform\"",
+                    "<input type=\"hidden\" name=\"destination\" id=\"tp-dest\"><button type=\"submit\" class=\"adp-btn m3b\" data-kind=\"filled\" id=\"tp-go\" disabled>" + AdpUi.icon("near_me")
+                            + "<span id=\"tp-go-t\">Pick a player</span></button>", "target", targetPlayerName == null ? "" : targetPlayerName));
+        }
+        html.append("</section></div></div></div>").append(AdpUi.script("adp-teleport.js"));
         return HtmlTemplate.page("Teleport " + targetPlayerName, "/players", html.toString(),
                 new HtmlTemplate.Header("profile", "Teleport", targetPlayerName == null ? "Player" : targetPlayerName,
                         "/players/" + java.net.URLEncoder.encode(targetPlayerName == null ? "" : targetPlayerName, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20") + "/profile"));
+    }
+
+    private static String dot(Player p, double x0, double z0, double span, boolean self) {
+        Location l = p.getLocation();
+        double px = Math.max(2, Math.min(98, (l.getX() - x0) / span * 100));
+        double pz = Math.max(2, Math.min(98, (l.getZ() - z0) / span * 100));
+        String name = M3.esc(p.getName());
+        return "<button type=\"button\" class=\"adp-dot\"" + (self ? " data-self" : " data-tp-pick=\"" + name + "\"") + " style=\"left:" + String.format(Locale.ROOT, "%.2f", px) + "%;top:"
+                + String.format(Locale.ROOT, "%.2f", pz) + "%\" title=\"" + name + " · " + l.getBlockX() + " " + l.getBlockY() + " " + l.getBlockZ() + "\" aria-label=\"" + name + "\">"
+                + AdpUi.avatar(p.getName(), p.getUniqueId().toString(), false, 40) + "<span class=\"adp-dot-n\">" + name + "</span></button>";
     }
 }

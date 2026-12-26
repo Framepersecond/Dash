@@ -61,7 +61,7 @@ final class PaperCommunityPlatform implements CommunityPlatform, Listener {
     @Override
     public double tps() {
         try {
-            double[] tps = Bukkit.getTPS();
+            double[] tps = Compat.tps();
             return tps.length > 0 ? Math.min(20.0, tps[0]) : Double.NaN;
         } catch (RuntimeException | LinkageError ex) {
             return Double.NaN;
@@ -69,24 +69,66 @@ final class PaperCommunityPlatform implements CommunityPlatform, Listener {
     }
 
     @Override
-    @SuppressWarnings({"deprecation", "unchecked"})
     public Optional<Ban> ban(String name) {
         try {
-            BanList<?> list = Bukkit.getBanList(BanList.Type.NAME);
-            BanEntry<?> entry = list.getBanEntry(name);
-            if (entry == null) {
-                return Optional.empty();
+            BanEntry<?> entry = findProfileBan(name);
+            if (entry != null) {
+                return Optional.ofNullable(toBan(entry, false));
             }
-            java.util.Date expires = entry.getExpiration();
-            if (expires != null && expires.getTime() < System.currentTimeMillis()) {
-                return Optional.empty();
+            String ip = lastAddress(name);
+            if (!ip.isEmpty()) {
+                BanEntry<?> byIp = Bukkit.getBanList(BanList.Type.IP).getBanEntry(ip);
+                return byIp == null ? Optional.empty() : Optional.ofNullable(toBan(byIp, true));
             }
-            java.util.Date created = entry.getCreated();
-            return Optional.of(new Ban(entry.getReason() == null ? "" : entry.getReason(), created == null ? 0 : created.getTime(),
-                    entry.getSource() == null ? "" : entry.getSource(), expires == null ? 0 : expires.getTime()));
+            return Optional.empty();
         } catch (RuntimeException | LinkageError ex) {
             return Optional.empty();
         }
+    }
+
+    private static Ban toBan(BanEntry<?> entry, boolean byAddress) {
+        java.util.Date expires = entry.getExpiration();
+        if (expires != null && expires.getTime() < System.currentTimeMillis()) {
+            return null;
+        }
+        java.util.Date created = entry.getCreated();
+        return new Ban(entry.getReason() == null ? "" : entry.getReason(), created == null ? 0 : created.getTime(),
+                entry.getSource() == null ? "" : entry.getSource(), expires == null ? 0 : expires.getTime(), byAddress);
+    }
+
+    /**
+     * The ban of a player name on the profile ban list. The list is searched by the name stored in each entry (without regard to
+     * upper and lower case), so a player who never joined this server and was banned with {@code /ban} is found too; the older
+     * name list is asked as a fallback. Entries that ran out are not bans any more.
+     */
+    @SuppressWarnings("deprecation")
+    private static BanEntry<?> findProfileBan(String name) {
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        for (BanEntry<?> entry : Bukkit.getBanList(BanList.Type.PROFILE).getBanEntries()) {
+            Object target = entry.getBanTarget();
+            String entryName = target instanceof org.bukkit.profile.PlayerProfile profile ? profile.getName() : String.valueOf(target);
+            if (entryName != null && entryName.equalsIgnoreCase(name) && toBan(entry, false) != null) {
+                return entry;
+            }
+        }
+        BanEntry<?> legacy = Bukkit.getBanList(BanList.Type.NAME).getBanEntry(name);
+        return legacy != null && toBan(legacy, false) != null ? legacy : null;
+    }
+
+    /** The address a player used the last time they joined ("" when the server never saw the name). */
+    private static String lastAddress(String name) {
+        dash.data.PlayerDataManager pdm = Dash.getPlayerDataManager();
+        if (pdm == null) {
+            return "";
+        }
+        dash.data.PlayerDataManager.PlayerInfo info = pdm.getPlayerInfo(name);
+        if (info == null || info.uuid() == null) {
+            return "";
+        }
+        java.util.List<dash.data.PlayerDataManager.SessionInfo> recent = pdm.getPlayerSessions(info.uuid(), 1);
+        return recent.isEmpty() || recent.get(0).ipAddress() == null ? "" : recent.get(0).ipAddress().replaceFirst("^/", "").replaceFirst(":\\d+$", "");
     }
 
     @Override
@@ -125,15 +167,22 @@ final class PaperCommunityPlatform implements CommunityPlatform, Listener {
     }
 
     @Override
-    @SuppressWarnings("deprecation")
+    @SuppressWarnings({"deprecation", "unchecked"})
     public boolean pardon(String name) {
         return onServerThread(() -> {
-            BanList<?> list = Bukkit.getBanList(BanList.Type.NAME);
-            if (!list.isBanned(name)) {
-                return false;
+            BanEntry<?> entry = findProfileBan(name);
+            if (entry != null) {
+                // remove by the target the entry itself names: this works for players who never joined this server
+                ((BanList<Object>) (BanList<?>) (entry.getBanTarget() instanceof org.bukkit.profile.PlayerProfile
+                        ? Bukkit.getBanList(BanList.Type.PROFILE) : Bukkit.getBanList(BanList.Type.NAME))).pardon(entry.getBanTarget());
+                return findProfileBan(name) == null;
             }
-            list.pardon(name);
-            return !list.isBanned(name);
+            String ip = lastAddress(name);
+            if (!ip.isEmpty() && Bukkit.getBanList(BanList.Type.IP).isBanned(ip)) {
+                Bukkit.getBanList(BanList.Type.IP).pardon(ip);
+                return !Bukkit.getBanList(BanList.Type.IP).isBanned(ip);
+            }
+            return false;
         }, false);
     }
 
@@ -183,13 +232,13 @@ final class PaperCommunityPlatform implements CommunityPlatform, Listener {
             if (result == PlayerLoginEvent.Result.KICK_WHITELIST) {
                 String line = Holder.whitelistHintLine();
                 if (line != null && !line.isBlank()) {
-                    event.kickMessage(Component.text(clean(line)));
+                    Compat.kickMessage(event, Component.text(clean(line)));
                 }
             } else if (result == PlayerLoginEvent.Result.KICK_BANNED) {
                 String line = Holder.appealHintLine();
                 if (line != null && !line.isBlank()) {
                     // the vanilla text (with its reason) stays exactly as it is; only a line is added
-                    event.kickMessage(event.kickMessage().append(Component.newline()).append(Component.newline()).append(Component.text(clean(line))));
+                    Compat.kickMessage(event, Compat.kickMessage(event).append(Component.newline()).append(Component.newline()).append(Component.text(clean(line))));
                 }
             }
         } catch (RuntimeException | LinkageError ex) {
@@ -207,16 +256,17 @@ final class PaperCommunityPlatform implements CommunityPlatform, Listener {
         Component text = LEGACY.deserialize(clean(line));
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (player.isOnline()) {
-                player.sendMessage(text);
+                Compat.send(player, text);
             }
         }, 40L);
     }
 
     private static String clean(String text) {
         StringBuilder out = new StringBuilder();
-        for (int i = 0; i < text.length() && out.length() < 200; i++) {
+        // Line breaks stay (kick screens and chat show several lines); other control characters and § go.
+        for (int i = 0; i < text.length() && out.length() < 600; i++) {
             char c = text.charAt(i);
-            out.append(Character.isISOControl(c) || c == '§' ? ' ' : c);
+            out.append(c == '\n' ? '\n' : Character.isISOControl(c) || c == '§' ? ' ' : c);
         }
         return out.toString();
     }

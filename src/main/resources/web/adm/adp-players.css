@@ -1,0 +1,139 @@
+/* Players list: player cards (online and offline), compact list mode, skin preview. */
+.adp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));gap:14px}
+.adp-pc{--ring:var(--scl);position:relative;display:flex;flex-direction:column;gap:12px;padding:18px 18px 14px;border-radius:30px;background:var(--scl);min-width:0;
+  transition:border-radius .35s var(--exp),background .2s,transform .35s var(--exp);animation:adp-rise .45s var(--exp) both;animation-delay:calc(var(--n,0)*28ms)}
+.adp-pc:hover,.adp-pc:focus-within{border-radius:34px;background:var(--scn);--ring:var(--scn)}
+.adp-pc[data-off] .adp-av{filter:saturate(.55)}
+.adp-pc[data-off] .adp-pc-top .adp-av-i{filter:grayscale(.35)}
+.adp-pc-top{display:flex;align-items:center;gap:14px;min-width:0}
+.adp-pc-face{border:0;padding:0;background:none;cursor:zoom-in;flex:none;border-radius:50%}
+.adp-pc-face:focus-visible{outline:3px solid var(--p);outline-offset:3px}
+.adp-pc-id{display:flex;flex-direction:column;min-width:0;flex:1;color:var(--on);text-decoration:none;border-radius:12px}
+.adp-pc-id:hover{color:var(--on)}
+.adp-pc-id b{font-size:18px;line-height:24px;font-weight:700;font-variation-settings:'wdth' 108;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adp-pc-id small{font-size:12.5px;line-height:18px;color:var(--onv);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adp-pc-badges{display:flex;gap:6px;flex-wrap:wrap;min-height:0}
+.adp-pc-badges:empty{display:none}
+
+/* ping with signal bars */
+.adp-ip{font:12px 'JetBrains Mono',monospace}
+
+/* offline stats */
+.adp-pc-stats{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:6px}
+.adp-pc-stats>div{padding:9px 12px;border-radius:16px;background:var(--bg);min-width:0}
+.adp-pc-stats b{display:block;font-size:15px;line-height:20px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adp-pc-stats small{display:block;font-size:11px;line-height:14px;color:var(--onv);letter-spacing:.2px}
+
+/* quick actions: always there, the labels come from the panel tooltips */
+.adp-pc-actions{display:flex;align-items:center;gap:6px;padding-top:2px}
+.adp-pc-actions form{display:contents}
+.adp-pc-actions .adp-ico{background:var(--bg)}
+.adp-pc:hover .adp-pc-actions .adp-ico{background:var(--sch)}
+.adp-pc-actions .adp-ico:hover{background:var(--sc2);color:var(--osc2)}
+.adp-pc-actions .adp-ico[data-tone=warn]:hover{background:var(--warnc);color:var(--onwarnc)}
+.adp-pc-actions .adp-ico[data-tone=err]:hover{background:var(--ec);color:var(--oec)}
+.adp-pc-actions .adp-ico[data-tone=ok]:hover{background:var(--okc);color:var(--onokc)}
+.adp-pc-actions .adp-ico[data-tone=on]{background:var(--sc2);color:var(--osc2)}
+
+/* selection: a round check on the player's face (no layout change: it overlaps the face), selection mode, bulk bar */
+.adp-pc-fw{position:relative;flex:none;display:inline-flex}
+.qb-ck{position:absolute;left:-7px;top:-7px;width:26px;height:26px;margin:0;cursor:pointer;z-index:3;display:grid;place-items:center;opacity:0;transform:scale(.6);transition:opacity .16s,transform .28s cubic-bezier(.34,1.56,.64,1);-webkit-tap-highlight-color:transparent}
+.qb-ck::before{content:"";position:absolute;inset:-9px}
+.qb-ck input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%;height:100%}
+.qb-box{width:26px;height:26px;border-radius:13px;box-sizing:border-box;display:grid;place-items:center;background:var(--sch);border:2px solid var(--ov);color:transparent;transition:background .18s,border-color .18s,color .18s,border-radius .22s;pointer-events:none;box-shadow:0 1px 3px rgb(0 0 0/.25)}
+.qb-box .material-symbols-rounded{font-size:18px;font-variation-settings:'wght' 700,'FILL' 0;transform:scale(.4);transition:transform .28s cubic-bezier(.34,1.56,.64,1)}
+.adp-pc:hover .qb-ck,.adp-pc:focus-within .qb-ck,.adp-selecting .qb-ck,.qb-ck:has(input:checked){opacity:1;transform:none}
+.qb-ck:hover .qb-box{border-color:var(--p)}
+.qb-ck:has(input:focus-visible) .qb-box{outline:3px solid var(--p);outline-offset:2px}
+.qb-ck:has(input:checked) .qb-box{background:var(--p);border-color:var(--p);color:var(--op);border-radius:9px}
+.qb-ck:has(input:checked) .qb-box .material-symbols-rounded{transform:none}
+.adp-pc[data-selected]{background:color-mix(in srgb,var(--p) 13%,var(--scl));box-shadow:inset 0 0 0 2px var(--p)}
+.adp-selecting .adp-pc{cursor:pointer;user-select:none}
+.adp-selecting .adp-pc-actions{opacity:.5;pointer-events:none}
+.adp-selecting .adp-pc-face{cursor:pointer}
+#adp-select[aria-pressed=true]{background:var(--p);color:var(--op);border-color:var(--p)}
+.qb-bar{position:fixed;bottom:18px;left:0;right:0;width:min(860px,calc(100vw - 150px));margin:0 auto;z-index:60;padding:8px 10px 8px 8px;border-radius:28px;background:var(--scn);box-shadow:0 8px 28px rgb(0 0 0/.35),inset 0 0 0 1px var(--ov);display:flex;flex-direction:column;gap:10px;animation:qbIn .32s cubic-bezier(.2,0,0,1)}
+.qb-bar[hidden]{display:none}
+.qb-bar[aria-busy]{opacity:.7;pointer-events:none}
+@keyframes qbIn{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:none}}
+.qb-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.qb-grow{flex:1 1 0}
+.qb-count{font-size:15px}.qb-count b{font-size:20px;font-weight:700;color:var(--p);margin-right:2px}
+.qb-hint{font-size:13px;color:var(--onv)}
+.qb-bar:not([data-empty="1"]) .qb-hint{display:none}
+.qb-bar[data-empty="1"] #qb-msg,.qb-bar[data-empty="1"] #qb-wl,.qb-bar[data-empty="1"] #qb-kick,.qb-bar[data-empty="1"] #qb-none{display:none}
+.qb-ico{width:40px;height:40px;border:0;border-radius:20px;background:transparent;color:var(--on);cursor:pointer;display:grid;place-items:center}
+.qb-ico:hover{background:var(--sc2)}
+.qb-btn{height:40px;padding:0 16px;border:0;border-radius:20px;display:inline-flex;align-items:center;gap:8px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;background:transparent;color:var(--p)}
+.qb-btn .material-symbols-rounded{font-size:20px}
+.qb-btn:hover{background:color-mix(in srgb,var(--p) 12%,transparent)}
+.qb-btn[data-kind=tonal]{background:var(--sc2);color:var(--osc2)}
+.qb-btn[data-kind=warn]{background:var(--er,#b3261e);color:#fff}
+.qb-btn:focus-visible,.qb-ico:focus-visible{outline:3px solid var(--p);outline-offset:2px}
+@media(max-width:900px){.qb-bar{width:calc(100vw - 24px)}}
+.adp-selecting{padding-bottom:120px}
+#adp-root .adp-bar .adp-search{flex:1 1 260px;min-width:220px;max-width:420px}
+@media(max-width:600px){.qb-bar{bottom:76px;border-radius:24px;width:calc(100vw - 16px);padding:6px}.qb-row{gap:2px;flex-wrap:nowrap}.qb-btn{padding:0;width:40px;justify-content:center}.qb-btn span:last-child{display:none}.qb-hint{display:none}.qb-count{font-size:13px;white-space:nowrap;padding:0 4px}.qb-count b{font-size:18px}}
+@media(hover:none){.qb-ck{opacity:1;transform:none}.qb-box{border-color:var(--onv)}}
+.adp-dense .qb-ck{left:-5px;top:-5px;width:22px;height:22px}.adp-dense .qb-box{width:22px;height:22px}
+.adp-pc-stats2{grid-template-columns:1fr 1fr}
+
+/* compact list */
+.adp-dense .adp-grid{grid-template-columns:1fr;gap:6px}
+.adp-dense .adp-pc{flex-direction:row;align-items:center;gap:14px;padding:8px 14px 8px 12px;border-radius:24px}
+.adp-dense .adp-pc:hover{border-radius:28px}
+.adp-dense .adp-pc-top{flex:1 1 300px}
+.adp-dense .adp-pc-top .adp-av{--sz:44px!important;--face:22px!important;width:44px;height:44px}
+.adp-dense .adp-pc-top .adp-av svg{width:44px;height:44px}
+.adp-dense .adp-pc-top .adp-av-dot{width:12px;height:12px;border-width:2px}
+.adp-dense .adp-pc-badges{flex:0 1 220px;justify-content:flex-start}
+.adp-dense .adp-pc-facts{flex:0 1 330px}
+.adp-dense .adp-pc-meta,.adp-dense .adp-pc-stats{display:none}
+.adp-dense .adp-pc[data-off] .adp-pc-stats{display:none}
+.adp-dense .adp-pc-actions{padding:0;flex:none}
+.adp-dense .adp-pc-actions .adp-grow{display:none}
+.adp-dense .adp-pc-top>.adp-ico{display:none}
+@media(max-width:1020px){.adp-dense .adp-pc{flex-wrap:wrap}.adp-dense .adp-pc-badges,.adp-dense .adp-pc-facts{flex:1 1 200px}}
+
+/* filter bar visibility by tab */
+.adp-pl[data-tab=online] [data-adp-for=offline],.adp-pl[data-tab=offline] [data-adp-for=online]{display:none!important}
+
+/* skin preview sheet */
+.adp-sheet-scrim{position:absolute;inset:0;background:rgba(0,0,0,.5);z-index:60;animation:m3fade .25s}
+.adp-sheet-wrap{position:absolute;inset:0;z-index:61;display:flex;align-items:center;justify-content:center;padding:24px;pointer-events:none}
+.adp-sheet{pointer-events:auto;width:100%;max-width:380px;background:var(--sch);color:var(--on);border-radius:36px;padding:22px;display:flex;flex-direction:column;align-items:center;gap:12px;
+  box-shadow:0 20px 60px rgba(0,0,0,.45);animation:m3pop .5s var(--exp)}
+.adp-sheet h3{margin:0;font-size:24px;font-weight:750;font-variation-settings:'wdth' 115}
+.adp-sheet canvas{cursor:grab;touch-action:none;border-radius:24px;background:var(--bg)}
+.adp-sheet-row{display:flex;gap:8px}
+
+#adp-empty{display:flex;flex-direction:column;align-items:center}
+#adp-empty[hidden]{display:none}
+
+@media(max-width:560px){.adp-pc{padding:16px 14px 12px}.adp-pc-actions{flex-wrap:wrap}.adp-grid{gap:10px}}
+.adp-span{grid-column:1/-1}
+
+/* phone: the header band shrinks to a title and a strip of stats, so the first player card is on the first screen */
+@media(max-width:560px){
+  #adp-root>.adp-hero{padding:14px 16px 12px;gap:10px;border-radius:30px 30px 30px 10px}
+  #adp-root>.adp-hero .adp-hero-badge,#adp-root>.adp-hero .adp-hero-text>p,#adp-root>.adp-hero .adp-faces,#adp-root>.adp-hero .adp-hero-art{display:none}
+  #adp-root>.adp-hero .adp-hero-text h2{font-size:24px;line-height:28px}
+  #adp-root>.adp-hero .adp-hero-actions{margin-top:8px}
+  #adp-root>.adp-hero .adp-tiles,#adp-root>.adp-hero .adp-tiles:has(.adp-tile:nth-child(5):last-child){display:flex;overflow-x:auto;gap:6px;scrollbar-width:none;margin:0 -4px;padding:0 4px}
+  #adp-root>.adp-hero .adp-tile{flex:0 0 auto;min-width:104px;padding:7px 12px}
+  #adp-root>.adp-hero .adp-tile b{font-size:17px;line-height:21px}
+}
+
+.qb-bar[data-empty="1"] #qb-all{padding:0 16px;width:auto}
+@media(max-width:600px){.qb-bar[data-empty="1"] #qb-all{width:auto;padding:0 12px}.qb-bar[data-empty="1"] #qb-all span:last-child{display:inline}.qb-bar[data-empty="1"] .qb-hint{display:inline;font-size:12px}}
+.qb-btn[data-kind=primary]{background:var(--p);color:var(--op)}
+.qb-scrim{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:70}
+.qb-dwrap{position:absolute;inset:0;z-index:71;display:flex;align-items:center;justify-content:center;padding:20px;pointer-events:none}
+.qb-dlg{pointer-events:auto;width:100%;max-width:420px;max-height:86vh;overflow:auto;background:var(--sch);color:var(--on);border-radius:28px;padding:22px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 60px rgb(0 0 0/.4)}
+.qb-dh{display:flex;align-items:center;gap:12px}.qb-dh b{font-size:20px;line-height:26px}.qb-dh .material-symbols-rounded{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--sc2);color:var(--osc2);font-size:24px;flex:none}
+.qb-dn{margin:0;font-size:14px;font-weight:600;color:var(--p)}
+.qb-names{font-size:13px;line-height:19px;color:var(--onv);overflow-wrap:anywhere}
+.qb-seg{display:flex;flex-direction:column;gap:6px}.qb-seg label{display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:16px;background:var(--bg);cursor:pointer;font-size:14px}.qb-seg label:has(input:checked){background:var(--sc2);color:var(--osc2);font-weight:600}
+.qb-fld{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--onv)}.qb-fld input,.qb-fld textarea{font:inherit;font-size:15px;color:var(--on);background:var(--bg);border:0;border-radius:14px;padding:12px 14px;box-shadow:inset 0 0 0 1px var(--ov);resize:vertical;min-width:0}
+.qb-fld input:focus,.qb-fld textarea:focus{outline:2px solid var(--p);outline-offset:1px}.qb-fld [aria-invalid]{box-shadow:inset 0 0 0 2px var(--e)}
+.qb-da{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}.qb-da .qb-btn{padding:0 20px;width:auto}.qb-da .qb-btn span:last-child{display:inline}

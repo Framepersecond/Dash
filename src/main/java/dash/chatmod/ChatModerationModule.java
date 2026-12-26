@@ -38,6 +38,11 @@ public final class ChatModerationModule implements FeatureModule {
     private volatile FeatureHost host;
     private volatile ChatConfig config = ChatConfig.defaults();
     private volatile RuleSet ruleSet = new RuleSet(List.of());
+    private volatile java.util.Map<String, PackLibrary.Pack> library = java.util.Map.of();
+    private volatile PackSet packSet = PackSet.empty();
+    private volatile Presets.Settings packSettings;
+    private volatile Path packDir;
+    private volatile long libraryAt;
     private volatile ChatStore store;
     private volatile ChatEngine engine;
     private volatile RuleStore ruleStore;
@@ -76,6 +81,22 @@ public final class ChatModerationModule implements FeatureModule {
 
     public RuleStore rules() {
         return ruleStore;
+    }
+
+    java.util.Map<String, PackLibrary.Pack> library() {
+        return library;
+    }
+
+    PackSet packSet() {
+        return packSet;
+    }
+
+    /** Reads the word packs again (the jar's and the files in the packs folder) and compiles the chosen ones. */
+    void reloadPacks() {
+        library = PackLibrary.load(packDir);
+        libraryAt = clock.getAsLong();
+        packSettings = Presets.read(config);
+        packSet = PackSet.build(library, packSettings);
     }
 
     RuleSet ruleSet() {
@@ -123,8 +144,16 @@ public final class ChatModerationModule implements FeatureModule {
         }
         this.store = opened;
         this.ruleStore = new RuleStore(dir);
+        this.packDir = dir.resolve("packs");
+        library = PackLibrary.load(packDir);
+        libraryAt = clock.getAsLong();
         reload();
         ChatEngine created = new ChatEngine(() -> config, () -> ruleSet, clock, new EngineSink());
+        created.setPacks(() -> packSet);
+        created.setNames(() -> {
+            ChatPlatform p = platform();
+            return p == null ? List.of() : p.onlineNames();
+        });
         long now = clock.getAsLong();
         created.load(opened.activeMutes(now), opened.automaticMuteTimes(now - config.ladderMemoryMillis()));
         this.engine = created;
@@ -165,6 +194,11 @@ public final class ChatModerationModule implements FeatureModule {
         }
         RuleStore rs = ruleStore;
         ruleSet = new RuleSet(rs == null ? List.of() : rs.list());
+        Presets.Settings chosen = Presets.read(config);
+        if (packSettings == null || !chosen.equals(packSettings)) {
+            packSettings = chosen;
+            packSet = PackSet.build(library, chosen);
+        }
     }
 
     private void maintenance(FeatureHost h) {
@@ -174,6 +208,9 @@ public final class ChatModerationModule implements FeatureModule {
             e.cleanup();
         }
         long now = clock.getAsLong();
+        if (now - libraryAt > 3_600_000L) {
+            reloadPacks(); // picks up a pack file that was dropped into the packs folder
+        }
         ChatStore s = store;
         if (s != null && now - lastRetention > 3_600_000L) {
             lastRetention = now;
@@ -299,6 +336,7 @@ public final class ChatModerationModule implements FeatureModule {
                 Route.post(PAGE + "/rule-delete", WRITE, this::ruleDelete),
                 Route.post(PAGE + "/test", WRITE, r -> ChatUi.testPage(this, r)),
                 Route.post(PAGE + "/settings", WRITE, this::settings),
+                Route.post(PAGE + "/presets", WRITE, this::presets),
                 Route.post(PAGE + "/act", WRITE, this::act));
     }
 
@@ -464,6 +502,45 @@ public final class ChatModerationModule implements FeatureModule {
         host.audit("CHAT_MOD_SETTINGS", "ladder=" + config.get("ladder") + " link_protection=" + config.bool("link.enabled") + " ip_mode=" + config.get("ip-mode")
                 + " log_days=" + config.integer("log-days"), r.user(), r.clientIp());
         return back("settings", "saved", false);
+    }
+
+    /** The chosen preset from the form of the presets page. */
+    Presets.Settings proposedPresets(FeatureRequest r) {
+        StringBuilder langs = new StringBuilder();
+        for (String code : PackLibrary.LANGUAGES.keySet()) {
+            if (r.form("lang_" + code) != null) {
+                langs.append(langs.length() == 0 ? "" : ",").append(code);
+            }
+        }
+        StringBuilder off = new StringBuilder();
+        for (Presets.Category c : Presets.Category.values()) {
+            if (r.form("cat_" + c.key()) == null) {
+                off.append(off.length() == 0 ? "" : ",").append(c.key());
+            }
+        }
+        String allow = r.form("allow") == null ? "" : r.form("allow");
+        return Presets.parse(langs.toString(), r.form("age"), r.form("strictness"), off.toString(), allow.length() > 1500 ? allow.substring(0, 1500) : allow);
+    }
+
+    private FeatureResponse presets(FeatureRequest r) {
+        if (limited(r.user(), "presets", 30)) {
+            return back("presets", "toofast", true);
+        }
+        Presets.Settings chosen = proposedPresets(r);
+        if (!"save".equals(r.form("step"))) {
+            return ChatUi.presetsPage(this, r, chosen);
+        }
+        for (java.util.Map.Entry<String, String> e : Presets.toConfig(chosen).entrySet()) {
+            host.configSet(ChatConfig.PREFIX + e.getKey(), e.getValue());
+        }
+        String allow = r.form("allow") == null ? "" : r.form("allow");
+        ChatConfig.Def allowDef = ChatConfig.def("preset.allow");
+        host.configSet(ChatConfig.PREFIX + "preset.allow", ChatConfig.sanitize(allowDef, allow.length() > 1500 ? allow.substring(0, 1500) : allow));
+        reload();
+        reloadPacks();
+        host.audit("CHAT_MOD_PRESETS", "languages=" + String.join(",", chosen.languages()) + " age=" + (chosen.age() == 0 ? "off" : chosen.age()) + " strictness="
+                + chosen.strictness().key() + " categories_off=" + chosen.disabled().size() + " words_active=" + packSet.termCount(), r.user(), r.clientIp());
+        return back("presets", "presets", false);
     }
 
     /** Staff actions on one player: warn, mute, unmute, kick, ban. */

@@ -1,0 +1,9 @@
+.cm-addr { display: flex; flex-direction: column; gap: 8px; }
+.cm-addr-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cm-addr-line code { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; padding: 12px 16px; border-radius: 16px; background: var(--bg); font-size: 15px; }
+.cm-addr-none { font-size: 14px; color: var(--onv); }
+.cm-addr-result { min-height: 20px; font-size: 14px; line-height: 20px; color: var(--onv); }
+.cm-addr-result.is-ok { color: var(--ok-text, #1b6c3a); font-weight: 600; }
+.cm-addr-result.is-bad { color: var(--ec-text, #ba1a1a); font-weight: 600; }
+[data-theme="dark"] .cm-addr-result.is-ok { --ok-text: #8fd9a3; }
+[data-theme="dark"] .cm-addr-result.is-bad { --ec-text: #ffb4ab; }

@@ -1,5 +1,5 @@
 name: Dash
-version: '5.0.0'
+version: '5.1.0'
 main: dash.Dash
 api-version: '1.21'
 author: Frxme
@@ -8,7 +8,7 @@ softdepend: [CoreProtect]
 commands:
   dash:
     description: Dash admin commands
-    usage: '/dash ticket | /dash report [player] | /dash ui | /dash register [user] [rank] | /dash update'
+    usage: '/dash (the hub) | /dash help | /dash tickets | /dash whitelist | /dash appeals | /dash status | /dash players | /dash updates | /dash backup | /dash switch | /dash announce | /dash gamerule | /dash audit | /dash security | /dash panel | /dash ticket | /dash report [player] | /dash ui | /dash register [user] [rank] | /dash update'
 permissions:
   dash.register:
     description: Allows generating web registration codes

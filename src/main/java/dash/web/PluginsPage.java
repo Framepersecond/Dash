@@ -3,6 +3,8 @@ package dash.web;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 
+import dash.web.adp.AdpUi;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -14,13 +16,26 @@ public class PluginsPage {
 
     /** Platform-neutral view of an installed plugin. */
     private record Item(String name, String version, String author, String description, boolean enabled, String jar,
-                        boolean toggleable, String disabledNote) {
+                        boolean toggleable, String disabledNote, List<String> needs, List<String> optional, String update) {
     }
 
     private static List<Item> items() {
         List<Item> list = new ArrayList<>();
         Plugin[] plugins = Bukkit.getPluginManager().getPlugins();
         Arrays.sort(plugins, Comparator.comparing(p -> p.getName().toLowerCase(Locale.ROOT)));
+        java.util.Map<String, String> updates = new java.util.HashMap<>();
+        try {
+            dash.update.UpdateService service = dash.update.UpdateService.current();
+            if (service != null && service.discovery() != null) {
+                for (dash.update.UpdateModels.Row row : service.discovery().rows()) {
+                    if (row.status() == dash.update.UpdateModels.Status.UPDATE && row.latest() != null) {
+                        updates.put(row.plugin().name().toLowerCase(Locale.ROOT), row.latest().versionNumber());
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // the update hint is optional
+        }
         for (Plugin plugin : plugins) {
             String description = plugin.getDescription().getDescription();
             List<String> authors = plugin.getDescription().getAuthors();
@@ -28,66 +43,104 @@ public class PluginsPage {
             list.add(new Item(plugin.getName(), plugin.getDescription().getVersion(),
                     authors == null || authors.isEmpty() ? "" : String.join(", ", authors),
                     description == null || description.isBlank() ? "No description available." : description.trim(),
-                    plugin.isEnabled(), getPluginJarFileName(plugin), !self, "Disabled · re-enables on restart"));
+                    plugin.isEnabled(), getPluginJarFileName(plugin), !self, "Disabled · re-enables on restart",
+                    List.copyOf(plugin.getDescription().getDepend()), List.copyOf(plugin.getDescription().getSoftDepend()),
+                    updates.get(plugin.getName().toLowerCase(Locale.ROOT))));
         }
         return list;
+    }
+
+    private static String depChips(String label, String icon, List<String> names, java.util.Set<String> running, String missingTone) {
+        if (names.isEmpty()) {
+            return "";
+        }
+        StringBuilder b = new StringBuilder("<div class=\"adp-pl-deps\"><span class=\"adp-pl-dl\">").append(M3.esc(label)).append("</span>");
+        for (String n : names) {
+            boolean ok = running.contains(n.toLowerCase(Locale.ROOT));
+            b.append("<span class=\"adp-chip\" data-tone=\"").append(ok ? "ok" : missingTone).append("\"").append(ok ? "" : " title=\"Not installed or not running\"").append("><span class=\"material-symbols-rounded\">")
+                    .append(ok ? icon : "link_off").append("</span><span>").append(M3.esc(n)).append("</span></span>");
+        }
+        return b.append("</div>").toString();
     }
 
     public static String render() {
         boolean canManage = HtmlTemplate.can("dash.web.plugins.manage");
         List<Item> items = items();
         int enabledCount = 0;
-        for (Item item : items) if (item.enabled()) enabledCount++;
+        int updateCount = 0;
+        java.util.Set<String> running = new java.util.HashSet<>();
+        for (Item item : items) {
+            if (item.enabled()) {
+                enabledCount++;
+                running.add(item.name().toLowerCase(Locale.ROOT));
+            }
+            if (item.update() != null) {
+                updateCount++;
+            }
+        }
         String word = HtmlTemplate.PLUGIN_WORD.toLowerCase(Locale.ROOT);
         String words = HtmlTemplate.PLUGINS_WORD.toLowerCase(Locale.ROOT);
 
-        StringBuilder html = new StringBuilder(20_000);
-        html.append("<div data-screen-label=\"Plugins\" style=\"display:flex;flex-direction:column;gap:16px\">")
-                .append("<div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\">")
+        StringBuilder html = new StringBuilder(24_000);
+        html.append(AdpUi.styles("adp-plugins.css")).append("<div class=\"adp\" data-screen-label=\"Plugins\">")
+                .append(AdpUi.hero("primary", "extension", "Installed " + words,
+                        M3.esc(enabledCount + " of " + items.size() + " " + words + " are running on this server."), null, null,
+                        AdpUi.tile("check_circle", String.valueOf(enabledCount), "Enabled", null)
+                                + AdpUi.tile("pause_circle", String.valueOf(items.size() - enabledCount), "Disabled", null)
+                                + AdpUi.tile("system_update_alt", String.valueOf(updateCount), "Updates", null)))
+                .append("<div class=\"adp-bar adp-pl-bar\">")
                 .append(M3.segLinks(new String[][]{{"/plugins", "extension", "Installed"}, {"/plugin-browser", "travel_explore", "Discover"}}, "/plugins"))
-                .append("<span style=\"flex:1\"></span>")
-                .append(M3.chip(enabledCount + "/" + items.size() + " enabled", "ok"))
-                .append("<label class=\"m3-grow-m\" style=\"display:flex;align-items:center;gap:8px;height:48px;padding:0 16px;border-radius:24px;border:1px solid var(--ol);flex:1 1 220px;max-width:320px;min-width:0;color:var(--onv);box-sizing:border-box\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\" style=\"font-size:20px\">search</span>")
-                .append("<input id=\"pg-q\" type=\"search\" autocomplete=\"off\" aria-label=\"Search ").append(words).append("\" placeholder=\"Search ").append(words).append("…\" style=\"border:0;background:none;outline:none;color:var(--on);font-size:15px;flex:1;min-width:0;padding:0;box-shadow:none\"></label>");
+                .append("<div class=\"adp-chips\" role=\"group\" aria-label=\"State\"><button type=\"button\" class=\"adp-fchip\" data-pf=\"all\" aria-pressed=\"true\">All</button>")
+                .append("<button type=\"button\" class=\"adp-fchip\" data-pf=\"on\" aria-pressed=\"false\">Enabled</button><button type=\"button\" class=\"adp-fchip\" data-pf=\"off\" aria-pressed=\"false\">Disabled</button>")
+                .append(updateCount > 0 ? "<button type=\"button\" class=\"adp-fchip\" data-pf=\"update\" aria-pressed=\"false\">Updates</button>" : "").append("</div>")
+                .append("<span class=\"adp-grow\"></span>")
+                .append("<label class=\"adp-search\">").append(AdpUi.icon("search")).append("<input id=\"pg-q\" type=\"search\" autocomplete=\"off\" aria-label=\"Search ").append(words).append("\" placeholder=\"Search ").append(words).append("…\"></label>");
         if (canManage) {
-            html.append("<label class=\"m3b m3-grow-m\" style=\"height:48px;padding:0 20px;justify-content:center;border:0;border-radius:16px;background:var(--pc);color:var(--opc);font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer;white-space:nowrap\" style-hover=\"border-radius:24px\"><input type=\"file\" id=\"plugin-upload\" accept=\".jar\" class=\"m3-sr-focus\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">upload</span>Upload ")
-                    .append(word).append("</label>");
+            html.append("<label class=\"adp-btn m3b\" data-kind=\"filled\">").append(AdpUi.icon("upload")).append("<input id=\"plugin-upload\" type=\"file\" accept=\".jar\" class=\"m3-sr-focus\"><span>Upload ").append(word).append("</span></label>");
         }
-        html.append("</div><div id=\"pg-grid\" style=\"display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px\">");
+        html.append("</div><div id=\"pg-grid\" class=\"adp-pl-grid\">");
         for (int i = 0; i < items.size(); i++) {
             Item p = items.get(i);
             boolean on = p.enabled();
             String safe = M3.esc(p.name());
-            html.append("<article data-pg=\"").append(M3.esc((p.name() + " " + p.description()).toLowerCase(Locale.ROOT)))
-                    .append("\" style=\"background:var(--scl);border-radius:28px;padding:18px;display:flex;flex-direction:column;gap:12px;opacity:").append(on ? "1" : ".78").append(";transition:opacity .2s\">")
-                    .append("<div style=\"display:flex;align-items:flex-start;gap:14px\">")
-                    .append(M3.shapeIcon(i + 1, 48, on ? "var(--okc)" : "var(--ec)", on ? "var(--onokc)" : "var(--oec)", "extension", 0, true))
-                    .append("<div style=\"flex:1;min-width:0\"><div style=\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\"><h2 style=\"margin:0;font-size:17px;line-height:24px;font-weight:650;overflow-wrap:anywhere\">").append(safe)
-                    .append("</h2><span style=\"height:22px;padding:0 8px;border-radius:8px;background:var(--sch);color:var(--onv);font:500 12px/22px 'JetBrains Mono',monospace;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\">v")
-                    .append(M3.esc(p.version())).append("</span></div><div style=\"font-size:13px;color:var(--onv)\">").append(p.author().isEmpty() ? "Unknown author" : "by " + M3.esc(p.author())).append("</div></div>");
-            if (canManage && p.toggleable()) {
-                html.append(M3.actionForm(on ? "plugin_disable" : "plugin_enable", "data-toast=\"" + safe + (on ? " disabled" : " enabled") + "\"",
-                        M3.switchButton(on, "Toggle " + p.name(), "data-m3-nobusy", true), "plugin", p.name()));
-            } else {
-                html.append(M3.switchButton(on, p.toggleable() ? "Toggle " + p.name() : p.name() + " cannot be disabled from its own panel", "disabled", false));
+            String state = p.update() != null ? "update" : on ? "on" : "off";
+            html.append("<article class=\"adp-pl\" data-on=\"").append(on ? "1" : "0").append("\" data-update=\"").append(p.update() != null ? "1" : "0")
+                    .append("\" data-pg=\"").append(M3.esc((p.name() + " " + p.description()).toLowerCase(Locale.ROOT))).append("\">")
+                    .append("<div class=\"adp-pl-head\">").append(M3.shapeIcon(i + 1, 52, on ? "var(--okc)" : "var(--ec)", on ? "var(--onokc)" : "var(--oec)", "extension", 0, true))
+                    .append("<div class=\"adp-pl-t\"><h2>").append(safe).append("</h2><div class=\"adp-pl-sub\"><code>v").append(M3.esc(p.version())).append("</code><span>")
+                    .append(p.author().isEmpty() ? "Unknown author" : "by " + M3.esc(p.author())).append("</span></div></div></div>")
+                    .append("<div class=\"adp-pl-chips\">").append(AdpUi.chip(on ? "Enabled" : "Disabled", on ? "ok" : "neutral", on ? "check_circle" : "pause_circle"));
+            if (p.update() != null) {
+                html.append("<a href=\"/plugin-updates\" class=\"adp-chip\" data-tone=\"warn\"><span class=\"material-symbols-rounded\">system_update_alt</span><span>Update to ").append(M3.esc(p.update())).append("</span></a>");
             }
-            html.append("</div><p style=\"margin:0;font-size:14px;line-height:20px;color:var(--onv);text-wrap:pretty;overflow-wrap:anywhere\">").append(M3.esc(shorten(p.description(), 160))).append("</p>")
-                    .append("<div style=\"display:flex;align-items:center;gap:8px;margin-top:auto\"><span style=\"font-size:12px;font-weight:600;color:").append(on ? "var(--ok)" : "var(--e)").append("\">")
-                    .append(on ? "Enabled" : M3.esc(p.disabledNote())).append("</span>").append(p.toggleable() ? "" : "<span style=\"font-size:12px;color:var(--onv)\">· Required by this panel</span>").append("<span style=\"flex:1\"></span>");
+            if (!p.toggleable()) {
+                html.append(AdpUi.chip("Required by this panel", "info", "lock"));
+            }
+            html.append("</div><p class=\"adp-pl-d\">").append(M3.esc(shorten(p.description(), 160))).append("</p>")
+                    .append(depChips("Needs", "link", p.needs(), running, "err")).append(depChips("Works with", "add_link", p.optional(), running, ""))
+                    .append("<div class=\"adp-pl-foot\">");
+            if (canManage && p.toggleable()) {
+                html.append("<label class=\"adp-pl-sw\">").append(M3.actionForm(on ? "plugin_disable" : "plugin_enable", "data-toast=\"" + safe + (on ? " disabled" : " enabled") + "\"",
+                        M3.switchButton(on, "Toggle " + p.name(), "data-m3-nobusy", true), "plugin", p.name())).append("<span>").append(on ? "Running" : M3.esc(p.disabledNote())).append("</span></label>");
+            } else {
+                html.append("<span class=\"adp-pl-sw\">").append(M3.switchButton(on, p.toggleable() ? "Toggle " + p.name() : p.name() + " cannot be disabled from its own panel", "disabled", false))
+                        .append("<span>").append(on ? "Running" : M3.esc(p.disabledNote())).append("</span></span>");
+            }
+            html.append("<span class=\"adp-grow\"></span>");
             if (canManage && p.jar() != null && !p.jar().isBlank()) {
                 html.append(M3.actionForm("plugin_delete", M3.confirm("delete", "Delete " + p.name() + "?",
                                 "The " + word + " jar is removed from /" + words + ". A restart is required to unload it.", "Delete file", true)
                                 + " data-toast=\"" + safe + " jar deleted — restart to apply\"",
-                        "<button type=\"submit\" style=\"height:48px;padding:0 16px;border:0;border-radius:24px;background:transparent;color:var(--e);font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;cursor:pointer\" style-hover=\"background:var(--ec);color:var(--oec)\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\" style=\"font-size:18px\">delete</span>Delete file</button>",
+                        "<button type=\"submit\" class=\"adp-ico\" data-tone=\"err\" title=\"Delete file\" aria-label=\"Delete file of " + safe + "\" data-m3-nobusy>" + AdpUi.icon("delete") + "</button>",
                         "plugin", p.name(), "plugin_file", p.jar()));
             }
             html.append("</div></article>");
         }
-        html.append("</div><div id=\"pg-empty\" role=\"status\" style=\"display:none;padding:48px;text-align:center;color:var(--onv);background:var(--scl);border-radius:28px\"></div></div>");
-        html.append("<script>(function(){var q=document.getElementById('pg-q'),empty=document.getElementById('pg-empty');\n")
+        html.append("</div><div id=\"pg-empty\" role=\"status\" hidden>").append(AdpUi.empty("search_off", "Nothing matches", "Try another name or clear the filter.", null)).append("</div></div>");
+        html.append("<script>(function(){var q=document.getElementById('pg-q'),empty=document.getElementById('pg-empty'),mode='all';\n")
                 .append("try{var init=new URLSearchParams(location.search).get('q');if(init)q.value=init;}catch(_){}\n")
-                .append("function apply(){var t=q.value.trim().toLowerCase(),n=0;[].forEach.call(document.querySelectorAll('#pg-grid>[data-pg]'),function(c){var m=!t||c.getAttribute('data-pg').indexOf(t)>=0,was=c.style.display==='none';c.style.display=m?'':'none';if(m){n++;if(was&&c.animate&&!m3.reduced())c.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:200,easing:m3.STD});}});empty.style.display=n?'none':'block';empty.textContent='No ")
-                .append(words).append(" match \\u201c'+q.value.trim()+'\\u201d.';}\n")
+                .append("function apply(){var t=q.value.trim().toLowerCase(),n=0;[].forEach.call(document.querySelectorAll('#pg-grid>[data-pg]'),function(c){var st=mode==='all'||(mode==='on'&&c.dataset.on==='1')||(mode==='off'&&c.dataset.on==='0')||(mode==='update'&&c.dataset.update==='1');var m=st&&(!t||c.getAttribute('data-pg').indexOf(t)>=0),was=c.style.display==='none';c.style.display=m?'':'none';if(m){n++;if(was&&c.animate&&!m3.reduced())c.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:200,easing:m3.STD});}});empty.hidden=!!n;}\n")
+                .append("[].forEach.call(document.querySelectorAll('[data-pf]'),function(b){b.addEventListener('click',function(){mode=b.dataset.pf;[].forEach.call(document.querySelectorAll('[data-pf]'),function(x){x.setAttribute('aria-pressed',String(x===b));});apply();});});\n")
                 .append("q.addEventListener('input',apply);apply();\n");
         if (canManage) {
             html.append("var up=document.getElementById('plugin-upload');up.addEventListener('change',function(){var f=up.files[0];up.value='';if(!f)return;if(!/\\.jar$/i.test(f.name)){m3.toast('Only .jar files can be installed',{error:true});return;}\n")

@@ -104,7 +104,7 @@
       }
       return;
     }
-    if (node.nodeType !== 1 || SKIP[node.nodeName] || node.hasAttribute('data-i18n-skip')) return;
+    if (node.nodeType !== 1 || (SKIP[node.nodeName] && node.nodeName !== 'TEXTAREA') || node.hasAttribute('data-i18n-skip')) return;
     if (node.classList && node.classList.contains('material-symbols-rounded')) return;
     for (var i = 0; i < ATTRS.length; i++) {
       var a = ATTRS[i];
@@ -117,6 +117,7 @@
       var nvv = tr(node.value);
       if (nvv !== node.value) node.value = nvv;
     }
+    if (node.nodeName === 'TEXTAREA') return;   // its placeholder is ours, its text belongs to the user
     var c = node.childNodes;
     for (var k = 0; k < c.length; k++) walk(c[k]);
   }

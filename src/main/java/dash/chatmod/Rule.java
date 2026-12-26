@@ -17,8 +17,8 @@ public record Rule(String id, Kind kind, String pattern, Action action, int mute
     /** WORD = whole word (also stretched, leet and spaced out), CONTAINS = inside any text, REGEX = expression on the light text. */
     public enum Kind { WORD, CONTAINS, REGEX }
 
-    /** Ordered by strength: the strongest action of all hits wins. */
-    public enum Action { NOTIFY, WARN, REPLACE, BLOCK, MUTE }
+    /** Ordered by strength: the strongest action of all hits wins. LOG only writes the message log (used by presets). */
+    public enum Action { LOG, NOTIFY, WARN, REPLACE, BLOCK, MUTE }
 
     public static final int MAX_PATTERN = 120;
     private static final Pattern ID = Pattern.compile("[a-z0-9]{3,12}");

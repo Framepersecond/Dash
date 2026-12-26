@@ -53,7 +53,14 @@ public final class LegacyAiCleanup {
 
     /** The audit detail for a removal. */
     public static String auditDetail(List<String> removed) {
+        return auditDetail(removed, Path.of("plugins", "Dash"));
+    }
+
+    /** As above, naming the panel data folder of this server ("plugins/Dash" on Paper). */
+    public static String auditDetail(List<String> removed, Path dataDir) {
+        Path parent = dataDir.getParent();
+        String folder = (parent == null || parent.getFileName() == null ? "" : parent.getFileName() + "/") + dataDir.getFileName();
         return "The internal Dash AI was removed. Deleted the stored provider key files: " + String.join(", ", removed)
-                + ". The old conversation database plugins/Dash/ai/ai-agent.db is no longer used and can be deleted by hand.";
+                + ". The old conversation database " + folder + "/ai/ai-agent.db is no longer used and can be deleted by hand.";
     }
 }

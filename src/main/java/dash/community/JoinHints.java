@@ -11,7 +11,10 @@ import dash.feature.PublicSite;
 public final class JoinHints {
     public static final String DEFAULT_WHITELIST = "You are not whitelisted. Apply at {url}";
     public static final String DEFAULT_APPEAL = "Appeal this ban at {url}";
-    static final int MAX = 240;
+    static final int MAX = 480;
+    /** Longest stored template and most lines of a hint (the kick screen shows several lines). */
+    public static final int MAX_TEMPLATE = 400;
+    public static final int MAX_LINES = 6;
 
     private JoinHints() {
     }
@@ -22,7 +25,7 @@ public final class JoinHints {
         return url != null && (url.startsWith("http://") || url.startsWith("https://")) ? url : "";
     }
 
-    /** The finished line, or null for "say nothing". {@code {url}} in the template is replaced; without it the URL is appended. */
+    /** The finished text (line breaks of the template kept), or null for "say nothing". {@code {url}} in the template is replaced; without it the URL is appended. */
     public static String line(boolean on, String template, String fallback, String url) {
         if (!on || url == null || !(url.startsWith("http://") || url.startsWith("https://")) || url.length() > 200) {
             return null;
@@ -37,7 +40,7 @@ public final class JoinHints {
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < raw.length() && b.length() < 400; i++) {
             char c = raw.charAt(i);
-            b.append(Character.isISOControl(c) || c == '§' ? ' ' : c);
+            b.append(c == '\n' ? '\n' : Character.isISOControl(c) || c == '§' ? ' ' : c);
         }
         return b.toString();
     }

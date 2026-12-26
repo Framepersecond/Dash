@@ -107,7 +107,7 @@ public class StatsCollector {
         double mspt = 0.0;
 
         try {
-            double[] tpsArray = Bukkit.getTPS();
+            double[] tpsArray = Compat.tps();
             if (tpsArray != null && tpsArray.length > 0) {
                 tps = Math.min(tpsArray[0], 20.0);
             }
@@ -115,7 +115,7 @@ public class StatsCollector {
         }
 
         try {
-            mspt = Bukkit.getAverageTickTime();
+            mspt = Compat.mspt();
         } catch (Throwable ignored) {
             mspt = tps > 0 ? 1000.0 / tps : 50.0;
         }

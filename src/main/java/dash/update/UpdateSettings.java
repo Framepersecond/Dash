@@ -31,6 +31,32 @@ public record UpdateSettings(int checkIntervalHours, boolean notifyNew, boolean 
     public static final String KEY_TEST_MODRINTH = PREFIX + "test-modrinth-base";
     public static final String KEY_TEST_GITHUB = PREFIX + "test-github-base";
     public static final String KEY_RESTART = PREFIX + "restart-mode";
+    /** Plugins whose updates may be installed without the isolated test boot (names, comma separated). */
+    public static final String KEY_TRUSTED = PREFIX + "trusted";
+    /** Skip the test boot for every plugin (off by default). */
+    public static final String KEY_TRUST_ALL = PREFIX + "trust-all";
+
+    /** The plugins marked as trusted (install directly, skip the test). */
+    public static List<String> trusted(FeatureHost h) {
+        return parseList(h.configString(KEY_TRUSTED, ""));
+    }
+
+    public static boolean trustAll(FeatureHost h) {
+        return h.configBoolean(KEY_TRUST_ALL, false);
+    }
+
+    /** Whether updates of {@code plugin} may skip the test boot (global switch or the plugin is on the trusted list). */
+    public static boolean isTrusted(FeatureHost h, String plugin) {
+        if (trustAll(h)) {
+            return true;
+        }
+        for (String t : trusted(h)) {
+            if (t.equalsIgnoreCase(plugin)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     public static UpdateSettings read(FeatureHost h) {
         return new UpdateSettings(

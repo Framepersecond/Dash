@@ -624,7 +624,7 @@ final class GdprTest {
             check(overview2.contains("&lt;b&gt;sar&lt;/b&gt;") && !overview2.contains("<b>sar</b>"), "reasons are escaped in the request log");
             // preview page
             FeatureResponse preview = OpsTestKit.call(env.gdpr, "POST", "/gdpr/erase-preview", Map.of(), form("player", NAME, "reason", "gone"));
-            check(preview.body().contains("This will delete") && preview.body().contains("ERASE " + NAME) && preview.body().contains("name=\"digest\"") && preview.body().contains("Nothing was changed")
+            check(preview.body().contains("Rows to delete: ") && preview.body().contains("ERASE " + NAME) && preview.body().contains("name=\"digest\"") && preview.body().contains("Nothing was changed")
                     && preview.body().contains("legitimate interest"), "preview page with the sentence, the typed phrase and the kept rows with reasons");
             String digest = java.util.regex.Pattern.compile("name=\"digest\" value=\"([0-9a-f]{32})\"").matcher(preview.body()).results().findFirst().get().group(1);
             check(service.summary(subject).total() > 0 && env.host.audited("GDPR_ERASE_PREVIEW"), "preview changed nothing");

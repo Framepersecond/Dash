@@ -62,6 +62,13 @@ public final class FeatureFlags {
         return !Set.of("/plugin-browser", "/permissions", "/scheduled-tasks").contains(page);
     }
 
+    /** The page selection of the first setup or of the settings page: minimal, normal or full. */
+    public static String setupProfile() {
+        Dash dash = Dash.getInstance();
+        String profile = dash == null ? "full" : normalize(dash.getConfig().getString("setup.profile", "full"));
+        return List.of("minimal", "normal").contains(profile) ? profile : "full";
+    }
+
     public static String featureForPath(String path) {
         if (path == null) return null;
         if (path.startsWith("/api/guardian")) return "guardian";

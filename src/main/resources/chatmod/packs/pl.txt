@@ -1,0 +1,924 @@
+# Dash chat moderation word pack: Polish. Accents (ą ę ś ć ń ó ź ż) are folded automatically.
+version: 1
+lang: pl
+name: Polski
+
+[mild:1]
+cholera
+cholerny
+cholerna
+psiakrew
+głupi
+glupi
+głupia
+glupia
+głupek
+glupek
+idiota
+idioci
+debil
+debile
+dureń
+duren
+palant
+palanty
+kretyn
+kretynka
+kretyni
+ciamajda
+fajtłapa
+fajtlapa
+zamknij mordę
+zamknij morde
+spieprzaj
+frajer
+frajerzy
+łajza
+lajza
+
+[mild:2]
+gówno
+gowno
+gówniany
+gowniany
+gówniarz
+gowniarz
+dupa
+dupek
+dupki
+dupku
+skurwiel
+skurwysyn
+skurwysyny
+skurczybyk
+sukinsyn
+sukinsyny
+chuj
+chuje
+chujowy
+chujowa
+chujowe
+kurwa
+kurwy
+kurwa mać
+kurwa mac
+pierdol się
+pierdol sie
+pierdolić
+pierdolic
+pierdolę
+pierdole
+pierdolony
+pierdolona
+pierdolone
+jebany
+jebana
+jebane
+jebać
+jebac
+jebnięty
+jebniety
+spierdalaj
+spierdalać
+spierdalac
+odpierdol się
+odpierdol sie
+wypierdalaj
+zasrany
+zasrana
+zasrane
+zjeb
+zjebany
+zjebana
+zjebane
+spadaj
+zamknij się
+pieprzyć
+gnój
+
+[strong:1]
+kurwa
+kurwy
+kurwiszon
+kurwiszony
+kurewka
+szmata
+szmaty
+szmato
+dziwka
+dziwki
+dziwko
+pizda
+pizdy
+pizdo
+pizdą
+cipa
+cipy
+cipo
+fiut
+fiuty
+fiucie
+kutas
+kutasy
+kutasie
+chuj ci w dupę
+chuj ci w dupe
+chuj ci w oko
+chuj ci w ryj
+dojebać
+dojebac
+rozjebać
+rozjebac
+wyjebać
+wyjebac
+pojeb
+pojeby
+pojebany
+pojebana
+pojebane
+ciota
+cioty
+cioto
+pedał
+pedal
+pedały
+pedaly
+pedale
+pierdol
+suka
+ty chuju
+ty kurwo
+
+[strong:2]
+pierdol się w dupę
+pierdol sie w dupe
+pierdol się w dupe
+jebać cię
+jebac cie
+jebię cię
+jebie cie
+jeb się
+jeb sie
+jebnij się
+jebnij sie
+ssij mi chuja
+ssij chuja
+ssij mi
+possij mi chuja
+possij mi
+wal konia
+walić konia
+walic konia
+idź w chuj
+idz w chuj
+pójdź w chuj
+pojdz w chuj
+idź się jebać
+idz sie jebac
+idź się pierdolić
+idz sie pierdolic
+twoja matka to kurwa
+twoja stara to kurwa
+twoja stara
+twoja mać
+twoja mac
+matka kurwa
+twoja siostra to kurwa
+jebał cię pies
+jebal cie pies
+jebał cię
+jebal cie
+jebał pies
+jebal pies
+
+[strong:3]
+twoja matka to dziwka
+twoja stara to dziwka
+twoja matka to szmata
+twoja stara to szmata
+twoja matka to dupa
+twoja siostra to dziwka
+twoja siostra to szmata
+jebał pies twoją matkę
+jebal pies twoja matke
+jebał pies twoją starą
+jebal pies twoja stara
+
+[sexual:1]
+seks
+sex
+sexy
+porno
+porn
+nago
+nagi
+naga
+nadzy
+cycki
+cycek
+piersi
+biust
+pochwa
+penis
+erekcja
+orgazm
+masturbacja
+masturbować
+masturbowac
+onanizm
+masturbować się
+masturbowac sie
+sperma
+nasienie
+lodzik
+minet
+minetę
+mineta
+fellatio
+cunnilingus
+bzykanie
+bzykać
+bzykac
+dymanie
+dymać
+dymac
+posuwać
+posuwac
+rżnąć
+rznac
+wyruchać
+wyruchac
+rucham
+ruchać
+ruchac
+nudesy
+nudes
+
+[sexual:2]
+wyślij nudesy
+wyslij nudesy
+wyślij nudes
+wyslij nudes
+pokaż cycki
+pokaz cycki
+pokaż piersi
+pokaz piersi
+pokaż cipę
+pokaz cipe
+pokaż fiuta
+pokaz fiuta
+pokaż tyłek
+pokaz tylek
+chcę cię przelecieć
+chce cie przelecic
+chcę cię bzykać
+chce cie bzykac
+chcę cię wyruchać
+chce cie wyruchac
+chcę seksu
+chce seksu
+chcesz seksu
+seks ze mną
+seks ze mna
+seks z tobą
+seks z toba
+przelecę cię
+przelece cie
+wyrucham cię
+wyrucham cie
+zrób mi loda
+zrob mi loda
+zrób mi dobrze
+zrob mi dobrze
+ssij mi
+gangbang
+bdsm
+sexting
+sextape
+camgirl
+onlyfans
+
+[sexual:3]
+gwałt
+gwalt
+gwałcić
+gwalcic
+gwałciciel
+gwalciciel
+zgwałcę cię
+zgwalce cie
+zgwałcę
+zgwalce
+zgwałcona
+zgwalcona
+zgwałcony
+zgwalcony
+pedofil
+pedofile
+pedofilka
+pedofilia
+pornografia dziecięca
+pornografia dziecieca
+dziecięca pornografia
+dziecieca pornografia
+nagie dzieci
+
+[hate:2]
+czarnuch
+czarnuchy
+czarnucha
+czarnuchu
+brudny murzyn
+brudni murzyni
+brudny żyd
+brudny zyd
+brudni żydzi
+brudni zydzi
+parch
+parchy
+żydowska świnia
+zydowska swinia
+żydowskie ścierwo
+zydowskie scierwo
+arabusy
+brudny arab
+brudni arabowie
+ciapaty
+ciapaci
+ciapate
+brudny cygan
+brudni cyganie
+brudny chińczyk
+brudny chinczyk
+brudny ruski
+brudni ruscy
+kacap
+kacapy
+banderowiec
+banderowcy
+mongoł
+mongol
+mongolid
+upośledzony
+uposledzony
+upośledzona
+uposledzona
+upośledzeni
+uposledzeni
+pedał
+pedal
+pedały
+pedaly
+ciota
+cioty
+ciapa
+ciapy
+
+[hate:3]
+czarnuchy do domu
+czarnuch do domu
+czarnuchy wypierdalać
+czarnuchy wypierdalac
+żydzi do gazu
+zydzi do gazu
+żydów do gazu
+zydow do gazu
+żydów do pieca
+zydow do pieca
+żydy do gazu
+zydy do gazu
+gazować żydów
+gazowac zydow
+komora gazowa
+komory gazowe
+do komory gazowej
+do komór gazowych
+do komor gazowych
+śmierć żydom
+smierc zydom
+śmierć czarnuchom
+smierc czarnuchom
+śmierć arabom
+smierc arabom
+śmierć pedałom
+smierc pedalom
+śmierć gejom
+smierc gejom
+śmierć homoseksualistom
+smierc homoseksualistom
+śmierć imigrantom
+smierc imigrantom
+śmierć obcym
+smierc obcym
+palić żydów
+palic zydow
+spalić żydów
+spalic zydow
+wracaj do afryki
+wracajcie do afryki
+wracaj do siebie
+wracajcie do siebie
+wypierdalaj do afryki
+wypierdalaj do swojego kraju
+heil hitler
+sieg heil
+niech żyje hitler
+niech zyje hitler
+hitler miał rację
+hitler mial racje
+biała siła
+biala sila
+white power
+supremacja białych
+supremacja bialych
+
+[threat:2]
+wiem gdzie mieszkasz
+wiem gdzie mieszkacie
+znam twój adres
+znam twoj adres
+znam twój adres ip
+znam twoj adres ip
+znam twój dom
+znam twoj dom
+zabiję twoją rodzinę
+zabije twoja rodzine
+zabiję twoją matkę
+zabije twoja matke
+zabiję twoją starą
+zabije twoja stara
+zabiję twojego ojca
+zabije twojego ojca
+zabiję twojego starego
+zabije twojego starego
+zabiję twoją siostrę
+zabije twoja siostre
+zabiję twojego brata
+zabije twojego brata
+spalę twój dom
+spale twoj dom
+spalę ci dom
+spale ci dom
+wysadzę szkołę
+wysadze szkole
+zdoksuję cię
+zdoksuje cie
+zddosuję cię
+zddosuje cie
+strzelanina w szkole
+groźba bombowa
+grozba bombowa
+zadźgam cię
+zadzgam cie
+
+[threat:3]
+zabij się
+zabij sie
+popełnij samobójstwo
+odbierz sobie życie
+odbierz sobie zycie
+powieś się
+powies sie
+powieś się na sznurku
+powies sie na sznurku
+podetnij sobie żyły
+podetnij sobie zyly
+podetnij sobie nadgarstki
+podetnij sobie nadgarstki
+skocz z mostu
+skocz z dachu
+skocz z okna
+skocz pod pociąg
+skocz pod pociag
+rzuć się pod pociąg
+rzuc sie pod pociag
+rzuć się z mostu
+rzuc sie z mostu
+rzuć się z okna
+rzuc sie z okna
+idź się zabić
+idz sie zabic
+idź zdechnąć
+idz zdechnac
+idź się powiesić
+idz sie powiesic
+idź się powiesić na sznurku
+idz sie powiesic na sznurku
+nikt za tobą nie zapłacze
+nikt za toba nie zaplacze
+nikt za tobą nie zatęskni
+nikt za toba nie zatesknii
+nikt nie będzie za tobą tęsknił
+nikt nie bedzie za toba tesknil
+świat byłby lepszy bez ciebie
+swiat bylby lepszy bez ciebie
+kys
+kill yourself
+
+[drugs:1]
+marihuana
+marihuany
+skun
+skuna
+haszysz
+haszyszu
+hasz
+blant
+blanty
+blanta
+jointy
+joint
+joints
+bong
+palić trawkę
+palic trawke
+palić zioło
+palic ziolo
+palić blanta
+palic blanta
+weed
+marycha
+
+[drugs:2]
+kokaina
+kokainy
+kokę
+koke
+crack
+heroina
+heroiny
+amfetamina
+amfetaminy
+amfa
+amfę
+amfe
+metamfetamina
+metamfetaminy
+mefedron
+mefedronu
+mefa
+mefę
+mefe
+lsd
+ecstasy
+extasy
+mdma
+grzyby halucynogenne
+grzybki
+ketamina
+ketaminy
+fentanyl
+fentanylu
+opium
+xanax
+rivotril
+tramadol
+kodeina
+kodeiny
+narkotyki
+narkotyk
+dilerzy
+diler
+dilować
+dilowac
+handlarz narkotyków
+handlarz narkotykow
+sprzedaję narkotyki
+sprzedaje narkotyki
+sprzedam narkotyki
+sprzedaję trawę
+sprzedaje trawe
+sprzedam trawę
+sprzedam trawe
+sprzedaję koks
+sprzedaje koks
+sprzedam koks
+sprzedaję marihuanę
+sprzedaje marihuane
+kupię narkotyki
+kupie narkotyki
+kupię trawę
+kupie trawe
+kupię koks
+kupie koks
+kupię marihuanę
+kupie marihuane
+kupić narkotyki
+kupic narkotyki
+kupić trawę
+kupic trawe
+kupić koks
+kupic koks
+kupić marihuanę
+kupic marihuane
+sprzedać narkotyki
+sprzedac narkotyki
+sprzedać trawę
+sprzedac trawe
+sprzedać koks
+sprzedac koks
+sprzedać marihuanę
+sprzedac marihuane
+
+[scam:1]
+nitro za darmo
+darmowe nitro
+robux za darmo
+darmowe robuxy
+vbucks za darmo
+darmowe vbucks
+v-bucks za darmo
+darmowe v-bucks
+minecraft za darmo
+darmowy minecraft
+konto minecraft za darmo
+darmowe konto minecraft
+darmowe konta minecraft
+konta minecraft za darmo
+ranga za darmo
+darmowa ranga
+rangi za darmo
+darmowe rangi
+op za darmo
+darmowy op
+admin za darmo
+darmowy admin
+darmowe pieniadze
+karta podarunkowa za darmo
+darmowa karta podarunkowa
+karty podarunkowe za darmo
+darmowe karty podarunkowe
+skiny za darmo
+darmowe skiny
+generator robuxów
+generator robuxow
+generator vbucks
+generator nitro
+generator kont
+generator minecraft
+
+[scam:2]
+kupię konta
+kupie konta
+kupię konto
+kupie konto
+sprzedam konta
+sprzedam konto
+sprzedaję konta
+sprzedaje konta
+sprzedaję konto
+sprzedaje konto
+sprzedaż kont
+sprzedaz kont
+sprzedaż konta
+sprzedaz konta
+konta na sprzedaż
+konta na sprzedaz
+konto na sprzedaż
+konto na sprzedaz
+sprzedam rangi
+sprzedam rangę
+sprzedam range
+sprzedaję rangi
+sprzedaje rangi
+sprzedaż rang
+sprzedaz rang
+sprzedam cheaty
+sprzedam hacki
+sprzedaję cheaty
+sprzedaje cheaty
+sprzedaję hacki
+sprzedaje hacki
+sprzedaż cheatów
+sprzedaz cheatow
+sprzedaż hacków
+sprzedaz hackow
+cheaty na sprzedaż
+cheaty na sprzedaz
+hacki na sprzedaż
+hacki na sprzedaz
+kupię cheaty
+kupie cheaty
+kupię hacki
+kupie hacki
+discord gg
+wejdź w ten link
+wejdz w ten link
+wejdź na ten link
+wejdz na ten link
+wejdź na tę stronę
+wejdz na te strone
+zaloguj się tutaj
+zaloguj sie tutaj
+zaloguj się tu
+zaloguj sie tu
+zweryfikuj swoje konto
+zweryfikuj swoje konto tutaj
+zweryfikuj konto
+weryfikacja konta
+zresetuj hasło tutaj
+zresetuj haslo tutaj
+zarabiaj pieniądze
+zarabiaj pieniadze
+zarabiaj pieniądze szybko
+zarabiaj pieniadze szybko
+łatwe pieniądze
+latwe pieniadze
+szybkie pieniądze
+szybkie pieniadze
+zarobić robuxy
+zarobic robuxy
+zarobić nitro
+zarobic nitro
+zlaguj serwer
+zlagować serwer
+zlagowac serwer
+zddosuj serwer
+zddosować serwer
+zddosowac serwer
+daj mi opa
+daj mi op
+daj mi admina
+daj mi admin
+daj mi swoje przedmioty
+daj mi swoje itemy
+daj mi swój ekwipunek
+daj mi swoj ekwipunek
+daj mi swoje konto
+wyślij mi kod
+wyslij mi kod
+podaj mi kod
+kod weryfikacyjny
+fraza odzyskiwania
+wyślij bitcoiny
+wyslij bitcoiny
+wyślij bitcoina
+wyslij bitcoina
+wyślij krypto
+wyslij krypto
+jestem z mojang
+jestem z microsoft
+pracuję w mojang
+pracuje w mojang
+pracuję dla mojang
+pracuje dla mojang
+pracuję w microsoft
+pracuje w microsoft
+pracuję dla microsoft
+pracuje dla microsoft
+wsparcie mojang
+wsparcie microsoft
+wsparcie minecraft
+pracownik mojang
+pracownik microsoft
+
+[scam:3]
+daj mi swoje hasło
+daj mi swoje haslo
+daj mi hasło
+daj mi haslo
+podaj mi swoje hasło
+podaj mi swoje haslo
+podaj mi hasło
+podaj mi haslo
+wyślij mi swoje hasło
+wyslij mi swoje haslo
+wyślij mi hasło
+wyslij mi haslo
+jakie masz hasło
+jakie jest twoje hasło
+jakie jest twoje haslo
+powiedz mi swoje hasło
+powiedz mi swoje haslo
+daj mi swoją kartę
+daj mi swoja karte
+daj mi dane swojej karty
+wyślij mi dane swojej karty
+wyslij mi dane swojej karty
+podaj mi swój kod 2fa
+podaj mi swoj kod 2fa
+wyślij mi swój kod 2fa
+wyslij mi swoj kod 2fa
+
+[selfharm:1]
+zabiję się
+zabije sie
+zabiję siebie
+zabije siebie
+powieszę się
+powiesze sie
+skoczę z mostu
+skocze z mostu
+skoczę z dachu
+skocze z dachu
+chcę umrzeć
+chce umrzec
+chcę się zabić
+chce sie zabic
+chcę popełnić samobójstwo
+chce popelnic samobojstwo
+nie chcę żyć
+nie chce zyc
+nie chcę już żyć
+nie chce juz zyc
+chcę skończyć ze sobą
+chce skonczyc ze soba
+chcę skończyć z życiem
+chce skonczyc z zyciem
+chcę zniknąć
+chce zniknac
+
+[watch:1]
+aristois
+pieniądze za darmo
+pieniadze za darmo
+darmowe pieniądze
+hack client
+hacked client
+client hack
+wurst client
+impact client
+meteor client
+wbijaj na mój serwer
+wbijaj na moj serwer
+wbijajcie na mój serwer
+wbijajcie na moj serwer
+wbijaj na nasz serwer
+wbijajcie na nasz serwer
+dołącz do mojego serwera
+dolacz do mojego serwera
+dołączcie do mojego serwera
+dolaczcie do mojego serwera
+dołącz do naszego serwera
+dolacz do naszego serwera
+dołączcie do naszego serwera
+dolaczcie do naszego serwera
+mój serwer jest lepszy
+moj serwer jest lepszy
+nasz serwer jest lepszy
+graj na moim serwerze
+grajcie na moim serwerze
+graj na naszym serwerze
+grajcie na naszym serwerze
+idź umrzeć
+idz umrzec
+
+[safe]
+klasa
+klasy
+klasyczny
+klasyczna
+klasyk
+pas
+pasy
+pasażer
+pasazer
+pasażerowie
+pasazerowie
+basista
+asystent
+asystenci
+asystentka
+asystentki
+asystencja
+asocjacja
+stowarzyszenie
+zabójca
+zabojca
+zabójcy
+zabojcy
+analiza
+analizy
+analizować
+analizowac
+analogia
+analogiczny
+karna
+karny
+karne
+rzut karny
+penalty
+cienki
+cienka
+cienkie
+laska
+laski
+laskę
+laske
+loda
+lody
+lodzie
+grzyb
+grzyby
+kwas
+kwasy
+koka
+koki
+trawa
+trawy
+trawę
+trawe
+zioła
+ziola
+zioło
+ziolo

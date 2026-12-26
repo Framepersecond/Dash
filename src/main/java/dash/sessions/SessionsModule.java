@@ -1,5 +1,6 @@
 package dash.sessions;
 
+import dash.adm.SecUi;
 import dash.feature.FeatureModule;
 import dash.feature.FeatureHost;
 import dash.feature.FeatureRequest;
@@ -209,113 +210,150 @@ public final class SessionsModule implements FeatureModule {
     private FeatureResponse page(FeatureRequest r) {
         SessionAccess access = SessionAccess.Holder.current();
         if (access == null) {
-            return FeatureResponse.page("Sessions", M3.banner("info", "Sessions are not available right now.", "info"));
+            return FeatureResponse.page("Sessions", SecUi.page("sessions", SecUi.note("info", "info", "Sessions are not available right now.")));
         }
         String user = r.user();
         DeviceTracker tracker = access.devices();
         List<DeviceTracker.Alert> alerts = tracker.alerts(user);
-        boolean anyUnseen = tracker.unseen(user) > 0;
-        StringBuilder html = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:900px\">");
+        int unseen = tracker.unseen(user);
+        List<SessionAccess.Entry> own = new ArrayList<>(access.list(user));
+        own.sort((x, y) -> Boolean.compare(y.id().equals(r.sessionId()), x.id().equals(r.sessionId())));
+        int others = 0;
+        for (SessionAccess.Entry e : own) {
+            if (!e.id().equals(r.sessionId())) {
+                others++;
+            }
+        }
+        StringBuilder html = new StringBuilder(24_000).append(SecUi.open("sessions"));
         String code = r.query("m");
         if (code != null && MESSAGES.containsKey(code)) {
             boolean err = r.query("e") != null;
-            html.append(M3.banner(err ? "error" : "check_circle", M3.esc(MESSAGES.get(code)), err ? "err" : "ok"));
+            html.append(SecUi.note(err ? "err" : "ok", err ? "error" : "check_circle", M3.esc(MESSAGES.get(code))));
         }
-        if (anyUnseen) {
-            html.append(M3.banner("warning", "A new device signed in to an account you look after. If that was not expected, sign out the session below and change the password.", "warn"));
+        if (unseen > 0) {
+            html.append(SecUi.note("warn", "warning", "A new device signed in to an account you look after. If that was not expected, sign out the session below and change the password."));
         }
-        List<SessionAccess.Entry> own = access.list(user);
-        html.append(ownSection(own, r.sessionId()));
-        html.append(alertSection(alerts, tracker.devices(user)));
+        // header band
+        String title = own.size() == 1 ? "You are signed in on 1 device" : "You are signed in on " + own.size() + " devices";
+        StringBuilder stats = new StringBuilder();
+        stats.append(SecUi.stat(Integer.toString(own.size()), own.size() == 1 ? "Session" : "Sessions", ""))
+                .append(SecUi.stat(Integer.toString(others), others == 1 ? "Other device" : "Other devices", others > 0 ? "warn" : ""))
+                .append(SecUi.stat(Integer.toString(unseen), unseen == 1 ? "New alert" : "New alerts", unseen > 0 ? "err" : ""));
+        SecUi.heroArt("sessions");
+        html.append(SecUi.hero(unseen > 0 ? "warn" : "info", "devices", 1, "Sessions", title,
+                "Sign out the ones you do not recognise. A session that is signed out stops working at once, also while a page is open.",
+                null, stats.toString()));
+        html.append("<div class=\"sx-cols\"><div class=\"sx-stack\">");
+        html.append(devices(own, r.sessionId()));
         if (r.isMainAdmin()) {
             html.append(allUsersSection(access, user));
         }
+        html.append("</div><aside class=\"sx-stack\">");
+        html.append(alertSection(alerts, tracker.devices(user)));
+        html.append(endAllCard(others));
+        html.append("</aside></div>").append(SecUi.close());
         // Showing the alerts counts as reading them; the history stays in the list.
         tracker.markSeen(user);
-        return FeatureResponse.page("Sessions", html.append("</div>").toString());
+        return FeatureResponse.page("Sessions", html.toString());
     }
 
-    private static String ownSection(List<SessionAccess.Entry> own, String currentId) {
-        StringBuilder b = new StringBuilder();
-        b.append("<div style=\"color:var(--onv);font-size:14px\">These browsers are signed in to your account. Sign out the ones you do not recognise. A session that is signed out stops working at once, also while a page is open.</div>");
-        int others = 0;
-        for (SessionAccess.Entry e : own) {
-            boolean current = e.id().equals(currentId);
-            if (!current) {
-                others++;
-            }
-            b.append(sessionRow(e, current, false));
-        }
+    private static String devices(List<SessionAccess.Entry> own, String currentId) {
         if (own.isEmpty()) {
-            b.append(M3.empty("devices", "No sessions", null));
+            return SecUi.card("devices", "Your sessions", "info", null, SecUi.empty("devices", "No sessions", "Sign in again to see this browser here.", null));
         }
-        if (others > 0) {
-            b.append("<form action=\"/sessions/revoke-others\" method=\"post\">")
-                    .append(M3.button("danger", "logout", "Sign out all other sessions", M3.confirm("logout", "Sign out all other sessions?",
-                            "Every browser except this one has to sign in again.", "Sign out", true)))
-                    .append("</form>");
+        StringBuilder b = new StringBuilder("<div class=\"sx-devs\">");
+        for (SessionAccess.Entry e : own) {
+            b.append(deviceCard(e, e.id().equals(currentId), false));
         }
-        return M3.section("devices", "Your sessions", M3.chip(own.size() + (own.size() == 1 ? " session" : " sessions"), "info"), b.toString());
+        b.append("</div>");
+        return SecUi.card("devices", "Your sessions", "info", SecUi.chip(own.size() + (own.size() == 1 ? " session" : " sessions"), "info"), b.toString());
     }
 
-    private static String sessionRow(SessionAccess.Entry e, boolean current, boolean showUser) {
+    private static String deviceCard(SessionAccess.Entry e, boolean current, boolean showUser) {
         DeviceInfo info = DeviceInfo.parse(e.userAgent());
-        StringBuilder title = new StringBuilder(M3.esc(info.label()));
+        boolean active = e.lastSeen() > 0 && System.currentTimeMillis() - e.lastSeen() < 5 * 60_000L;
+        StringBuilder chips = new StringBuilder();
         if (current) {
-            title.append(' ').append(M3.chip("This device", "ok"));
+            chips.append(SecUi.dotChip("This device", "ok"));
+        } else if (active) {
+            chips.append(SecUi.dotChip("Active now", "info"));
         }
         if (e.bridge()) {
-            title.append(' ').append(M3.chip("NeoDash", "primary"));
+            chips.append(SecUi.chip("NeoDash", "primary"));
         }
         if (showUser) {
-            title.append(' ').append(M3.chip(e.user(), "neutral"));
+            chips.append(SecUi.chip(e.user(), "neutral"));
         }
-        String sub = "IP " + M3.esc(e.ip().isEmpty() ? "unknown" : e.ip()) + " &middot; Signed in "
-                + (e.created() == 0 ? "before the last restart" : M3.esc(STAMP.format(Instant.ofEpochMilli(e.created()))))
-                + " &middot; Last seen " + (e.lastSeen() == 0 ? "unknown" : M3.esc(STAMP.format(Instant.ofEpochMilli(e.lastSeen()))));
-        String trailing = current ? "" : "<form action=\"/sessions/revoke\" method=\"post\" style=\"margin:0\">" + M3.hidden("id", e.id())
-                + M3.button("outline", "logout", "Sign out", M3.confirm("logout", "Sign out this session?",
-                        "That browser has to sign in again.", "Sign out", true)) + "</form>";
-        return M3.row(info.icon(), title.toString(), sub, trailing, null);
+        StringBuilder b = new StringBuilder(1_400);
+        b.append("<article class=\"sx-dev").append(current ? " is-current" : "").append("\" data-tone=\"").append(current ? "ok" : "info").append("\">")
+                .append("<div class=\"sx-dev-ic\">").append(SecUi.badge(info.icon(), M3.indexFor(e.id()) % 5)).append("</div><div class=\"sx-dev-main\"><h3>")
+                .append(M3.esc(info.label())).append("</h3><div class=\"sx-chips\">").append(chips).append("</div><dl>")
+                .append("<div><dt>Network</dt><dd class=\"mono\">IP ").append(M3.esc(e.ip().isEmpty() ? "unknown" : e.ip())).append("</dd></div>")
+                .append("<div><dt>Signed in</dt><dd>").append(e.created() == 0 ? "before the last restart" : SecUi.time(e.created())).append("</dd></div>")
+                .append("<div><dt>Last seen</dt><dd>").append(e.lastSeen() == 0 ? "unknown" : SecUi.time(e.lastSeen())).append("</dd></div></dl></div>");
+        if (!current) {
+            b.append("<form action=\"/sessions/revoke\" method=\"post\" class=\"sx-dev-act\">").append(M3.hidden("id", e.id()))
+                    .append(SecUi.smallButton("outline", "logout", "Sign out", M3.confirm("logout", "Sign out this session?", "That browser has to sign in again.", "Sign out", true)))
+                    .append("</form>");
+        }
+        return b.append("</article>").toString();
+    }
+
+    private static String endAllCard(int others) {
+        String body;
+        if (others > 0) {
+            body = "<form action=\"/sessions/revoke-others\" method=\"post\">"
+                    + SecUi.button("danger", "logout", "Sign out all other sessions", M3.confirm("logout", "Sign out all other sessions?",
+                            "Every browser except this one has to sign in again.", "Sign out", true))
+                    + "</form>";
+        } else {
+            body = "<p class=\"sx-small\">There is no other session to end.</p>";
+        }
+        return SecUi.danger("Lost a device?", "Ends every session except the one you are using now. Use it after a lost phone or a shared computer.", body, others > 0);
     }
 
     private static String alertSection(List<DeviceTracker.Alert> alerts, List<DeviceTracker.Device> devices) {
         StringBuilder b = new StringBuilder();
-        b.append("<div style=\"color:var(--onv);font-size:14px\">The panel remembers the browsers and networks you signed in from (only a hash, never the address). A sign-in from one it has not seen before is reported here, in the audit log and, if you chose it, to the Discord event &quot;security&quot;.</div>");
+        b.append("<p class=\"sx-note\">The panel remembers the browsers and networks you signed in from (only a hash, never the address). A sign-in from one it has not seen before is reported here, in the audit log and, if you chose it, to the Discord event &quot;security&quot;.</p>");
         if (alerts.isEmpty()) {
-            b.append(M3.empty("notifications", "No alerts", "You will see a note here when a new device signs in."));
-        }
-        for (DeviceTracker.Alert a : alerts) {
-            String text;
-            String icon;
-            switch (a.kind()) {
-                case "admin-device" -> {
-                    text = "New device for admin " + M3.esc(a.subject()) + ": " + M3.esc(a.label());
-                    icon = "admin_panel_settings";
+            b.append(SecUi.empty("notifications", "No alerts", "You will see a note here when a new device signs in.", null));
+        } else {
+            b.append("<ol class=\"sx-alerts\">");
+            for (DeviceTracker.Alert a : alerts) {
+                String text;
+                String icon;
+                switch (a.kind()) {
+                    case "admin-device" -> {
+                        text = "New device for admin " + M3.esc(a.subject()) + ": " + M3.esc(a.label());
+                        icon = "admin_panel_settings";
+                    }
+                    case "country" -> {
+                        text = "Sign-in from a new country: " + M3.esc(a.label());
+                        icon = "public";
+                    }
+                    case "admin-country" -> {
+                        text = "Admin " + M3.esc(a.subject()) + " signed in from a new country: " + M3.esc(a.label());
+                        icon = "public";
+                    }
+                    case "revoked" -> {
+                        text = "A session of yours was signed out by " + M3.esc(a.subject()) + (a.label().isEmpty() ? "" : " (" + M3.esc(a.label()) + ")");
+                        icon = "logout";
+                    }
+                    default -> {
+                        text = "New device signed in: " + M3.esc(a.label());
+                        icon = "devices";
+                    }
                 }
-                case "country" -> {
-                    text = "Sign-in from a new country: " + M3.esc(a.label());
-                    icon = "public";
-                }
-                case "admin-country" -> {
-                    text = "Admin " + M3.esc(a.subject()) + " signed in from a new country: " + M3.esc(a.label());
-                    icon = "public";
-                }
-                case "revoked" -> {
-                    text = "A session of yours was signed out by " + M3.esc(a.subject()) + (a.label().isEmpty() ? "" : " (" + M3.esc(a.label()) + ")");
-                    icon = "logout";
-                }
-                default -> {
-                    text = "New device signed in: " + M3.esc(a.label());
-                    icon = "devices";
-                }
+                String sub = SecUi.time(a.time()) + (a.country().isEmpty() ? "" : " &middot; Country " + M3.esc(a.country()))
+                        + (a.ip().isEmpty() ? "" : " &middot; IP " + M3.esc(a.ip()));
+                b.append("<li data-tone=\"").append(a.seen() ? "neutral" : "warn").append("\"><span class=\"node\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">").append(icon)
+                        .append("</span></span><div class=\"tx\"><b>").append(text).append("</b><small>").append(sub).append("</small></div>")
+                        .append(a.seen() ? "" : SecUi.chip("New", "warn")).append("</li>");
             }
-            String sub = M3.esc(STAMP.format(Instant.ofEpochMilli(a.time()))) + (a.country().isEmpty() ? "" : " &middot; Country " + M3.esc(a.country()))
-                    + (a.ip().isEmpty() ? "" : " &middot; IP " + M3.esc(a.ip()));
-            b.append(M3.row(icon, text, sub, a.seen() ? "" : M3.chip("New", "warn"), null));
+            b.append("</ol>");
         }
-        String chip = M3.chip(devices.size() + (devices.size() == 1 ? " known device" : " known devices"), "neutral");
-        return M3.section("notifications", "Alerts", chip, b.toString());
+        String chip = SecUi.chip(devices.size() + (devices.size() == 1 ? " known device" : " known devices"), "neutral");
+        return SecUi.card("notifications", "Alerts", "warn", chip, b.toString());
     }
 
     private static String allUsersSection(SessionAccess access, String self) {
@@ -328,23 +366,24 @@ public final class SessionsModule implements FeatureModule {
             }
         }
         StringBuilder b = new StringBuilder();
-        b.append("<div style=\"color:var(--onv);font-size:14px\">As main admin you see the sessions of every user and can end them, for example after a lost device.</div>");
+        b.append("<p class=\"sx-note\">As main admin you see the sessions of every user and can end them, for example after a lost device.</p>");
         if (byUser.isEmpty()) {
-            b.append(M3.empty("group", "Nobody else is signed in", null));
+            b.append(SecUi.empty("group", "Nobody else is signed in", null, null));
         }
         for (List<SessionAccess.Entry> list : byUser.values()) {
             String name = list.get(0).user();
-            b.append("<div style=\"display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap\"><span style=\"font-weight:700;flex:1\">")
-                    .append(M3.esc(name)).append("</span>").append(M3.chip(list.size() + (list.size() == 1 ? " session" : " sessions"), "info"))
-                    .append("<form action=\"/sessions/revoke-user\" method=\"post\" style=\"margin:0\">").append(M3.hidden("user", name))
-                    .append(M3.button("danger", "logout", "Sign out all", M3.confirm("logout", "Sign out all sessions of " + name + "?",
+            b.append("<div class=\"sx-person\"><div class=\"sx-person-head\">").append(M3.avatar(name, M3.indexFor(name), 44, 18, 800, null))
+                    .append("<b>").append(M3.esc(name)).append("</b>").append(SecUi.chip(list.size() + (list.size() == 1 ? " session" : " sessions"), "info"))
+                    .append("<span class=\"sp\"></span><form action=\"/sessions/revoke-user\" method=\"post\">").append(M3.hidden("user", name))
+                    .append(SecUi.smallButton("danger", "logout", "Sign out all", M3.confirm("logout", "Sign out all sessions of " + name + "?",
                             "Every browser of that user has to sign in again.", "Sign out", true)))
-                    .append("</form></div>");
+                    .append("</form></div><div class=\"sx-devs compact\">");
             for (SessionAccess.Entry e : list) {
-                b.append(sessionRow(e, false, false));
+                b.append(deviceCard(e, false, false));
             }
+            b.append("</div></div>");
         }
-        return M3.section("admin_panel_settings", "All users", M3.chip("Main admin", "primary"), b.toString());
+        return SecUi.card("admin_panel_settings", "All users", "tert", SecUi.chip("Main admin", "primary"), b.toString());
     }
 
     // ------------------------------------------------------------------ texts for the translation run

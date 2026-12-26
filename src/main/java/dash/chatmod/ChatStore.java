@@ -300,11 +300,13 @@ public final class ChatStore implements AutoCloseable {
     }
 
     /** Events per player since {@code since} for the score; the key is the uuid, names come from the newest row. */
+    /** The offences of every player. Lines that were only logged, and calls for help (staff told by a preset), are no offence. */
     public Map<String, List<Scoring.Event>> eventsByPlayer(long since, Map<String, String> namesOut) {
         Map<String, List<Scoring.Event>> out = new LinkedHashMap<>();
         synchronized (lock) {
             try (PreparedStatement st = connection.prepareStatement(
-                    "SELECT uuid, name, ts, category FROM hit WHERE ts >= ? AND uuid IS NOT NULL ORDER BY id ASC LIMIT 100000")) {
+                    "SELECT uuid, name, ts, category FROM hit WHERE ts >= ? AND uuid IS NOT NULL "
+                            + "AND NOT (category = 'WORD' AND (action = 'LOG' OR (action = 'NOTIFY' AND rule LIKE 'p-%'))) ORDER BY id ASC LIMIT 100000")) {
                 st.setLong(1, since);
                 try (ResultSet rs = st.executeQuery()) {
                     while (rs.next()) {

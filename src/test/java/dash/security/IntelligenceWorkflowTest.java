@@ -429,7 +429,7 @@ public final class IntelligenceWorkflowTest {
         manager.restoreQuarantinedArtifact(uiQuarantine.id());
         for (String feature : List.of(
                 "Shadow Boot Lab", "Root Cause Explorer", "State Time Machine",
-                "Performance Regression Radar", "Plugin Resource Attribution", "Guided Safe Mode",
+                "Performance Regression Radar", dash.web.Words.pick("Plugin Resource Attribution", "Mod Resource Attribution"), "Guided Safe Mode",
                 "Dependency &amp; Impact Map", "Backup Content Explorer", "Adaptive Maintenance Window",
                 "Action Guardrails", "Player Journey Replay", "Support &amp; Appeals Inbox",
                 "Cross-Server Player Identity", "Player Experience Score", "Just-in-Time Staff Access",

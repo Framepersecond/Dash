@@ -120,7 +120,7 @@ public class SetupNotifier implements Listener {
 
         if (host.isBlank() && player != null) {
             try {
-                InetSocketAddress virtualHost = player.getVirtualHost();
+                InetSocketAddress virtualHost = Compat.virtualHost(player);
                 if (virtualHost != null && virtualHost.getHostString() != null && !virtualHost.getHostString().isBlank()) {
                     host = virtualHost.getHostString();
                 }
@@ -165,7 +165,7 @@ public class SetupNotifier implements Listener {
             String host = plugin.getConfig().getString("server-ip", "").trim();
             if (host.isBlank() && player != null) {
                 try {
-                    InetSocketAddress virtualHost = player.getVirtualHost();
+                    InetSocketAddress virtualHost = Compat.virtualHost(player);
                     if (virtualHost != null) host = virtualHost.getHostString();
                 } catch (Throwable ignored) {
                 }

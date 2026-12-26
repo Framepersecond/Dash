@@ -12,7 +12,7 @@ final class AutopilotExtrasUi {
     }
 
     static String script() {
-        return STYLES + "<script>" + RUNTIME + "</script>";
+        return STYLES + "<script>" + dash.web.Words.pick(RUNTIME, RUNTIME.replace("'Plugin failed to load'", "'Mod failed to load'")) + "</script>";
     }
 
     private static final String STYLES = """
@@ -41,8 +41,8 @@ final class AutopilotExtrasUi {
             (function(){
             var m3=window.m3;if(!m3)return;
             var TYPES={OOM:'Out of memory',WATCHDOG:'Server stalled',PORT_IN_USE:'Port in use',DISK_FULL:'Disk full',MIXIN_FAILURE:'Mixin failure',JAVA_INCOMPATIBLE:'Java version problem',MISSING_DEPENDENCY:'Missing dependency',PLUGIN_LOAD_FAILURE:'Plugin failed to load',MOD_LOAD_FAILURE:'Mod failed to load',CORRUPTION:'Corrupt data',WORLD_ERROR:'World error',CONFIG_INVALID:'Invalid configuration',OVERLOAD:'Server overloaded',REPEATED_EXCEPTION:'Repeated error',CRASH_REPORT:'Crash',CUSTOM_RULE:'Custom rule',UNKNOWN:'Before statistics were kept'};
-            var KINDS={ARTIFACT:'Plugin or mod',SYSTEM:'System',PANEL:'Panel',PLATFORM:'Server software',UNKNOWN:'Unknown'};
-            var ACTIONS={CAPTURE_SNAPSHOT:'Take a restore point',QUARANTINE_ARTIFACT:'Quarantine a plugin or mod',APPLY_RETENTION:'Clean up expired logs and backups',RESTORE_CONFIG_FROM_SNAPSHOT:'Restore the latest snapshot',RESTART_SERVER:'Restart the server',NOTIFY:'Notify'};
+            var KINDS={ARTIFACT:'__W0__',SYSTEM:'System',PANEL:'Panel',PLATFORM:'Server software',UNKNOWN:'Unknown'};
+            var ACTIONS={CAPTURE_SNAPSHOT:'Take a restore point',QUARANTINE_ARTIFACT:'Quarantine __W1__ mod',APPLY_RETENTION:'Clean up expired logs and backups',RESTORE_CONFIG_FROM_SNAPSHOT:'Restore the latest snapshot',RESTART_SERVER:'Restart the server',NOTIFY:'Notify'};
             var X={editing:null,test:null,busy:false};
             function ap(){return m3.ap;}
             function esc(s){return m3.esc(s);}
@@ -91,7 +91,7 @@ final class AutopilotExtrasUi {
               if(rows)h+='<div class="ap-box"><h3>'+ap().icon('extension')+'By culprit</h3>'+table(rows,'Culprit')+'</div>';
               h+=suggestionBox(j,st);
               h+='<div style="display:flex;gap:8px;flex-wrap:wrap">'+ap().link('outline','download','Export JSON',ap().url('/api/autopilot?export=1'))+'</div>';
-              h+='<div class="ap-muted">The export has the numbers above and one anonymous row per proposal: type, kind of culprit, action, confidence, times and outcome. It contains no plugin names, people, log text or secrets.</div>';
+              h+='<div class="ap-muted">The export has the numbers above and one anonymous row per proposal: type, kind of culprit, action, confidence, times and outcome. It contains no __W2__ names, people, log text or secrets.</div>';
               return h+'</div></details>';}
             /* ---------- A2: custom rules ---------- */
             function condText(r){if(r.kind==='LOG')return 'Log '+(r.patternMode==='REGEX'?'matches /':'contains \\u201c')+r.pattern+(r.patternMode==='REGEX'?'/':'\\u201d')+(r.levels&&r.levels.length?' at '+r.levels.join('/'):'')+(r.plugin?' from '+r.plugin:'')+', '+r.minOccurrences+'\\u00d7 within '+r.windowMinutes+' min';
@@ -125,7 +125,7 @@ final class AutopilotExtrasUi {
               h+='<div data-g="LOG" style="display:flex;flex-direction:column;gap:14px">'+ap().field('Text or pattern to look for',ap().input('pattern',r.pattern||'','type="text" maxlength="'+num(o.maxPattern||200)+'"'))
                 +ap().field('Pattern type',select('pattern_mode',[['SUBSTRING','Plain text (ignores case)'],['REGEX','Regular expression (safe subset)']],r.patternMode||'SUBSTRING'))
                 +'<div><div class="ap-muted" style="margin-bottom:6px">Only these log levels (none ticked = any)</div><div class="apx-checks">'+(o.levels||['INFO','WARN','ERROR','FATAL']).map(function(l){return chk('lv',l,(r.levels||[]).indexOf(l)>=0,l);}).join('')+'</div></div>'
-                +ap().field('Plugin or logger filter (optional)',ap().input('plugin',r.plugin||'','type="text" maxlength="60"'))
+                +ap().field('__W3__ or logger filter (optional)',ap().input('plugin',r.plugin||'','type="text" maxlength="60"'))
                 +ap().field('Fire after this many matches',ap().input('min_occurrences',r.minOccurrences||1,'type="number" inputmode="numeric" min="1" max="1000"'))
                 +ap().field('Within minutes',ap().input('window_minutes',r.windowMinutes||10,'type="number" inputmode="numeric" min="1" max="1440"'))+'</div>';
               h+='<div data-g="DIAGNOSIS" style="display:flex;flex-direction:column;gap:14px">'+ap().field('Type of finding',select('diagnosis_type',(o.diagnosisTypes||[]).map(function(t){return [t,tname(t)];}),r.diagnosisType||'OOM'))
@@ -136,7 +136,7 @@ final class AutopilotExtrasUi {
               h+=ap().field('When it fires',select('delivery',[['NOTIFY','Notify only (default)'],['PROPOSE','Propose an action for approval'+(ma?'':' (main admin)')],['RUN','Run one action under the normal rules'+(ma?'':' (main admin)')]],del,ma?'':'data-nomain="1"'));
               if(!ma)h+='<div class="ap-muted">Only the main admin can create or change a rule that does more than notify.</div>';
               h+='<div data-g="ACT" style="display:flex;flex-direction:column;gap:14px">'+ap().field('Action',select('rule_action',(o.actions||[]).map(function(a){return [a,ACTIONS[a]||a];}),r.action&&r.action!=='NOTIFY'?r.action:'RESTART_SERVER'))
-                +'<div data-g="TARGET">'+ap().field('Plugin or mod file to quarantine (e.g. Example.jar)',ap().input('target',r.target||'','type="text" maxlength="100"'))+'</div>'
+                +'<div data-g="TARGET">'+ap().field('__W4__ file to quarantine (e.g. Example.jar)',ap().input('target',r.target||'','type="text" maxlength="100"'))+'</div>'
                 +ap().field('How sure the rule is (50-100)',ap().input('confidence',r.confidence||80,'type="number" inputmode="numeric" min="50" max="100"'))
                 +'<div class="ap-muted">Autopilot acts on its own only when this reaches its own threshold in Auto mode; below that the action waits for approval. A restart additionally needs the restart switch, an empty server and the restart window.</div></div>';
               h+='<div data-g="SILENCE" class="apx-checks">'+chk('silence_builtin','true',!!r.silenceBuiltin,'Also keep the built-in fix for the same finding quiet (notify only wins)')+'</div>';
@@ -196,5 +196,5 @@ final class AutopilotExtrasUi {
             m3.apExtras={render:render};
             if(m3.ap&&m3.ap.data&&m3.ap.data())render(m3.ap.data());
             })();
-            """;
+            """.replace("__W0__", dash.web.Words.pick("Plugin or mod", "Mod")).replace("__W1__", dash.web.Words.pick("a plugin or", "a")).replace("__W2__", dash.web.Words.pick("plugin", "mod")).replace("__W3__", dash.web.Words.pick("Plugin", "Mod")).replace("__W4__", dash.web.Words.pick("Plugin or mod", "Mod"));
 }

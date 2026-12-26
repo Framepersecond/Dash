@@ -11,8 +11,8 @@ import java.util.function.LongSupplier;
  * idle keys are dropped first. Platform free.
  */
 public final class KeyedLimiter {
-    private final int max;
-    private final long windowMillis;
+    private int max;
+    private long windowMillis;
     private final int maxKeys;
     private final LongSupplier clock;
     private final Map<String, ArrayDeque<Long>> hits = new HashMap<>();
@@ -22,6 +22,12 @@ public final class KeyedLimiter {
         this.windowMillis = Math.max(1, windowMillis);
         this.maxKeys = Math.max(16, maxKeys);
         this.clock = clock;
+    }
+
+    /** New limit and window (settings changed); hits already counted stay and are judged by the new values. */
+    public synchronized void resize(int newMax, long newWindowMillis) {
+        this.max = Math.max(1, newMax);
+        this.windowMillis = Math.max(1, newWindowMillis);
     }
 
     /** Counts a hit and returns true when it is within the limit. A refused hit is not counted. */

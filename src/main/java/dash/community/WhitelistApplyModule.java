@@ -50,6 +50,7 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
     private final KeyedLimiter nameLimiter;
     private final KeyedLimiter statusLimiter;
     private final KeyedLimiter statusFailures;
+    private final PublicHeads heads;
     private volatile FeatureHost host;
     private volatile ApplicationStore store;
     private volatile long lastPurge;
@@ -60,6 +61,13 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
 
     /** Tests pass a clock, a platform, a name lookup and the minimum form age. */
     public WhitelistApplyModule(LongSupplier clock, Supplier<CommunityPlatform> platform, java.util.function.Function<String, MojangClient.Lookup> mojang, long minFormMillis) {
+        this(clock, platform, mojang, minFormMillis, PublicHeads.shared());
+    }
+
+    /** Tests also pass the face lookup of the name preview (no network). */
+    public WhitelistApplyModule(LongSupplier clock, Supplier<CommunityPlatform> platform, java.util.function.Function<String, MojangClient.Lookup> mojang, long minFormMillis,
+            PublicHeads heads) {
+        this.heads = heads;
         this.clock = clock;
         this.platform = platform;
         this.mojang = mojang;
@@ -95,7 +103,7 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
         CommunityPlatform.Holder.joinMessages(name -> {
             ApplicationStore s = store;
             if (s != null && s.takeWelcome(name)) {
-                return NameRules.line(host.configString(P + "welcome", DEFAULT_WELCOME), 200);
+                return NameRules.lines(host.configString(P + "welcome", DEFAULT_WELCOME), 600, 8);
             }
             return null;
         });
@@ -162,7 +170,7 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
         return new Settings(h.configBoolean(P + "enabled", false), title.isEmpty() ? "Apply for the whitelist" : title, NameRules.text(h.configString(P + "intro", ""), 600),
                 NameRules.text(h.configString(P + "rules", ""), 1200), h.configBoolean(P + "rules-required", true), discord, h.configBoolean(P + "uuid-lookup", false),
                 questions, h.configBoolean(P + "notify", true), h.configBoolean(P + "welcome-enabled", true), (int) Math.max(0, Math.min(3650, h.configLong(P + "retention-days", 30))),
-                (int) Math.max(1, Math.min(1000, h.configLong(P + "max-pending", 200))), NameRules.line(h.configString(P + "welcome", DEFAULT_WELCOME), 200), templates);
+                (int) Math.max(1, Math.min(1000, h.configLong(P + "max-pending", 200))), NameRules.lines(h.configString(P + "welcome", DEFAULT_WELCOME), 600, 8), templates);
     }
 
     String base() {
@@ -179,6 +187,10 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
 
     private FeatureResponse publicPage(FeatureRequest r) {
         Settings set = settings();
+        if (set.enabled() && store != null && r.path().equals(base() + "/head")) {
+            return "GET".equals(r.method()) ? heads.serveAnonymous(r.clientIp(), r.query("name"))
+                    : FeatureResponse.text("Method not allowed").withStatus(405).withHeader("Allow", "GET");
+        }
         if (!set.enabled() || store == null || !r.path().equals(base())) {
             return FeatureResponse.text("Not found").withStatus(404);
         }
@@ -189,36 +201,15 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
         if (token != null && !token.isBlank()) {
             return statusPage(r, token);
         }
-        return html(form(set, null, Map.of()));
+        return html(form(set, null, ApplyPage.At.YOU, Map.of()));
     }
 
     private static FeatureResponse html(String page) {
         return FeatureResponse.html(page).withHeader("Cache-Control", "no-store");
     }
 
-    private String form(Settings set, String error, Map<String, String> values) {
-        StringBuilder b = new StringBuilder();
-        if (error != null) {
-            b.append(PublicUi.notice("err", M3.esc(error)));
-        }
-        b.append(PublicUi.formStart(base(), guard.issue(PURPOSE)));
-        b.append(PublicUi.input("name", "Minecraft name", values.getOrDefault("name", ""), 16, true, "Your exact in-game name"));
-        if (!"off".equals(set.discord())) {
-            b.append(PublicUi.input("discord", "Discord name" + ("required".equals(set.discord()) ? "" : " (optional)"), values.getOrDefault("discord", ""), 40,
-                    "required".equals(set.discord()), "for example name or name#1234"));
-        }
-        for (int i = 0; i < set.questions().size(); i++) {
-            b.append(PublicUi.area("q" + (i + 1), set.questions().get(i), values.getOrDefault("q" + (i + 1), ""), 600, true, 3));
-        }
-        if (!set.rules().isEmpty()) {
-            b.append("<div style=\"padding:14px 16px;border-radius:20px;background:var(--sc2);color:var(--osc2);white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto\">")
-                    .append(M3.esc(set.rules())).append("</div>");
-            b.append("<label style=\"display:flex;gap:10px;align-items:center\"><input type=\"checkbox\" name=\"rules\" value=\"1\"").append(set.rulesRequired() ? " required" : "")
-                    .append("> I have read and accept the rules</label>");
-        }
-        b.append(PublicUi.submit("send", "Send application"));
-        String lead = set.intro().isEmpty() ? "Tell us who you are. Staff will review your application." : M3.esc(set.intro());
-        return PublicUi.page("Whitelist application", PublicUi.card("how_to_reg", "Whitelist", set.title(), lead, b.toString(), 640));
+    private String form(Settings set, String error, ApplyPage.At at, Map<String, String> values) {
+        return ApplyPage.form(set, base(), guard.issue(PURPOSE), error, at, values);
     }
 
     private FeatureResponse submit(FeatureRequest r, Settings set) {
@@ -228,48 +219,49 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
         for (int i = 1; i <= ApplicationStore.MAX_ANSWERS; i++) {
             v.put("q" + i, NameRules.text(r.form("q" + i), 600));
         }
+        v.put("rules", "1".equals(r.form("rules")) ? "1" : "");
         FormGuard.Verdict verdict = guard.check(PURPOSE, r.form(PublicUi.TOKEN), r.form(PublicUi.HONEYPOT));
         if (verdict == FormGuard.Verdict.HONEYPOT) {
             host.audit("WHITELIST_APPLICATION_BOT", "honeypot ip=" + r.clientIp(), "public", r.clientIp());
-            return html(PublicUi.page("Whitelist application", PublicUi.card("task_alt", "Whitelist", "Application received", "Thank you.", "", 520)));
+            return html(ApplyPage.received(null));
         }
         if (verdict != FormGuard.Verdict.OK) {
-            return html(form(set, FormGuard.message(verdict), v)).withStatus(verdict == FormGuard.Verdict.TOO_FAST ? 429 : 400);
+            return html(form(set, FormGuard.message(verdict), ApplyPage.At.SEND, v)).withStatus(verdict == FormGuard.Verdict.TOO_FAST ? 429 : 400);
         }
-        if (!ipLimiter.allow("ip|" + r.clientIp())) {
-            return html(form(set, "Too many applications from your network. Please try again later.", v)).withStatus(429).withHeader("Retry-After", "3600");
+        if (!Cooldowns.tune(ipLimiter, Cooldowns.APPLY_IP).allow("ip|" + r.clientIp())) {
+            return html(form(set, "Too many applications from your network. Please try again later.", ApplyPage.At.SEND, v)).withStatus(429).withHeader("Retry-After", Long.toString(ipLimiter.retryAfterSeconds("ip|" + r.clientIp())));
         }
         String name = NameRules.cleanName(v.get("name"));
         if (name == null) {
-            return html(form(set, "Enter your Minecraft name: 3 to 16 letters, digits or underscores.", v)).withStatus(400);
+            return html(form(set, "Enter your Minecraft name: 3 to 16 letters, digits or underscores.", ApplyPage.At.YOU, v)).withStatus(400);
         }
-        if (!nameLimiter.allow("name|" + NameRules.key(name))) {
-            return html(form(set, "This name has been used a lot already. Please try again tomorrow.", v)).withStatus(429);
+        if (!Cooldowns.tune(nameLimiter, Cooldowns.APPLY_NAME).allow("name|" + NameRules.key(name))) {
+            return html(form(set, "This name has been used a lot already. Please try again tomorrow.", ApplyPage.At.YOU, v)).withStatus(429);
         }
         String discord = null;
         if (!"off".equals(set.discord())) {
             discord = NameRules.cleanDiscord(v.get("discord"));
             if (discord == null && ("required".equals(set.discord()) || !v.get("discord").isBlank())) {
-                return html(form(set, "Enter a valid Discord name or leave the field empty.", v)).withStatus(400);
+                return html(form(set, "Enter a valid Discord name or leave the field empty.", ApplyPage.At.YOU, v)).withStatus(400);
             }
         }
         List<String> answers = new ArrayList<>();
         for (int i = 0; i < set.questions().size(); i++) {
             String a = v.get("q" + (i + 1));
             if (a.isEmpty()) {
-                return html(form(set, "Please answer every question.", v)).withStatus(400);
+                return html(form(set, "Please answer every question.", ApplyPage.At.YOU, v)).withStatus(400);
             }
             answers.add(a);
         }
         if (!set.rules().isEmpty() && set.rulesRequired() && !"1".equals(r.form("rules"))) {
-            return html(form(set, "You have to accept the rules.", v)).withStatus(400);
+            return html(form(set, "You have to accept the rules.", ApplyPage.At.RULES, v)).withStatus(400);
         }
         String uuid = "";
         String verified = "none";
         if (set.lookup()) {
             MojangClient.Lookup found = mojang.apply(name);
             if (found.kind() == MojangClient.Kind.NOT_FOUND) {
-                return html(form(set, "That Minecraft account does not exist. Check the spelling.", v)).withStatus(400);
+                return html(form(set, "That Minecraft account does not exist. Check the spelling.", ApplyPage.At.YOU, v)).withStatus(400);
             }
             if (found.kind() == MojangClient.Kind.FOUND) {
                 name = found.name();
@@ -285,25 +277,22 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
             if (p.ban(name).isPresent()) {
                 autoReject = "Name is currently banned (applicant should use the appeal page).";
             } else if (p.whitelisted(name)) {
-                return html(form(set, "This name is already on the whitelist. Just join the server.", v)).withStatus(400);
+                return html(form(set, "This name is already on the whitelist. Just join the server.", ApplyPage.At.YOU, v)).withStatus(400);
             }
         }
         if (autoReject != null && store.hasRecentAutoRejection(name, clock.getAsLong(), 24L * 3_600_000L)) {
-            return html(form(set, "There is already a pending application for this name.", v)).withStatus(409);
+            return html(form(set, "There is already a pending application for this name.", ApplyPage.At.YOU, v)).withStatus(409);
         }
         ApplicationStore.Submitted result = store.submit(name, uuid, discord == null ? "" : discord, answers, verified, autoReject, set.maxPending(), clock.getAsLong());
         if (!result.ok()) {
-            return html(form(set, result.message(), v)).withStatus(409);
+            return html(form(set, result.message(), ApplyPage.At.SEND, v)).withStatus(409);
         }
         host.audit("WHITELIST_APPLICATION_SUBMITTED", "id=" + result.id() + " name=" + name + " ip=" + r.clientIp() + (autoReject != null ? " auto=rejected" : ""), "public", r.clientIp());
         if (set.notifyStaff() && autoReject == null) {
             host.notifyStaff("New whitelist application", "A player applied for the whitelist. Review it in the panel under Community.", FeatureHost.Severity.INFO);
         }
         String link = dash.feature.PublicSite.absolute(host, base() + "?status=" + result.token());
-        String body = PublicUi.notice("ok", "Your application was received. Staff will look at it soon.")
-                + "<div>Bookmark this link to check the answer later. Nobody else needs it, and it is shown only now:</div>"
-                + "<a href=\"" + M3.esc(link) + "\" style=\"overflow-wrap:anywhere;color:var(--p);font-weight:600\">" + M3.esc(link) + "</a>";
-        return html(PublicUi.page("Whitelist application", PublicUi.card("task_alt", "Whitelist", "Application received", "", body, 560)));
+        return html(ApplyPage.received(link));
     }
 
     private FeatureResponse statusPage(FeatureRequest r, String token) {
@@ -313,31 +302,15 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
         java.util.Optional<Application> found = store.byToken(token);
         if (found.isEmpty()) {
             statusFailures.allow("f|" + r.clientIp());
-            return html(PublicUi.page("Application status", PublicUi.card("link_off", "Whitelist", "Link not found",
-                    "This status link is not valid. It may have been deleted after the retention period.", "", 520))).withStatus(404);
+            return html(ApplyPage.notFound()).withStatus(404);
         }
         Application a = found.get();
-        String title;
-        String lead;
-        String icon;
-        switch (a.status()) {
-            case APPROVED -> {
-                title = "Approved";
-                lead = "You are on the whitelist. Join the server and have fun.";
-                icon = "check_circle";
-            }
-            case REJECTED -> {
-                title = "Not approved";
-                lead = a.publicReason().isEmpty() ? "Your application was not approved." : "Your application was not approved. Reason: " + a.publicReason();
-                icon = "cancel";
-            }
-            default -> {
-                title = "Waiting for review";
-                lead = "Staff have not decided yet. Check this page again later.";
-                icon = "hourglass_top";
-            }
-        }
-        return html(PublicUi.page("Application status", PublicUi.card(icon, "Whitelist application", title, M3.esc(lead), "", 520)));
+        String state = switch (a.status()) {
+            case APPROVED -> "approved";
+            case REJECTED -> "rejected";
+            default -> "pending";
+        };
+        return html(ApplyPage.status(state, a.status() == ApplicationStore.Status.REJECTED ? a.publicReason() : ""));
     }
 
     // ------------------------------------------------------------------ staff side
@@ -347,6 +320,7 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
         return List.of(
                 Route.get(PAGE, READ, this::adminPage),
                 Route.post(PAGE + "/decide", WRITE, this::decide),
+                Route.post(PAGE + "/decision", WRITE, this::decision),
                 Route.post(PAGE + "/delete", WRITE, this::delete),
                 Route.post(PAGE + "/settings", WRITE, this::saveSettings).adminOnly());
     }
@@ -372,16 +346,27 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
     }
 
     private FeatureResponse decide(FeatureRequest r) {
+        Verdict verdict = decideForm(r);
+        return AdminUi.back(PAGE, verdict.message(), !verdict.ok());
+    }
+
+    /** The decision of the queue (one click, undo window in the page): the same checks and the same outcome as {@code /decide}, answered as JSON. */
+    private FeatureResponse decision(FeatureRequest r) {
+        Verdict verdict = decideForm(r);
+        return FeatureResponse.json(McpJson.write(Map.of("ok", verdict.ok(), "message", verdict.message())));
+    }
+
+    private Verdict decideForm(FeatureRequest r) {
         ApplicationStore s = store;
         String id = r.form("id");
         boolean approve = "approve".equals(r.form("decision"));
         java.util.Optional<Application> app = s.byId(id);
         if (app.isEmpty()) {
-            return AdminUi.back(PAGE, "Application not found.", true);
+            return new Verdict(false, "Application not found.");
         }
         Application a = app.get();
         if (a.status() != ApplicationStore.Status.PENDING) {
-            return AdminUi.back(PAGE, "This application was already decided.", true);
+            return new Verdict(false, "This application was already decided.");
         }
         Settings set = settings();
         String reason = NameRules.line(r.form("reason"), 300);
@@ -397,29 +382,62 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
             }
         }
         if (!approve && reason.isEmpty()) {
-            return AdminUi.back(PAGE, "Write a reason or choose a template for the rejection.", true);
+            return new Verdict(false, "Write a reason or choose a template for the rejection.");
         }
+        return decideCore(a, approve, reason, r.user(), r.clientIp());
+    }
+
+    /** The outcome of a decision: a sentence for the staff member and whether it worked. */
+    public record Verdict(boolean ok, String message) {
+    }
+
+    /**
+     * Approves or rejects the waiting application of {@code id} for a staff member who is not on the web form (the in-game
+     * command). The checks, the whitelist change, the guardrails, the audit entry and the staff note are the ones of the
+     * panel's own buttons; the caller has already checked the panel permission {@link #WRITE}.
+     */
+    public static Verdict decideNow(String id, boolean approve, String reason, String user, String source) {
+        WhitelistApplyModule m = active;
+        if (m == null || m.store == null || m.host == null) {
+            return new Verdict(false, "Whitelist applications are not available right now.");
+        }
+        Application a = m.store.byId(id).orElse(null);
+        if (a == null) {
+            return new Verdict(false, "Application not found.");
+        }
+        if (a.status() != ApplicationStore.Status.PENDING) {
+            return new Verdict(false, "This application was already decided.");
+        }
+        String clean = NameRules.line(reason, 300);
+        if (!approve && clean.isEmpty()) {
+            return new Verdict(false, "Write a reason for the rejection.");
+        }
+        return m.decideCore(a, approve, clean, user, source);
+    }
+
+    private Verdict decideCore(Application a, boolean approve, String reason, String user, String ip) {
+        Settings set = settings();
         if (approve) {
-            FeatureHost.Guard guardrail = host.checkGuardrails("whitelist_add", r.user(), reason, Map.of("player", a.name()));
+            FeatureHost.Guard guardrail = host.checkGuardrails("whitelist_add", user, reason, Map.of("player", a.name()));
             if (guardrail != null && !guardrail.allowed()) {
-                host.audit("WHITELIST_APPLICATION_REFUSED_GUARDRAIL", "id=" + a.id() + " name=" + a.name(), r.user(), r.clientIp());
-                return AdminUi.back(PAGE, guardrail.message().isEmpty() ? "The guardrails did not allow this." : guardrail.message(), true);
+                host.audit("WHITELIST_APPLICATION_REFUSED_GUARDRAIL", "id=" + a.id() + " name=" + a.name(), user, ip);
+                return new Verdict(false, guardrail.message().isEmpty() ? "The guardrails did not allow this." : guardrail.message());
             }
             CommunityPlatform p = platform.get();
             if (p == null || !p.whitelistAdd(a.name())) {
-                return AdminUi.back(PAGE, "The player could not be added to the whitelist.", true);
+                return new Verdict(false, "The player could not be added to the whitelist.");
             }
         }
-        ApplicationStore.Decision d = s.decide(id, approve, r.user(), reason, reason, approve && set.welcome(), clock.getAsLong());
+        ApplicationStore.Decision d = store.decide(a.id(), approve, user, reason, reason, approve && set.welcome(), clock.getAsLong());
         if (!d.ok()) {
-            return AdminUi.back(PAGE, d.message(), true);
+            return new Verdict(false, d.message());
         }
         host.audit(approve ? "WHITELIST_APPLICATION_APPROVED" : "WHITELIST_APPLICATION_REJECTED", "id=" + a.id() + " name=" + a.name()
-                + (reason.isEmpty() ? "" : " reason=" + reason), r.user(), r.clientIp());
+                + (reason.isEmpty() ? "" : " reason=" + reason), user, ip);
         if (set.notifyStaff()) {
-            host.notifyStaff("Whitelist application " + (approve ? "approved" : "rejected"), a.name() + " was " + (approve ? "approved" : "rejected") + " by " + r.user() + ".", FeatureHost.Severity.INFO);
+            host.notifyStaff("Whitelist application " + (approve ? "approved" : "rejected"), a.name() + " was " + (approve ? "approved" : "rejected") + " by " + user + ".", FeatureHost.Severity.INFO);
         }
-        return AdminUi.back(PAGE, approve ? a.name() + " is now on the whitelist." : "The application was rejected.", false);
+        return new Verdict(true, approve ? a.name() + " is now on the whitelist." : "The application was rejected.");
     }
 
     private FeatureResponse delete(FeatureRequest r) {
@@ -448,9 +466,9 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
         h.configSet(P + "templates", cleanLines(r.form("templates"), 10, 300));
         h.configSet(P + "notify", "1".equals(r.form("notify")));
         h.configSet(P + "join-hint", "1".equals(r.form("join_hint")));
-        h.configSet(P + "join-hint-text", NameRules.line(r.form("join_hint_text"), 200));
+        h.configSet(P + "join-hint-text", NameRules.lines(r.form("join_hint_text"), JoinHints.MAX_TEMPLATE, JoinHints.MAX_LINES));
         h.configSet(P + "welcome-enabled", "1".equals(r.form("welcome_enabled")));
-        h.configSet(P + "welcome", NameRules.line(r.form("welcome"), 200));
+        h.configSet(P + "welcome", NameRules.lines(r.form("welcome"), 600, 8));
         h.configSet(P + "retention-days", Long.parseLong(AdminUi.number(r, "retention", 0, 3650, 30)));
         h.configSet(P + "max-pending", Long.parseLong(AdminUi.number(r, "max_pending", 1, 1000, 200)));
         h.audit("WHITELIST_APPLICATION_SETTINGS_CHANGED", "enabled=" + "1".equals(r.form("enabled")), r.user(), r.clientIp());
@@ -472,112 +490,7 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
         if (host == null || store == null) {
             return FeatureResponse.page("Whitelist applications", M3.banner("info", "This page is not available right now.", "info"));
         }
-        boolean write = r.can(WRITE);
-        Settings set = settings();
-        StringBuilder html = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:16px;max-width:960px\">");
-        html.append(AdminUi.notice(r));
-        html.append(M3.section("how_to_reg", "Whitelist applications", set.enabled() ? M3.chip("On", "ok") : M3.chip("Off", "neutral"),
-                "<div style=\"color:var(--onv);font-size:14px\">" + (set.enabled() ? "The public form is open at <b>" + M3.esc(base()) + "</b>."
-                        : "The form is switched off. The main admin turns it on in the settings below.")
-                        + " The whitelist itself is " + (platform.get() != null && platform.get().whitelistEnabled() ? "switched on" : "switched off")
-                        + " on the server.</div>" + PublicSiteUi.urlRow(dash.feature.PublicSite.of(host), ID + "|path")));
-        html.append(M3.section("inbox", "Waiting for review", null, list(true, set, write)));
-        html.append(M3.section("history", "Decided", null, list(false, set, write)));
-        html.append(M3.section("tune", "Settings", null, settingsForm(set, r.isMainAdmin())));
-        return FeatureResponse.page("Whitelist applications", html.append("</div>").toString());
-    }
-
-    private String list(boolean pending, Settings set, boolean write) {
-        List<Application> rows = new ArrayList<>();
-        for (Application a : store.all()) {
-            if ((a.status() == ApplicationStore.Status.PENDING) == pending) {
-                rows.add(a);
-            }
-        }
-        if (rows.isEmpty()) {
-            return M3.empty(pending ? "inbox" : "history", pending ? "Nothing is waiting" : "Nothing decided yet", null);
-        }
-        StringBuilder b = new StringBuilder("<div style=\"display:flex;flex-direction:column;gap:10px\">");
-        int shown = 0;
-        for (Application a : rows) {
-            if (shown++ >= 50) {
-                break;
-            }
-            String chip = switch (a.status()) {
-                case PENDING -> M3.chip("Pending", "warn");
-                case APPROVED -> M3.chip("Approved", "ok");
-                case REJECTED -> M3.chip("Rejected", "err");
-            };
-            b.append("<details style=\"background:var(--bg);border-radius:20px;padding:12px 16px\"><summary style=\"cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap\">")
-                    .append("<b style=\"overflow-wrap:anywhere\">").append(M3.esc(a.name())).append("</b>").append(chip)
-                    .append("verified".equals(a.mojang()) ? M3.chip("Mojang verified", "info") : "")
-                    .append("<span style=\"font-size:12px;color:var(--onv)\">").append(M3.esc(AdminUi.stamp(a.createdAt()))).append("</span></summary>")
-                    .append("<div style=\"display:flex;flex-direction:column;gap:10px;margin-top:10px\">");
-            if (!a.discord().isEmpty()) {
-                b.append(M3.row("forum", "Discord", M3.esc(a.discord()), null, "14px"));
-            }
-            for (int i = 0; i < a.answers().size(); i++) {
-                String q = i < set.questions().size() ? set.questions().get(i) : "Question " + (i + 1);
-                b.append("<div><div style=\"font-size:12px;color:var(--onv)\">").append(M3.esc(q)).append("</div>").append(PublicUi.multiline(a.answers().get(i))).append("</div>");
-            }
-            if (!pending) {
-                b.append(M3.row("gavel", "Decision by " + M3.esc(a.decidedBy()), M3.esc(AdminUi.stamp(a.decidedAt())) + (a.reason().isEmpty() ? "" : " &middot; " + M3.esc(a.reason())), null, "14px"));
-            }
-            if (write) {
-                if (pending) {
-                    b.append(decideForms(a, set));
-                }
-                b.append(AdminUi.formOpen(PAGE + "/delete")).append(M3.hidden("id", a.id()))
-                        .append("<div>").append(M3.button("text", "delete", "Delete record", M3.confirm("delete", "Delete this application?", "The record and its status link are removed.", "Delete", true)))
-                        .append("</div></form>");
-            }
-            b.append("</div></details>");
-        }
-        return b.append("</div>").toString();
-    }
-
-    private String decideForms(Application a, Settings set) {
-        StringBuilder templates = new StringBuilder("<option value=\"\">(no template)</option>");
-        for (int i = 0; i < set.templates().size(); i++) {
-            templates.append("<option value=\"").append(i).append("\">").append(M3.esc(set.templates().get(i))).append("</option>");
-        }
-        return AdminUi.formOpen(PAGE + "/decide") + M3.hidden("id", a.id())
-                + M3.field("Reason for a rejection (the applicant can read it)", "<input name=\"reason\" maxlength=\"300\" autocomplete=\"off\">", "var(--bg)")
-                + M3.field("... or a template", "<select name=\"template\">" + templates + "</select>", "var(--bg)")
-                + "<div style=\"display:flex;gap:8px;flex-wrap:wrap\">"
-                + M3.button("filled", "check", "Approve and whitelist", "name=\"decision\" value=\"approve\"")
-                + M3.button("danger", "close", "Reject", "name=\"decision\" value=\"reject\"") + "</div></form>";
-    }
-
-    private String settingsForm(Settings set, boolean admin) {
-        boolean dis = !admin;
-        FeatureHost h = host;
-        StringBuilder b = new StringBuilder();
-        if (dis) {
-            b.append("<div style=\"color:var(--onv);font-size:14px\">Only the main admin can change these settings.</div>");
-        }
-        b.append(AdminUi.formOpen(PAGE + "/settings"))
-                .append(AdminUi.checkbox("enabled", "Accept applications on the public page", set.enabled(), dis))
-                .append(AdminUi.input("title", "Page title", set.title(), 80, dis))
-                .append(AdminUi.area("intro", "Introduction text", set.intro(), 600, 2, dis))
-                .append(AdminUi.area("rules", "Rules text (with a checkbox to accept; empty = none)", set.rules(), 1200, 4, dis))
-                .append(AdminUi.checkbox("rules_required", "Applicants must accept the rules", set.rulesRequired(), dis))
-                .append(AdminUi.select("discord", "Discord field", new String[][] {{"off", "Not asked"}, {"optional", "Optional"}, {"required", "Required"}}, set.discord(), dis))
-                .append(AdminUi.area("questions", "Questions (one per line, at most 5)", String.join("\n", set.questions()), 900, 4, dis))
-                .append(AdminUi.checkbox("lookup", "Check the name at Mojang (contacts api.mojang.com)", set.lookup(), dis))
-                .append(AdminUi.area("templates", "Rejection templates (one per line)", String.join("\n", set.templates()), 3000, 4, dis))
-                .append(AdminUi.checkbox("notify", "Tell staff about new and decided applications", set.notifyStaff(), dis))
-                .append(AdminUi.checkbox("join_hint", "Tell players who are not whitelisted where to apply (needs the public base URL)", h.configBoolean(P + "join-hint", true), dis))
-                .append(AdminUi.input("join_hint_text", "Text shown when joining ({url} = address of the form)", h.configString(P + "join-hint-text", ""), 200, dis))
-                .append(AdminUi.checkbox("welcome_enabled", "Greet an approved player in game at the next join", set.welcome(), dis))
-                .append(AdminUi.input("welcome", "Greeting (& colour codes)", set.welcomeText(), 200, dis))
-                .append(AdminUi.input("retention", "Delete decided applications after (days, 0 = never)", Integer.toString(set.retentionDays()), 4, dis))
-                .append(AdminUi.input("max_pending", "At most this many waiting applications", Integer.toString(set.maxPending()), 4, dis))
-                .append("<div style=\"font-size:13px;color:var(--onv)\">Applications are kept on this server only. Names and answers are personal data: keep the retention short.</div>");
-        if (admin) {
-            b.append("<div>").append(M3.button("filled", "save", "Save settings", null)).append("</div>");
-        }
-        return b.append("</form>").toString();
+        return FeatureResponse.page("Whitelist applications", ApplyAdminPage.render(settings(), store, platform.get(), host, base(), r.can(WRITE), r.isMainAdmin(), AdminUi.notice(r)));
     }
 
     // ------------------------------------------------------------------ MCP
@@ -645,5 +558,5 @@ public final class WhitelistApplyModule implements FeatureModule, PublicModule {
             "Apply for the whitelist", "Whitelist", "Minecraft name", "Your exact in-game name", "Discord name", "Discord name (optional)", "I have read and accept the rules",
             "Send application", "Application received", "Thank you.", "Waiting for review", "Approved", "Not approved", "Link not found",
             "Tell us who you are. Staff will review your application.", "Whitelist application", "Application status", "Whitelist applications",
-            "Tell players who are not whitelisted where to apply (needs the public base URL)", "Text shown when joining ({url} = address of the form)");
+            "Tell players who are not whitelisted where to apply (uses the public address)", "Text shown when joining ({url} = address of the form)");
 }
