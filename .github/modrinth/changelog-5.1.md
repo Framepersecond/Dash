@@ -25,7 +25,7 @@ Back up your server before updating. Replace the old jar with the new one and re
 - Players: edit single inventory slots, items with name, lore, enchantments and components, stacks above 64, attributes, health, hunger and saturation.
 - Entities: a list of all entities with filters, a map, a cleanup suggestion and removal by radius or type. Named and otherwise protected entities are kept unless you say so.
 - Game rules: every rule the server knows, plus your own switches that run one command for on and one for off.
-- Navigation in groups, colour themes and an editor for the dashboard.
+- Navigation in groups that every user can rearrange, hide or sort into own categories, and colour themes.
 - `/dash` is a menu with clickable links.
 - Plugins can be installed without the trial run, and the page no longer reloads while a trial runs.
 - Fixed: settings such as webhooks were not saved; the player viewer showed Steve instead of the real skin.

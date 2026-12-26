@@ -41,7 +41,7 @@ def order(version):
 
 folder = sys.argv[1]
 project = call("GET", "project/" + PROJECT)
-known = {f["filename"] for v in call("GET", f"project/{PROJECT}/version") for f in v["files"]}
+known = {f["filename"]: v for v in call("GET", f"project/{PROJECT}/version") for f in v["files"]}
 released = {v["version"] for v in call("GET", "tag/game_version")}
 changelog = open(f".github/modrinth/changelog-{NUMBER}.md", encoding="utf-8").read()
 
@@ -67,6 +67,10 @@ if not DRY and not TOKEN:
 for name, title, loaders, versions in jobs:
     if name in known:
         print("already there:", name)
+        if known[name]["changelog"] != changelog:
+            print("would update the changelog" if DRY else "update the changelog", name, flush=True)
+            if not DRY:
+                call("PATCH", "version/" + known[name]["id"], json.dumps({"changelog": changelog}).encode(), auth=True)
         continue
     print("would upload" if DRY else "upload", name, versions, loaders, flush=True)
     if DRY:
