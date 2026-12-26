@@ -6,6 +6,7 @@ import json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 API = "https://api.modrinth.com/v2/"
 PROJECT = "dash-dashboard"
+LICENSE = "AGPL-3.0-only"
 AGENT = "Framepersecond/Dash release workflow"
 VERSION = os.environ["VERSION"].strip()
 NUMBER = re.sub(r"\.0$", "", VERSION)
@@ -90,6 +91,11 @@ if project["body"] != description:
     print("would update the description" if DRY else "update the description")
     if not DRY:
         call("PATCH", "project/" + project["id"], json.dumps({"body": description}).encode(), auth=True)
+if project["license"]["id"] != LICENSE:
+    print("would set the license" if DRY else "set the license", LICENSE)
+    if not DRY:
+        call("PATCH", "project/" + project["id"], json.dumps({"license_id": LICENSE}).encode(), auth=True)
+
 # The gallery mirrors gallery.json: pictures with other titles are removed, new titles are added.
 wanted = json.load(open(".github/modrinth/gallery.json", encoding="utf-8"))
 titles = {g["title"] for g in wanted}
