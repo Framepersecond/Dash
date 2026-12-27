@@ -115,7 +115,7 @@ Limits to know: Paper and NeoForge only offer beta builds for Minecraft 26.4.x s
 
 <div align="center">
 
-[Release notes](https://github.com/Framepersecond/Dash/releases/tag/v5.1.2) · [FabricDash](https://github.com/Framepersecond/FabricDash) · [ForgeDash](https://github.com/Framepersecond/ForgeDash) · [Report an issue](https://github.com/Framepersecond/Dash/issues) · [Support development](https://buymeacoffee.com/frxme)
+[Release notes](https://github.com/Framepersecond/Dash/releases/tag/v5.1.3) · [FabricDash](https://github.com/Framepersecond/FabricDash) · [ForgeDash](https://github.com/Framepersecond/ForgeDash) · [Report an issue](https://github.com/Framepersecond/Dash/issues) · [Support development](https://buymeacoffee.com/frxme)
 
 **Partnered with EmeraldHost. Use code Frxme10 for 10% off!**
 

@@ -6139,5 +6139,14 @@
 "Switch on and send the first copy":"Włącz i wyślij pierwszą kopię",
 "Copy the address of the folder again: open the folder in Google Drive and take the whole address from the browser.":"Skopiuj jeszcze raz adres folderu: otwórz folder w Google Drive i weź cały adres z przeglądarki.",
 "Some organisations block addresses from outside. Then an administrator of Google Workspace must allow it.":"Niektóre organizacje blokują adresy z zewnątrz. Wtedy administrator Google Workspace musi na to zezwolić.",
-"Off by default.":"Domyślnie wyłączone."
+"Off by default.":"Domyślnie wyłączone.",
+"If your project already has a sign-in page, Google skips \"Get started\" and shows the menu right away.":"Jeśli Twój projekt ma już stronę logowania, Google pomija \"Get started\" i od razu pokazuje menu.",
+"An overview of your app, with \"Branding\", \"Audience\" and \"Clients\" in the menu on the left.":"Przegląd Twojej aplikacji z pozycjami \"Branding\", \"Audience\" i \"Clients\" w menu po lewej.",
+"Fill in Branding":"Wypełnij Branding",
+"Google keeps \"Publish app\" locked until Branding has a home page URL, a privacy policy URL and a matching authorized domain. Enter two https:// addresses on the same domain, add that main domain (without https:// or subdomain) under \"Authorized domains\" and press \"Save\".":"Google blokuje przycisk \"Publish app\", dopóki w sekcji Branding nie ma adresu strony głównej, polityki prywatności i pasującej autoryzowanej domeny. Wpisz dwa adresy https:// w tej samej domenie, dodaj tę główną domenę (bez https:// i subdomeny) w \"Authorized domains\" i kliknij \"Save\".",
+"Open \"Branding\"":"Otwórz \"Branding\"",
+"No red warnings left on the page, and \"Save\" succeeds.":"Na stronie nie ma już czerwonych ostrzeżeń, a \"Save\" kończy się powodzeniem.",
+"Offsite and Google Drive fixes":"Poprawki kopii zewnętrznych i Google Drive",
+"Clearer Google Drive setup":"Jaśniejsza konfiguracja Google Drive",
+"Added the required Branding step before publishing the app, fixed the code box layout and cleared old test warnings after setup.":"Dodano wymagany krok Branding przed publikacją aplikacji, poprawiono układ ramki z kodem i wyczyszczono stare ostrzeżenia testów po konfiguracji."
 }

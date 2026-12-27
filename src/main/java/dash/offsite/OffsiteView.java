@@ -47,7 +47,7 @@ final class OffsiteView {
         String activity = str(st.get("activity"));
         StringBuilder b = new StringBuilder();
         if (!activity.isEmpty()) {
-            b.append(OpsUi.callout("primary", "sync", M3.esc(activity) + "... reload this page to see the result."));
+            b.append("<div data-of-activity>").append(OpsUi.callout("primary", "sync", M3.esc(activity) + "... reload this page to see the result.")).append("</div>");
         }
         b.append(hero(m));
         boolean lost = m.settings().googleAccount() && m.drive().lost();
@@ -111,7 +111,7 @@ final class OffsiteView {
         Map<String, Object> remote = map(st.get("remote"));
         String facts = OpsUi.fact("Last upload", up == null ? "none" : OpsUi.ago(num(up.get("time")), m.now()))
                 + OpsUi.fact("Copies offsite", remote == null ? str(st.get("uploaded")) + " uploaded" : remote.get("count") + " (" + OpsUi.bytes(num(remote.get("bytes"))) + ")")
-                + OpsUi.fact("Restore test", t == null ? "never" : Boolean.TRUE.equals(t.get("skipped")) ? "skipped" : Boolean.TRUE.equals(t.get("pass")) ? "passed " + OpsUi.ago(num(t.get("time")), m.now()) : "failed")
+                + OpsUi.fact("Restore test", t == null ? "never" : Boolean.TRUE.equals(t.get("skipped")) ? "skipped" : Boolean.TRUE.equals(t.get("pass")) ? "Passed " + OpsUi.ago(num(t.get("time")), m.now()) : "failed")
                 + OpsUi.fact("Keeps", num(st.get("keepLast")) == 0 && num(st.get("keepDays")) == 0 ? "everything" : "last " + st.get("keepLast") + (num(st.get("keepDays")) > 0 ? " + " + st.get("keepDays") + " days" : ""));
         String chips = OpsUi.hchip(on ? "toggle_on" : "toggle_off", on ? "On" : "Off") + OpsUi.hchip("lock", Boolean.TRUE.equals(st.get("passphraseSet")) ? "Encrypted" : "No passphrase");
         String art = OpsUi.artNodes(new String[][] {{"inventory_2", on ? "done" : "off"}, {"lock", !on ? "off" : Boolean.TRUE.equals(st.get("passphraseSet")) ? "done" : "warn"},

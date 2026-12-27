@@ -6136,5 +6136,14 @@
 "Switch on and send the first copy":"Включить и отправить первую копию",
 "Copy the address of the folder again: open the folder in Google Drive and take the whole address from the browser.":"Скопируйте адрес папки ещё раз: откройте папку в Google Drive и возьмите весь адрес из браузера.",
 "Some organisations block addresses from outside. Then an administrator of Google Workspace must allow it.":"Некоторые организации блокируют адреса извне. Тогда администратор Google Workspace должен это разрешить.",
-"Off by default.":"По умолчанию выключено."
+"Off by default.":"По умолчанию выключено.",
+"If your project already has a sign-in page, Google skips \"Get started\" and shows the menu right away.":"Если в проекте уже есть страница входа, Google пропустит \"Get started\" и сразу покажет меню.",
+"An overview of your app, with \"Branding\", \"Audience\" and \"Clients\" in the menu on the left.":"Обзор вашего приложения с пунктами \"Branding\", \"Audience\" и \"Clients\" в меню слева.",
+"Fill in Branding":"Заполнить Branding",
+"Google keeps \"Publish app\" locked until Branding has a home page URL, a privacy policy URL and a matching authorized domain. Enter two https:// addresses on the same domain, add that main domain (without https:// or subdomain) under \"Authorized domains\" and press \"Save\".":"Google блокирует \"Publish app\", пока в Branding не указаны URL главной страницы, URL политики конфиденциальности и соответствующий авторизованный домен. Введите два адреса https:// на одном домене, добавьте этот основной домен (без https:// и поддомена) в \"Authorized domains\" и нажмите \"Save\".",
+"Open \"Branding\"":"Открыть \"Branding\"",
+"No red warnings left on the page, and \"Save\" succeeds.":"На странице нет красных предупреждений, и \"Save\" срабатывает.",
+"Offsite and Google Drive fixes":"Исправления внешних бэкапов и Google Drive",
+"Clearer Google Drive setup":"Более понятная настройка Google Drive",
+"Added the required Branding step before publishing the app, fixed the code box layout and cleared old test warnings after setup.":"Добавлен обязательный шаг Branding перед публикацией приложения, исправлено отображение кода и очищены старые предупреждения тестов после настройки."
 }

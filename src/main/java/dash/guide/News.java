@@ -29,6 +29,8 @@ public final class News {
     }
 
     static final List<Release> RELEASES = List.of(
+            new Release("5.1.3", "Offsite and Google Drive fixes", List.of(
+                    change("cloud_done", "Clearer Google Drive setup", "Added the required Branding step before publishing the app, fixed the code box layout and cleared old test warnings after setup.", "/offsite", "dash.web.backups.read"))),
             new Release("5.1.2", "Dash sets itself up", List.of(
                     change("auto_awesome", "The new setup assistant", "It leads you through everything, also your player pages, and shows what players will see. You can undo it.", "/setup-guide?run=all", GuideModule.READ),
                     change("query_stats", "Graphs that explain", "See when it lagged, what happened then and how many players your server can take.", "/graphs", "dash.web.stats.read"),

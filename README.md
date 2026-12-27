@@ -4,7 +4,7 @@
 
 Dash is a self-hosted web admin dashboard for one Minecraft server. It combines live operations, player care, files, backups, plugins, Guardian investigations, an evidence-driven Intelligence Center and a careful Autopilot without giving up direct Paper-side control. FabricDash and ForgeDash bring it to Fabric and NeoForge, NeoDash manages a whole fleet.
 
-[![Version](https://img.shields.io/badge/version-5.1.2-22d3ee)](#release-status)
+[![Version](https://img.shields.io/badge/version-5.1.3-22d3ee)](#release-status)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.x%20%7C%2026.2%20%7C%2026.3%20%7C%2026.4-22c55e)](#requirements)
 [![Java](https://img.shields.io/badge/Java-21%2B-f97316)](#requirements)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](#license)
@@ -150,7 +150,7 @@ If Dash saves you time, you can support its development on [Buy Me a Coffee](htt
 
 ## Installation
 
-1. Download `dash-5.1.2.jar` from the release page.
+1. Download `dash-5.1.3.jar` from the release page.
 2. Put it in the server's `plugins` folder.
 3. Restart once to create the configuration.
 4. Configure `plugins/Dash/config.yml` when a different port or public panel URL is needed.
@@ -204,7 +204,7 @@ Run Dash behind TLS or a trusted reverse proxy and limit it to staff networks.
 
 ## Release Status
 
-Current release: **Dash 5.1.2**
+Current release: **Dash 5.1.3**
 
 See [RELEASE_NOTES.md](./RELEASE_NOTES.md) and the [releases](https://github.com/Framepersecond/Dash/releases).
 

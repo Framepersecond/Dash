@@ -1141,7 +1141,8 @@ public final class OffsiteService {
         host.configSet(p + "test.enabled", "1".equals(f.get("test_enabled")));
         host.configSet(p + "test.interval-days", testDays);
         host.configSet(p + "test.disk-limit-mb", testLimit);
-        if (!samePlace(before, settings()) || !field(f, "s3_secret").isEmpty() || !field(f, "drive_key").isEmpty()) {
+        boolean placeChanged = !samePlace(before, settings());
+        if (placeChanged || !field(f, "s3_secret").isEmpty() || !field(f, "drive_key").isEmpty()) {
             lastCheck = null;
         }
         boolean wantOn = "1".equals(f.get("enabled"));
@@ -1156,15 +1157,33 @@ public final class OffsiteService {
             }
         }
         host.configSet(p + "enabled", wantOn);
-        if (wantOn != wasOn) {
+        if (placeChanged || wantOn != wasOn) {
             synchronized (stateLock) {
                 load();
-                if (wantOn) {
+                boolean dirty = false;
+                if (placeChanged) {
+                    lastUpload = null;
+                    lastTest = null;
+                    remoteInfo = null;
+                    dirty = true;
+                }
+                if (wantOn && !wasOn) {
                     initialized = false;
+                    if (lastTest != null && !Boolean.TRUE.equals(lastTest.get("pass"))) {
+                        lastTest = null;
+                    }
+                    if (lastUpload != null && !Boolean.TRUE.equals(lastUpload.get("ok"))) {
+                        lastUpload = null;
+                    }
+                    dirty = true;
+                }
+                if (dirty) {
                     persist();
                 }
             }
-            message = wantOn ? "The settings are saved and offsite backups are on." : "The settings are saved and offsite backups are off.";
+            if (wantOn != wasOn) {
+                message = wantOn ? "The settings are saved and offsite backups are on." : "The settings are saved and offsite backups are off.";
+            }
         }
         audit("OFFSITE_SETTINGS_SAVED", "target=" + target + " enabled=" + wantOn + " mode=" + mode + " keep_last=" + keepLast + " keep_days=" + keepDays
                 + " bandwidth_kbps=" + bandwidth + " test=" + "1".equals(f.get("test_enabled")), actor);

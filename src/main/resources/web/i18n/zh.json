@@ -6121,5 +6121,14 @@
 "Switch on and send the first copy":"开启并发送第一个副本",
 "Copy the address of the folder again: open the folder in Google Drive and take the whole address from the browser.":"请重新复制文件夹地址：在 Google Drive 中打开文件夹，从浏览器复制完整地址。",
 "Some organisations block addresses from outside. Then an administrator of Google Workspace must allow it.":"有些组织会阻止外部地址。这时需要 Google Workspace 管理员放行。",
-"Off by default.":"默认关闭。"
+"Off by default.":"默认关闭。",
+"If your project already has a sign-in page, Google skips \"Get started\" and shows the menu right away.":"如果你的项目已有登录页，Google 会跳过 \"Get started\" 并直接显示菜单。",
+"An overview of your app, with \"Branding\", \"Audience\" and \"Clients\" in the menu on the left.":"应用概览页面，左侧菜单中有 \"Branding\"、\"Audience\" 和 \"Clients\"。",
+"Fill in Branding":"填写 Branding",
+"Google keeps \"Publish app\" locked until Branding has a home page URL, a privacy policy URL and a matching authorized domain. Enter two https:// addresses on the same domain, add that main domain (without https:// or subdomain) under \"Authorized domains\" and press \"Save\".":"在 Branding 中填写主页 URL、隐私政策 URL 及匹配的已授权网域前，Google 会锁定 \"Publish app\"。请输入同一网域下的两个 https:// 地址，在 \"Authorized domains\" 中添加该主网域（不含 https:// 或子网域），然后点击 \"Save\"。",
+"Open \"Branding\"":"打开 \"Branding\"",
+"No red warnings left on the page, and \"Save\" succeeds.":"页面上没有红色警告，且 \"Save\" 成功。",
+"Offsite and Google Drive fixes":"异地备份与 Google Drive 修复",
+"Clearer Google Drive setup":"更清晰的 Google Drive 设置",
+"Added the required Branding step before publishing the app, fixed the code box layout and cleared old test warnings after setup.":"在发布应用前补充了必需的 Branding 步骤，修复了代码框排版，并在完成设置后清除旧的测试警告。"
 }

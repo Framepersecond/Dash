@@ -6139,5 +6139,14 @@
 "Switch on and send the first copy":"Aanzetten en de eerste kopie versturen",
 "Copy the address of the folder again: open the folder in Google Drive and take the whole address from the browser.":"Kopieer het adres van de map opnieuw: open de map in Google Drive en neem het hele adres uit de browser.",
 "Some organisations block addresses from outside. Then an administrator of Google Workspace must allow it.":"Sommige organisaties blokkeren adressen van buiten. Dan moet een beheerder van Google Workspace het toestaan.",
-"Off by default.":"Standaard uit."
+"Off by default.":"Standaard uit.",
+"If your project already has a sign-in page, Google skips \"Get started\" and shows the menu right away.":"Als je project al een aanmeldpagina heeft, slaat Google \"Get started\" over en toont meteen het menu.",
+"An overview of your app, with \"Branding\", \"Audience\" and \"Clients\" in the menu on the left.":"Een overzicht van je app, met \"Branding\", \"Audience\" en \"Clients\" in het menu links.",
+"Fill in Branding":"Branding invullen",
+"Google keeps \"Publish app\" locked until Branding has a home page URL, a privacy policy URL and a matching authorized domain. Enter two https:// addresses on the same domain, add that main domain (without https:// or subdomain) under \"Authorized domains\" and press \"Save\".":"Google houdt \"Publish app\" vergrendeld totdat Branding een startpagina-URL, een privacybeleid-URL en een bijbehorend geautoriseerd domein heeft. Vul twee https://-adressen op hetzelfde domein in, voeg dat hoofddomein (zonder https:// of subdomein) toe bij \"Authorized domains\" en klik op \"Save\".",
+"Open \"Branding\"":"\"Branding\" openen",
+"No red warnings left on the page, and \"Save\" succeeds.":"Geen rode waarschuwingen meer op de pagina en \"Save\" lukt.",
+"Offsite and Google Drive fixes":"Oplossingen voor externe back-ups en Google Drive",
+"Clearer Google Drive setup":"Duidelijkere Google Drive-instelling",
+"Added the required Branding step before publishing the app, fixed the code box layout and cleared old test warnings after setup.":"De verplichte Branding-stap vóór het publiceren toegevoegd, de opmaak van het codevak hersteld en oude testwaarschuwingen na het instellen gewist."
 }

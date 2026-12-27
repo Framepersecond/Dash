@@ -62,6 +62,22 @@
     f.text().then(function (text) { key.value = text; file.value = ''; readKey(); });
   });
 
+  // ------------------------------------------------------------ auto-refresh when an upload or restore test is running
+  var busy = root.querySelector('[data-of-activity]');
+  if (busy) {
+    var pollBusy = function () {
+      if (!busy.isConnected) return;
+      fetch('/api/offsite/status', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : { activity: 'busy' }; })
+        .then(function (j) {
+          if (!busy.isConnected) return;
+          if (!j.activity) location.reload();
+          else setTimeout(pollBusy, 3000);
+        }).catch(function () { setTimeout(pollBusy, 6000); });
+    };
+    setTimeout(pollBusy, 3000);
+  }
+
   // ------------------------------------------------------------ Google sign-in: the page goes on when Google answered
   var wait = root.querySelector('[data-of-wait]');
   if (wait) {

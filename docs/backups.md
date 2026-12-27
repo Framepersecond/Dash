@@ -54,11 +54,12 @@ You make your own small "app" at Google once. Dash then only reaches the files i
 
 1. [Create a project](https://console.cloud.google.com/projectcreate). It costs nothing.
 2. Open the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com), check that your project is chosen at the top and press *Enable*.
-3. Open the [Google Auth Platform](https://console.cloud.google.com/auth/overview) and press *Get started*. App name: *Dash backups*. Choose your e-mail address, *Next*. Choose **External**, *Next*. Enter your e-mail address, *Next*. Tick the agreement, *Continue*, *Create*. Do not choose *Personal*: Google offers no client for Dash there, and it cannot be changed later.
-4. Open [Audience](https://console.cloud.google.com/auth/audience), press **Publish app** and confirm. The page must say **In production**. Do not skip this: while the app is in *Testing*, Google ends the connection after 7 days and your copies stop.
-5. Open [Clients](https://console.cloud.google.com/auth/clients), press *Create client*, choose the type **TVs and Limited Input devices** and press *Create*. Leave the window open: Google shows the client secret only once.
-6. Paste the client ID and the client secret into the setup guide of Dash, confirm that the app is in production and press *Get my code*.
-7. Dash shows a short code. Press *Open the page of Google* (or open google.com/device on your phone), enter the code, choose the account that should keep the copies and allow the access. The page in Dash goes on by itself.
+3. Open the [Google Auth Platform](https://console.cloud.google.com/auth/overview) and press *Get started*. App name: *Dash backups*. Choose your e-mail address, *Next*. Choose **External**, *Next*. Enter your e-mail address, *Next*. Tick the agreement, *Continue*, *Create*. Do not choose *Personal*: Google offers no client for Dash there, and it cannot be changed later. (If your project already has a sign-in page, Google skips *Get started* and shows the menu right away.)
+4. Open [Branding](https://console.cloud.google.com/auth/branding). Google keeps *Publish app* locked until Branding has a home page URL, a privacy policy URL and a matching authorized domain. Enter two `https://` addresses on the same domain, add that main domain (without `https://` or subdomain) under *Authorized domains* and press *Save*.
+5. Open [Audience](https://console.cloud.google.com/auth/audience), press **Publish app** and confirm. The page must say **In production**. Do not skip this: while the app is in *Testing*, Google ends the connection after 7 days and your copies stop.
+6. Open [Clients](https://console.cloud.google.com/auth/clients), press *Create client*, choose the type **TVs and Limited Input devices** and press *Create*. Leave the window open: Google shows the client secret only once.
+7. Paste the client ID and the client secret into the setup guide of Dash, confirm that the app is in production and press *Get my code*.
+8. Dash shows a short code. Press *Open the page of Google* (or open google.com/device on your phone), enter the code, choose the account that should keep the copies and allow the access. The page in Dash goes on by itself.
 
 The client secret and the permission are stored encrypted and never shown again. *Disconnect* gives the permission back to Google; the copies in your Drive stay there.
 

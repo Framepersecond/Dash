@@ -200,8 +200,12 @@ final class OffsiteHowTo {
         Rows r = new Rows();
         project(r, "Sign in with any Google account.");
         r.add("Fill in the sign-in page", "Press \"Get started\". App name: Dash backups. Choose your e-mail address and press \"Next\". Choose \"External\" and press \"Next\". Enter your e-mail address and press \"Next\". Tick the agreement, then press \"Continue\" and \"Create\".",
-                open("Open the Google Auth Platform", CONSOLE + "/auth/overview") + "<p class=\"og-small\">Do not choose \"Personal\": Google offers no client for Dash there, and it cannot be changed later.</p>",
-                "An overview of your app, with \"Audience\" and \"Clients\" in the menu on the left.");
+                open("Open the Google Auth Platform", CONSOLE + "/auth/overview") + "<p class=\"og-small\">Do not choose \"Personal\": Google offers no client for Dash there, and it cannot be changed later.</p>"
+                        + "<p class=\"og-small\">If your project already has a sign-in page, Google skips \"Get started\" and shows the menu right away.</p>",
+                "An overview of your app, with \"Branding\", \"Audience\" and \"Clients\" in the menu on the left.");
+        r.add("Fill in Branding", "Google keeps \"Publish app\" locked until Branding has a home page URL, a privacy policy URL and a matching authorized domain. Enter two https:// addresses on the same domain, add that main domain (without https:// or subdomain) under \"Authorized domains\" and press \"Save\".",
+                open("Open \"Branding\"", CONSOLE + "/auth/branding"),
+                "No red warnings left on the page, and \"Save\" succeeds.");
         r.add("Publish the app", "Press \"Publish app\" and confirm. Nobody else gets access to anything, and Google does not check the app: Dash only asks for files it made itself.",
                 open("Open \"Audience\"", CONSOLE + "/auth/audience")
                         + OpsUi.callout("warn", "event_busy", "<div><b>Do not skip this.</b> <span>While the app is in \"Testing\", Google ends the connection after 7 days and your copies stop.</span></div>"),

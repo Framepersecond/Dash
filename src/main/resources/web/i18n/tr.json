@@ -6139,5 +6139,14 @@
 "Switch on and send the first copy":"Aç ve ilk kopyayı gönder",
 "Copy the address of the folder again: open the folder in Google Drive and take the whole address from the browser.":"Klasörün adresini yeniden kopyala: klasörü Google Drive'da aç ve adresin tamamını tarayıcıdan al.",
 "Some organisations block addresses from outside. Then an administrator of Google Workspace must allow it.":"Bazı kuruluşlar dışarıdan gelen adresleri engeller. O zaman bir Google Workspace yöneticisinin buna izin vermesi gerekir.",
-"Off by default.":"Varsayılan olarak kapalı."
+"Off by default.":"Varsayılan olarak kapalı.",
+"If your project already has a sign-in page, Google skips \"Get started\" and shows the menu right away.":"Projenizde zaten bir oturum açma sayfası varsa Google \"Get started\" adımını atlar ve doğrudan menüyü gösterir.",
+"An overview of your app, with \"Branding\", \"Audience\" and \"Clients\" in the menu on the left.":"Sol menüde \"Branding\", \"Audience\" ve \"Clients\" bulunan uygulamanızın genel görünümü.",
+"Fill in Branding":"Branding bilgilerini doldur",
+"Google keeps \"Publish app\" locked until Branding has a home page URL, a privacy policy URL and a matching authorized domain. Enter two https:// addresses on the same domain, add that main domain (without https:// or subdomain) under \"Authorized domains\" and press \"Save\".":"Branding bölümünde ana sayfa URL'si, gizlilik politikası URL'si ve eşleşen bir yetkili alan adı olmadan Google \"Publish app\" düğmesini kilitli tutar. Aynı alan adında iki https:// adresi girin, bu ana alan adını (https:// ve alt alan adı olmadan) \"Authorized domains\" altına ekleyin ve \"Save\" düğmesine basın.",
+"Open \"Branding\"":"\"Branding\" sayfasını aç",
+"No red warnings left on the page, and \"Save\" succeeds.":"Sayfada kırmızı uyarı kalmaz ve \"Save\" başarılı olur.",
+"Offsite and Google Drive fixes":"Harici yedekler ve Google Drive düzeltmeleri",
+"Clearer Google Drive setup":"Daha net Google Drive kurulumu",
+"Added the required Branding step before publishing the app, fixed the code box layout and cleared old test warnings after setup.":"Uygulamayı yayınlamadan önceki zorunlu Branding adımı eklendi, kod kutusu düzeni düzeltildi ve kurulum sonrası eski test uyarıları temizlendi."
 }

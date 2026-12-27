@@ -48,7 +48,7 @@
 .ops-hero-kicker{font-size:14px;font-weight:600;letter-spacing:.4px;opacity:.9}
 .ops-hero-line{display:flex;align-items:center;gap:14px;min-width:0}
 .ops-hero-line>.material-symbols-rounded{font-size:46px;flex:none}
-.ops-big{font-size:clamp(32px,6.4vw,52px);line-height:1.1;font-weight:800;font-variation-settings:'wdth' 130;letter-spacing:-1.4px;min-width:0;overflow-wrap:anywhere}
+.ops-big{font-size:clamp(26px,4.5vw,46px);line-height:1.12;font-weight:800;font-variation-settings:'wdth' 130;letter-spacing:-1.2px;min-width:0;overflow-wrap:break-word;hyphens:auto}
 .ops-big.sm{font-size:clamp(26px,4.6vw,38px);letter-spacing:-.8px}
 .ops-hero-sub{font-size:15px;line-height:22px;max-width:62ch;opacity:.92}
 .ops-hero-facts{display:flex;gap:10px 36px;flex-wrap:wrap}
@@ -181,7 +181,7 @@
 .ops-steps.h .ops-step{flex:1 1 0;min-width:0;grid-template-columns:minmax(0,1fr);gap:8px;padding:0 10px 0 0}
 .ops-steps.h .ops-step::before{left:44px;right:6px;top:17px;bottom:auto;width:auto;height:2px}
 .ops-steps.h .ops-step:last-child::before{display:none}
-.ops-steps.h .ops-step-t{line-height:20px}
+.ops-steps.h .ops-step-t{line-height:20px;overflow-wrap:break-word;hyphens:auto}
 @media (max-width:700px){.ops-steps.h{flex-direction:column}.ops-steps.h .ops-step{grid-template-columns:36px minmax(0,1fr);gap:0 14px;padding:0 0 14px}.ops-steps.h .ops-step::before{left:17px;right:auto;top:36px;bottom:0;width:2px;height:auto}.ops-steps.h .ops-step-t{line-height:36px}}
 
 /* ---------------------------------------------------------------- empty states */

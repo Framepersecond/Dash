@@ -6136,5 +6136,14 @@
 "Switch on and send the first copy":"オンにして最初のコピーを送る",
 "Copy the address of the folder again: open the folder in Google Drive and take the whole address from the browser.":"フォルダーのアドレスをもう一度コピーしてください。Google ドライブでフォルダーを開き、ブラウザーからアドレス全体を取ります。",
 "Some organisations block addresses from outside. Then an administrator of Google Workspace must allow it.":"組織によっては外部のアドレスをブロックします。その場合は Google Workspace の管理者の許可が必要です。",
-"Off by default.":"既定ではオフです。"
+"Off by default.":"既定ではオフです。",
+"If your project already has a sign-in page, Google skips \"Get started\" and shows the menu right away.":"プロジェクトにすでにログインページがある場合、Google は \"Get started\" を省略してメニューを直接表示します。",
+"An overview of your app, with \"Branding\", \"Audience\" and \"Clients\" in the menu on the left.":"アプリの概要が表示され、左のメニューに \"Branding\"、\"Audience\"、\"Clients\" があります。",
+"Fill in Branding":"Branding を入力する",
+"Google keeps \"Publish app\" locked until Branding has a home page URL, a privacy policy URL and a matching authorized domain. Enter two https:// addresses on the same domain, add that main domain (without https:// or subdomain) under \"Authorized domains\" and press \"Save\".":"Branding にホームページ URL、プライバシーポリシー URL、一致する承認済みドメインを入力するまで、Google は \"Publish app\" をロックします。同じドメインの https:// アドレスを 2 つ入力し、\"Authorized domains\" にそのメインドメイン（https:// やサブドメインなし）を追加して \"Save\" を押してください。",
+"Open \"Branding\"":"\"Branding\" を開く",
+"No red warnings left on the page, and \"Save\" succeeds.":"ページに赤い警告が残っておらず、\"Save\" が成功します。",
+"Offsite and Google Drive fixes":"外部バックアップと Google ドライブの修正",
+"Clearer Google Drive setup":"より分かりやすい Google ドライブ設定",
+"Added the required Branding step before publishing the app, fixed the code box layout and cleared old test warnings after setup.":"アプリ公開前に必須の Branding ステップを追加し、コード表示のレイアウトを修正し、設定完了後に古いテスト警告をクリアしました。"
 }

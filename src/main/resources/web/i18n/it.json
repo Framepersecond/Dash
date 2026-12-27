@@ -6136,5 +6136,14 @@
 "Switch on and send the first copy":"Attiva e invia la prima copia",
 "Copy the address of the folder again: open the folder in Google Drive and take the whole address from the browser.":"Copia di nuovo l'indirizzo della cartella: apri la cartella in Google Drive e prendi l'intero indirizzo dal browser.",
 "Some organisations block addresses from outside. Then an administrator of Google Workspace must allow it.":"Alcune organizzazioni bloccano gli indirizzi esterni. In tal caso un amministratore di Google Workspace deve consentirlo.",
-"Off by default.":"Disattivato per impostazione predefinita."
+"Off by default.":"Disattivato per impostazione predefinita.",
+"If your project already has a sign-in page, Google skips \"Get started\" and shows the menu right away.":"Se il tuo progetto ha già una pagina di accesso, Google salta \"Get started\" e mostra subito il menu.",
+"An overview of your app, with \"Branding\", \"Audience\" and \"Clients\" in the menu on the left.":"Una panoramica della tua app, con \"Branding\", \"Audience\" e \"Clients\" nel menu a sinistra.",
+"Fill in Branding":"Compila Branding",
+"Google keeps \"Publish app\" locked until Branding has a home page URL, a privacy policy URL and a matching authorized domain. Enter two https:// addresses on the same domain, add that main domain (without https:// or subdomain) under \"Authorized domains\" and press \"Save\".":"Google mantiene bloccato \"Publish app\" finché Branding non ha un URL della home page, un URL dell'informativa sulla privacy e un dominio autorizzato corrispondente. Inserisci due indirizzi https:// sullo stesso dominio, aggiungi quel dominio principale (senza https:// o sottodominio) in \"Authorized domains\" e premi \"Save\".",
+"Open \"Branding\"":"Apri \"Branding\"",
+"No red warnings left on the page, and \"Save\" succeeds.":"Nessun avviso rosso rimasto sulla pagina e \"Save\" riesce.",
+"Offsite and Google Drive fixes":"Correzioni per backup esterni e Google Drive",
+"Clearer Google Drive setup":"Configurazione di Google Drive più chiara",
+"Added the required Branding step before publishing the app, fixed the code box layout and cleared old test warnings after setup.":"Aggiunto il passaggio Branding obbligatorio prima di pubblicare l'app, sistemato il riquadro del codice e rimossi i vecchi avvisi di test dopo la configurazione."
 }
