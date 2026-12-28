@@ -341,3 +341,5 @@ Your server
 Your server is ready. You can start the assistant again at any time.
 Your whitelist application was approved. Welcome!
 {0} open
+Already set up
+Dash leaves these out. Tap one to change it.

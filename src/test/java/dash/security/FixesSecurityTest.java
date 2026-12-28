@@ -50,6 +50,11 @@ public final class FixesSecurityTest {
     }
 
     private static void consoleCommandPolicy() {
+        for (String own : new String[] {"dash 2fa reset Owner", "/DASH allowlist off", "dash:dash api create x *", "execute as @a run dash 2fa reset-all"}) {
+            check(ConsoleCommandPolicy.needsMainAdmin(own), "only the main admin sends: " + own);
+        }
+        check(!ConsoleCommandPolicy.needsMainAdmin("say dash") && !ConsoleCommandPolicy.needsMainAdmin("dashboard") && !ConsoleCommandPolicy.needsMainAdmin(null),
+                "other commands are not touched");
         check("stop".equals(ConsoleCommandPolicy.rootOf("/minecraft:STOP now")), "root of namespaced command");
         check(ConsoleCommandPolicy.SERVER_CONTROL.equals(ConsoleCommandPolicy.requiredExtraPermission("stop")), "stop needs control");
         check(ConsoleCommandPolicy.SERVER_CONTROL.equals(ConsoleCommandPolicy.requiredExtraPermission("/op Steve")), "op needs control");

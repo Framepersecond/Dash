@@ -397,7 +397,7 @@ input[type=range].ent-range:active::-webkit-slider-thumb{transform:scaleX(1.5)}
 .ent-rhead{display:flex;align-items:center;gap:10px;padding:8px 12px 10px 10px;flex-wrap:wrap}
 .ent-rhead h2{margin:0;font-size:16px;line-height:24px;font-weight:650;display:flex;align-items:center;gap:8px;flex:1;min-width:0}
 .ent-rhead h2 .mi{color:var(--p)}
-.ent-rhead h2 .cnt{font-size:12px;font-weight:700;background:var(--sch);color:var(--onv);padding:2px 10px;border-radius:12px;font-variant-numeric:tabular-nums}
+.ent-rhead h2 .cnt{font-size:12px;font-weight:700;background:var(--sch);color:var(--onv);padding:2px 10px;border-radius:12px;min-width:28px;box-sizing:border-box;text-align:center;font-variant-numeric:proportional-nums}
 .ent-tp{display:inline-flex}
 .ent-cols{display:grid;grid-template-columns:var(--cols);gap:12px;align-items:center;padding:0 14px 6px 10px;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--onv)}
 .ent-cols button:not(.ent-chk){all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:2px;border-radius:8px;padding:2px 4px;margin:-2px -4px}

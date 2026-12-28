@@ -38,7 +38,14 @@ public final class SetupAssistant {
     private static final Map<String, Runnable> RELOAD = new ConcurrentHashMap<>();
     /** Set when the assistant ran once; the invitation on the dashboard is gone then. */
     static final String DONE = "setup.assistant-done";
+    /** The screens somebody answered and applied, separated by commas; the full run leaves them out. */
+    static final String ANSWERED = "setup.assistant-answered";
+    /** Every screen of the browser and the section it belongs to. */
+    private static final Map<String, String> SCREENS = Map.ofEntries(Map.entry("menu", "menu"), Map.entry("join", "join"), Map.entry("form", "join"), Map.entry("rules", "join"),
+            Map.entry("after", "join"), Map.entry("web", "web"), Map.entry("community-status", "web"), Map.entry("public-support", "web"), Map.entry("ban-appeals", "web"),
+            Map.entry("look", "address"), Map.entry("address", "address"), Map.entry("chat", "chat"), Map.entry("backup", "backup"), Map.entry("restart", "restart"), Map.entry("discord", "discord"));
     private static volatile List<Step> lastUndo = List.of();
+    private static volatile String answeredBefore = "";
 
     private SetupAssistant() {
     }
@@ -150,8 +157,72 @@ public final class SetupAssistant {
         now.putAll(PageOptions.now(h));
         List<Object> languages = new ArrayList<>();
         PackLibrary.LANGUAGES.forEach((code, name) -> languages.add(McpJson.obj("id", code, "name", name)));
-        return McpJson.write(McpJson.obj("sections", sections, "untouched", untouched, "now", now, "languages", languages, "detected", address.detected(),
+        return McpJson.write(McpJson.obj("sections", sections, "untouched", untouched, "answered", new ArrayList<Object>(answered(c)), "now", now, "languages", languages, "detected", address.detected(),
                 "webhooks", f.discordWebhooks(), "plans", plans, "stopOnly", "stop-only".equals(f.restartMode()), "canApply", c.manager(), "undo", canUndo(c)));
+    }
+
+    /** The screens that are set up already: answered here before, or switched on somewhere else in the panel. */
+    static Set<String> answered(GuideContext c) {
+        FeatureHost h = c.host();
+        Set<String> out = new java.util.TreeSet<>();
+        for (String s : h.configString(ANSWERED, "").split(",")) {
+            if (SCREENS.containsKey(s)) {
+                out.add(s);
+            }
+        }
+        if (out.isEmpty() && h.configBoolean(DONE, false)) { // ran before Dash kept this list
+            out.addAll(List.of("menu", "join", "web"));
+        }
+        // a page that is open counts as set up, whoever opened it; one that is closed is asked about again
+        boolean open = false;
+        for (String id : WEB) {
+            if (c.featureOn(id)) {
+                open = true;
+                out.addAll(List.of("web", id));
+            } else {
+                out.remove(id);
+            }
+        }
+        if (c.featureOn("whitelist-apply")) {
+            open = true;
+            out.addAll(List.of("form", "rules", "after"));
+        } else {
+            out.removeAll(List.of("form", "rules", "after"));
+        }
+        if (open) {
+            out.addAll(List.of("look", "address"));
+        }
+        if (!"open".equals(join(c))) {
+            out.add("join");
+        }
+        if (c.featureOn("chat-moderation")) {
+            out.add("chat");
+        }
+        if (c.facts().backupHours() > 0) {
+            out.add("backup");
+        }
+        RestartEngine e = RestartEngine.Holder.current();
+        if (e != null && !e.schedules().isEmpty()) {
+            out.add("restart");
+        }
+        if (c.facts().discordWebhooks() > 0) {
+            out.add("discord");
+        }
+        return out;
+    }
+
+    /** Remembers the screens the browser says were answered, without the ones of a section that failed or is not open to this person. */
+    private static void remember(FeatureRequest r, GuideContext c, Set<String> failed) {
+        String before = c.host().configString(ANSWERED, "");
+        Set<String> all = new java.util.TreeSet<>(answered(c));
+        for (String s : value(r, "answered").split(",")) {
+            String section = SCREENS.get(s);
+            if (section != null && !failed.contains(section) && (allowed(section, c) || section.equals("address") && c.manager())) {
+                all.add(s);
+            }
+        }
+        answeredBefore = before;
+        c.host().configSet(ANSWERED, String.join(",", all));
     }
 
     private static String join(GuideContext c) {
@@ -531,8 +602,12 @@ public final class SetupAssistant {
         }
         List<Object> done = new ArrayList<>();
         List<Step> undo = new ArrayList<>();
+        Set<String> failed = new LinkedHashSet<>();
         for (Item i : p.items()) {
             String problem = run(i.work(), c, i.title());
+            if (problem != null) {
+                failed.add(i.section());
+            }
             if (problem == null) {
                 undo.add(0, new Step(i.title(), i.args(), i.undo()));
             }
@@ -540,6 +615,7 @@ public final class SetupAssistant {
             done.add(McpJson.obj("section", i.section(), "icon", i.icon(), "title", i.title(), "args", new ArrayList<Object>(i.args()), "warn", i.warn(), "parts", new ArrayList<Object>(i.parts()), "ok", problem == null,
                     "problem", problem == null ? "" : problem));
         }
+        remember(r, c, failed);
         if (c.manager()) {
             c.host().configSet(DONE, true);
         }
@@ -567,6 +643,7 @@ public final class SetupAssistant {
             }
         }
         c.host().configSet(DONE, false);
+        c.host().configSet(ANSWERED, answeredBefore);
         c.host().audit("SETUP_ASSISTANT_UNDO", "changes=" + steps.size() + " failed=" + failed, r.user(), r.clientIp());
         return McpJson.write(McpJson.obj("ok", failed == 0, "problem", failed == 0 ? "" : "Some changes could not be undone. Look at the audit log."));
     }

@@ -40,7 +40,7 @@
 .pk-appeal-sheet .pk-banner-icon { background: var(--pk-soft); color: var(--pk-on-soft); }
 .pk-appeal-part { display: flex; flex-direction: column; gap: 14px; }
 .pk-appeal-part h3 { margin: 0; display: flex; align-items: center; gap: 12px; font-size: 18px; line-height: 26px; font-weight: 700; font-variation-settings: 'wdth' 110; }
-.pk-part-n { width: 30px; height: 30px; flex: none; border-radius: 11px; display: grid; place-items: center; background: var(--pk-soft); color: var(--pk-on-soft); font-size: 14px; font-weight: 800; }
+.pk-part-n { width: 30px; font-variant-numeric: proportional-nums; height: 30px; flex: none; border-radius: 11px; display: grid; place-items: center; background: var(--pk-soft); color: var(--pk-on-soft); font-size: 14px; font-weight: 800; }
 .pk-appeal-part .pk-field textarea { min-height: 112px; }
 .pk-appeal-actions { padding-top: 4px; }
 .pk-appeal-actions .pk-btn { min-width: 220px; }

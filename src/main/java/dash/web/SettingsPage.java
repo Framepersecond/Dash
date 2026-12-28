@@ -309,8 +309,8 @@ public class SettingsPage {
     private static String slider(String id, String label, int value, boolean enabled, String hint) {
         return "<div style=\"display:flex;flex-direction:column;gap:6px\"><div style=\"display:flex;justify-content:space-between\"><span>" + label
                 + "</span><span style=\"font-weight:700;color:var(--p)\"><span data-val=\"" + id + "\">" + value + "</span> chunks</span></div>"
-                + "<input type=\"range\" aria-label=\"" + M3.esc(label) + "\" min=\"2\" max=\"32\" value=\"" + value + "\" data-range=\"" + id + "\"" + (enabled ? "" : " disabled")
-                + " style=\"width:100%;accent-color:var(--p);height:24px;margin:0" + (enabled ? "" : ";opacity:.38") + "\">"
+                + "<input type=\"range\" class=\"m3-range\" aria-label=\"" + M3.esc(label) + "\" min=\"2\" max=\"32\" value=\"" + value + "\" data-range=\"" + id + "\"" + (enabled ? "" : " disabled")
+                + ">"
                 + (hint == null ? "" : "<div style=\"font-size:12px;color:var(--warn)\">" + M3.esc(hint) + "</div>") + "</div>";
     }
 

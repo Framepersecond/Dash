@@ -346,7 +346,7 @@ public class HtmlTemplate {
                         .append("><span class=\"material-symbols-rounded\">").append(item[0]).append("</span><span class=\"m3-lbl\">")
                         .append(item[1]).append("</span>").append(navBadge(item[2]));
                 if ("/updates".equals(item[2]) && updateBadge) {
-                    items.append("<span style=\"min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--e);color:var(--oe);font-size:11px;font-weight:700;display:grid;place-items:center;box-sizing:border-box\">1</span>");
+                    items.append("<span class=\"m3-ap-badge\">1</span>");
                 }
                 items.append("</a>");
             }

@@ -88,7 +88,7 @@
 .as-error { background: var(--ec); color: var(--oec); font-weight: 600; }
 .as-how { margin: 0; padding: 0; list-style: none; counter-reset: n; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 22px; }
 .as-how li { counter-increment: n; display: flex; gap: 12px; align-items: center; }
-.as-how li::before { content: counter(n); flex: none; width: 30px; height: 30px; border-radius: 15px; display: grid; place-items: center; background: var(--soft); color: var(--on-soft); font-weight: 700; font-size: 14px; }
+.as-how li::before { content: counter(n); font-variant-numeric: proportional-nums; flex: none; width: 30px; height: 30px; border-radius: 15px; display: grid; place-items: center; background: var(--soft); color: var(--on-soft); font-weight: 700; font-size: 14px; }
 
 .as-acts { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 16px 44px 22px; background: linear-gradient(transparent, var(--sch) 26%); }
 .as-grow { flex: 1; }

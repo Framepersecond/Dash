@@ -39,7 +39,7 @@ public final class AdminUi {
     }
 
     public static String checkbox(String name, String label, boolean on, boolean disabled) {
-        return "<label style=\"display:flex;gap:8px;align-items:center\"><input type=\"checkbox\" name=\"" + M3.esc(name) + "\" value=\"1\"" + (on ? " checked" : "")
+        return "<label style=\"display:flex;gap:10px;align-items:flex-start;line-height:20px;padding:6px 0;cursor:pointer\"><input type=\"checkbox\" name=\"" + M3.esc(name) + "\" value=\"1\"" + (on ? " checked" : "")
                 + (disabled ? " disabled" : "") + "> " + M3.esc(label) + "</label>";
     }
 

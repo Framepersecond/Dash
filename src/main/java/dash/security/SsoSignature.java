@@ -69,6 +69,37 @@ public final class SsoSignature {
                 ? Grant.VALID : Grant.BROKEN;
     }
 
+    /**
+     * May the NeoDash addresses of a sign-on link be saved for the whole panel? Only when NeoDash signed them too
+     * ({@code ret}), or when they stay on the NeoDash that is already set. The main admin is not asked this.
+     */
+    public static boolean mayStoreUrls(String user, String timestamp, String masterUrl, String restartUrl, String ret, String secret,
+            String storedMasterUrl) {
+        String master = masterUrl == null ? "" : masterUrl.trim();
+        String restart = restartUrl == null ? "" : restartUrl.trim();
+        if (secret != null && !secret.isBlank() && ret != null
+                && matches(canonicalName(user) + ":" + timestamp + ":ret:" + master + "\n" + restart, BridgeSecurity.normalizeHex(ret), secret)) {
+            return true;
+        }
+        String known = origin(storedMasterUrl);
+        return known != null && (master.isEmpty() || known.equals(origin(master))) && (restart.isEmpty() || known.equals(origin(restart)));
+    }
+
+    /** scheme://host:port in lower case, or null when the address is not a plain web address. */
+    private static String origin(String url) {
+        try {
+            java.net.URI uri = new java.net.URI(url == null ? "" : url.trim());
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            if (uri.getHost() == null || uri.getRawUserInfo() != null || !(scheme.equals("http") || scheme.equals("https"))) {
+                return null;
+            }
+            int port = uri.getPort() >= 0 ? uri.getPort() : scheme.equals("https") ? 443 : 80;
+            return scheme + "://" + uri.getHost().toLowerCase(Locale.ROOT) + ":" + port;
+        } catch (java.net.URISyntaxException ex) {
+            return null;
+        }
+    }
+
     private static boolean matches(String payload, String provided, String secret) {
         String expected = hmacHex(payload, secret.trim());
         return expected != null && provided != null && provided.length() == expected.length()

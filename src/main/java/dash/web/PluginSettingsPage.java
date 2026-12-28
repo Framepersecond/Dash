@@ -16,7 +16,7 @@ public class PluginSettingsPage {
 
     private static String groupOf(String label) {
         return switch (label) {
-            case "Features", "Connection", "Language" -> "Panel";
+            case "Features", "Connection", "Language", "Server console" -> "Panel";
             case "NeoBridge", "Webhooks", "API access", "Status page", "Public address" -> "Connections";
             case "Login alerts", "Cooldowns & limits", "Cooldowns &amp; limits" -> "Safety";
             case "Whitelist applications", "Ban appeals", "Public tickets and reports" -> "Community";
@@ -25,6 +25,11 @@ public class PluginSettingsPage {
     }
 
     public static String render(String message) {
+        return render(message, false);
+    }
+
+    /** The connection to NeoDash can hand out admin sessions, so only the main admin changes it. */
+    public static String render(String message, boolean mainAdmin) {
         boolean canWrite = HtmlTemplate.can("dash.web.pluginsettings.write");
 
         int currentPort = Dash.getWebPort();
@@ -41,6 +46,8 @@ public class PluginSettingsPage {
         DiscordWebhookManager whMgr = Dash.getDiscordWebhookManager();
         List<WebhookEntry> webhooks = whMgr != null ? whMgr.getWebhooks() : List.of();
         String ro = canWrite ? "" : " readonly";
+        boolean canBridge = canWrite && mainAdmin;
+        String roBridge = canBridge ? "" : " readonly";
 
         StringBuilder webhookRows = new StringBuilder();
         for (int i = 0; i < webhooks.size(); i++) {
@@ -95,11 +102,12 @@ public class PluginSettingsPage {
                         + toggleRow("Use SSL public URL", "NeoDash SSO and setup links use the Panel URL without the raw IP port.", "ssl_enabled", "ssl-enabled-toggle", sslEnabled, canWrite))).append("</div>");
 
         html.append("<div data-ps-panel=\"bridge\" hidden>").append(M3.section("hub", "NeoBridge", bridgeEnabled ? M3.chip("Enabled", "ok") : M3.chip("Off", "neutral"),
-                toggleRow("Bridge enabled", "Lets a NeoDash master manage this server.", "bridge_enabled", null, bridgeEnabled, canWrite)
+                (canWrite && !canBridge ? M3.banner("lock", "Only the main admin can change these settings.", "info") : "")
+                        + toggleRow("Bridge enabled", "Lets a NeoDash master manage this server.", "bridge_enabled", null, bridgeEnabled, canBridge)
                         + "<div style=\"display:flex;flex-direction:column;gap:20px;margin-top:8px\">"
-                        + "<div style=\"position:relative\">" + M3.field("Bridge secret", "<input id=\"bridge-secret-input\" type=\"password\" name=\"bridge_secret\" value=\"" + escapeHtml(bridgeSecret) + "\" placeholder=\"Unchanged (enter a new secret to replace it)\" autocomplete=\"off\"" + ro + ">", null)
-                        + "<button type=\"button\" id=\"bridge-secret-toggle\" aria-label=\"Show secret\"" + (canWrite ? "" : " disabled") + " style=\"position:absolute;right:6px;top:6px;width:40px;height:40px;border-radius:20px;border:0;background:transparent;color:var(--onv);display:grid;place-items:center;cursor:pointer\" style-hover=\"background:var(--sch)\"><span id=\"bridge-secret-eye\" class=\"material-symbols-rounded\" style=\"font-size:20px\">visibility</span></button></div>"
-                        + fieldWithHint("NeoDash master URL", "<input type=\"text\" name=\"bridge_master_url\" value=\"" + escapeHtml(bridgeMasterUrl) + "\" placeholder=\"https://neodash.example.com\" autocomplete=\"off\"" + ro + ">", "Used for the drawer's “Back to NeoDash” button on SSO accounts.", false)
+                        + "<div style=\"position:relative\">" + M3.field("Bridge secret", "<input id=\"bridge-secret-input\" type=\"password\" name=\"bridge_secret\" value=\"" + escapeHtml(bridgeSecret) + "\" placeholder=\"Unchanged (enter a new secret to replace it)\" autocomplete=\"off\"" + roBridge + ">", null)
+                        + "<button type=\"button\" id=\"bridge-secret-toggle\" aria-label=\"Show secret\"" + (canBridge ? "" : " disabled") + " style=\"position:absolute;right:6px;top:6px;width:40px;height:40px;border-radius:20px;border:0;background:transparent;color:var(--onv);display:grid;place-items:center;cursor:pointer\" style-hover=\"background:var(--sch)\"><span id=\"bridge-secret-eye\" class=\"material-symbols-rounded\" style=\"font-size:20px\">visibility</span></button></div>"
+                        + fieldWithHint("NeoDash master URL", "<input type=\"text\" name=\"bridge_master_url\" value=\"" + escapeHtml(bridgeMasterUrl) + "\" placeholder=\"https://neodash.example.com\" autocomplete=\"off\"" + roBridge + ">", "Used for the drawer's “Back to NeoDash” button on SSO accounts.", false)
                         + "</div>")).append("</div>");
 
         html.append("<div data-ps-panel=\"webhooks\" hidden>").append(M3.section("webhook", "Discord webhooks", M3.chip(webhooks.size() + " configured", webhooks.isEmpty() ? "neutral" : "ok").replaceFirst("^<span ", "<span id=\"wh-count\" ")

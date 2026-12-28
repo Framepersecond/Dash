@@ -51,7 +51,7 @@ public final class GuideModule implements FeatureModule {
     @Override
     public List<Route> routes() {
         return List.of(Route.get(PAGE, READ, this::page), Route.get(PAGE + "/steps", READ, this::steps), Route.get(News.PAGE, READ, r -> FeatureResponse.page("What's new", News.page(r::can))),
-                Route.post(PAGE + "/dismiss", READ, this::dismiss),
+                Route.post(PAGE + "/dismiss", READ, this::dismiss), Route.post(PAGE + "/news-seen", READ, this::newsSeen),
                 Route.post(PAGE + "/plan", READ, r -> assistant(r, SetupAssistant::planJson)), Route.post(PAGE + "/apply", READ, r -> assistant(r, SetupAssistant::apply)),
                 Route.post(PAGE + "/preview", READ, r -> host == null ? FeatureResponse.error(503, "The guide is not available.")
                         : FeatureResponse.html(SetupAssistant.preview(r, context(r.user()))).withHeader("Cache-Control", "no-store")),
@@ -111,6 +111,20 @@ public final class GuideModule implements FeatureModule {
     /** The setup assistant: every section checks the rights of the person by itself, a POST without rights changes nothing. */
     private FeatureResponse assistant(FeatureRequest r, java.util.function.BiFunction<FeatureRequest, GuideContext, String> work) {
         return host == null ? FeatureResponse.error(503, "The guide is not available.") : FeatureResponse.json(work.apply(r, context(r.user())));
+    }
+
+    private FeatureResponse newsSeen(FeatureRequest r) {
+        try {
+            GuideService.markNewsSeen(host.moduleDataDir(ID), r.user(), GuideHook.version());
+        } catch (IOException ex) {
+            return FeatureResponse.error(500, "The choice could not be saved.");
+        }
+        return FeatureResponse.json("{\"ok\":true}");
+    }
+
+    /** True when the news of this version may open by itself for the person whose page is being drawn. */
+    static boolean newsOpen(GuideContext c) {
+        return c != null && !GuideService.newsSeen(c.host().moduleDataDir(ID), c.user(), GuideHook.version());
     }
 
     private FeatureResponse dismiss(FeatureRequest r) {

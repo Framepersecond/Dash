@@ -365,7 +365,7 @@ public final class ApiAccessModule implements FeatureModule {
             boolean allowed = ApiTokenPolicy.mayPick(user, scope, rights);
             f.append("<label style=\"display:flex;gap:10px;align-items:flex-start;padding:6px 4px;").append(allowed ? "" : "opacity:.55;")
                     .append("\"><input type=\"checkbox\" name=\"scope\" value=\"").append(M3.esc(scope.id())).append("\"")
-                    .append(allowed ? "" : " disabled").append(" style=\"margin-top:3px\"><span><strong>")
+                    .append(allowed ? "" : " disabled").append("><span><strong>")
                     .append(M3.esc(scope.id())).append("</strong> &mdash; ").append(M3.esc(scope.description()))
                     .append(allowed ? "" : " <em>(" + M3.esc(whyNot(user, scope, rights)) + ")</em>").append("</span></label>");
         }

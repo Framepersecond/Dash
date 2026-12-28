@@ -354,13 +354,41 @@ public final class Compat {
         return tickTimes;
     }
 
-    /** Runs the restart script; CraftBukkit has none, there the server stops and its start script or host brings it back. */
+    /**
+     * Started by NeoDash: stop and let NeoDash start the server again. Otherwise run the restart script; CraftBukkit has none,
+     * there the server stops and its start script or host brings it back.
+     */
     static void restart() {
+        if (dash.restart.NeoDashRestart.request()) {
+            Bukkit.shutdown();
+            return;
+        }
         try {
             Bukkit.spigot().restart();
         } catch (NoSuchMethodError | NoClassDefFoundError ex) {
             Bukkit.shutdown();
         }
+    }
+
+    /** The configured restart script: newer Paper keeps it in config/paper-global.yml, Spigot and older Paper in spigot.yml. */
+    static String restartScript() {
+        try {
+            java.io.File root = Bukkit.getWorldContainer();
+            java.io.File paper = new java.io.File(root, "config/paper-global.yml");
+            if (paper.isFile()) {
+                String script = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(paper).getString("watchdog.restart-script", "");
+                if (script != null && !script.isBlank()) {
+                    return script;
+                }
+            }
+            java.io.File spigot = new java.io.File(root, "spigot.yml");
+            if (spigot.isFile()) {
+                return org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(spigot).getString("settings.restart-script", "");
+            }
+        } catch (RuntimeException ignored) {
+            // unknown: treated as no script
+        }
+        return "";
     }
 
     static Component motd() {

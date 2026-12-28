@@ -63,7 +63,7 @@ public class SetupPage {
     private static String profile(String value, String title, String description, boolean selected) {
         return "<label style=\"display:flex;align-items:flex-start;gap:12px;border-radius:20px;background:var(--scl);padding:14px 16px;cursor:pointer\" style-hover=\"background:var(--sch)\"><input type='radio' name='setup_profile' value='" + value + "'"
                 + (selected ? " checked" : "")
-                + " class=\"m3-check m3-radio\" style=\"margin-top:2px\"><span><b style=\"display:flex;align-items:center;gap:8px;font-size:15px\">"
+                + " class=\"m3-check m3-radio\"><span><b style=\"display:flex;align-items:center;gap:8px;font-size:15px\">"
                 + title + ("normal".equals(value) ? "<span style=\"height:20px;padding:0 8px;border-radius:10px;background:var(--pc);color:var(--opc);font-size:10px;font-weight:700;letter-spacing:.4px;display:flex;align-items:center\">RECOMMENDED</span>" : "")
                 + "</b><small style=\"display:block;margin-top:2px;font-size:13px;line-height:18px;color:var(--onv)\">" + description + "</small></span></label>";
     }

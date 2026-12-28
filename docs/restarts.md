@@ -6,7 +6,7 @@ A restart at fixed times, with a countdown that warns your players. It is good f
 
 ## Steps
 
-1. **Make sure a restart really restarts.** On Paper a restart runs the restart script of `spigot.yml` (`settings.restart-script`). Without that script the server only stops. A linked NeoDash counts as a restart path too.
+1. **Make sure a restart really restarts.** On Paper a restart runs the restart script of `spigot.yml` (`settings.restart-script`). Without that script the server only stops. A server that NeoDash 3.1.1 or newer started needs no script: NeoDash starts it again after every restart. After updating NeoDash, start the server once from NeoDash.
 2. **Add a schedule.** On the page **Restarts** add a schedule (daily at a time, on weekdays, or once). Admins can change the schedule.
 3. **Switch scheduled restarts on.** Schedules do nothing until the main switch is on (`features.restart-schedule.enabled`).
 4. **Choose when players are warned.** The countdown tool shows exactly what players will read. The default marks are in the settings of the same page.
@@ -15,5 +15,5 @@ A restart at fixed times, with a countdown that warns your players. It is good f
 
 ## It does not work
 
-- **The server stops and does not come back.** There is no restart script. Set `settings.restart-script` in `spigot.yml` to your start script, or let your host or NeoDash start the server again.
+- **The server stops and does not come back.** There is no restart script, or NeoDash is older than 3.1.1, or the server was not started from NeoDash since its update. Set `settings.restart-script` in `spigot.yml` to your start script, or let your host or NeoDash start the server again.
 - **The restart did not run at the time.** The main switch is off, the time zone of the schedule is not the one you expect, or the quiet-moment option is waiting for players to leave.

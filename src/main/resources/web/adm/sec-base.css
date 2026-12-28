@@ -74,7 +74,7 @@ a.sx-stat:hover,button.sx-stat:hover{background:color-mix(in srgb,var(--tf) 16%,
 .sx-card:nth-child(2){animation-delay:.04s}.sx-card:nth-child(3){animation-delay:.08s}.sx-card:nth-child(4){animation-delay:.12s}.sx-card:nth-child(5){animation-delay:.16s}
 
 /* ---------- chips ---------- */
-.sx-chip{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 11px;border-radius:13px;background:var(--tb,var(--sch));color:var(--tf,var(--onv));font-size:12px;line-height:1;font-weight:700;white-space:nowrap;flex:none}
+.sx-chip{display:inline-flex;align-items:center;gap:5px;height:26px;min-width:32px;box-sizing:border-box;justify-content:center;padding:0 11px;border-radius:13px;background:var(--tb,var(--sch));color:var(--tf,var(--onv));font-size:12px;line-height:1;font-weight:700;white-space:nowrap;flex:none}
 .sx-chip .material-symbols-rounded{font-size:16px;margin-left:-3px}
 .sx-chip.dot::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ta,currentColor)}
 .sx-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
@@ -229,8 +229,7 @@ a.sx-stat:hover,button.sx-stat:hover{background:color-mix(in srgb,var(--tf) 16%,
 .sx-sw i{position:absolute;inset:0;border-radius:16px;background:var(--sch);border:2px solid var(--ol);box-sizing:border-box;transition:background .2s,border-color .2s}
 .sx-sw i::after{content:"";position:absolute;left:6px;top:50%;width:16px;height:16px;margin-top:-8px;border-radius:50%;background:var(--ol);transition:left .25s var(--exp),width .2s,height .2s,margin .2s,background .2s}
 .sx-sw input:checked+i{background:var(--p);border-color:var(--p)}
-.sx-sw input:checked+i::after{left:26px;width:24px;height:24px;margin-top:-12px;background:var(--onp,#fff)}
-.sx-sw input:active+i::after{width:28px}
+.sx-sw input:checked+i::after{left:22px;width:24px;height:24px;margin-top:-12px;background:var(--onp,#fff)}
 .sx-sw input:focus-visible+i{outline:2px solid var(--p);outline-offset:3px}
 .sx-sw input:disabled{cursor:not-allowed}
 .sx-sw input:disabled+i{background:color-mix(in srgb,var(--on) 10%,transparent);border-color:color-mix(in srgb,var(--on) 22%,transparent)}

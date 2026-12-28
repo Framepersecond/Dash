@@ -16,6 +16,9 @@ public final class RestartMode {
 
     /** {@code bridge} when a linked NeoDash restart page is configured, {@code script} when the script file exists, else {@code stop-only}. */
     public static String detect(String bridgeRestartUrl, String restartScript, File serverRoot) {
+        if (NeoDashRestart.managed()) {
+            return BRIDGE;
+        }
         String url = bridgeRestartUrl == null ? "" : bridgeRestartUrl.trim().toLowerCase(java.util.Locale.ROOT);
         if (url.startsWith("http://") || url.startsWith("https://")) {
             return BRIDGE;

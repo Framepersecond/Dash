@@ -188,7 +188,7 @@ public final class SessionsModule implements FeatureModule {
 
     private static String checkbox(String name, boolean on, boolean editable, String label, String help) {
         return "<label style=\"display:flex;gap:10px;align-items:flex-start;font-size:14px\"><input type=\"checkbox\" name=\"" + name + "\" value=\"1\""
-                + (on ? " checked" : "") + (editable ? "" : " disabled") + " style=\"margin-top:3px\"><span><span style=\"font-weight:600\">" + M3.esc(label)
+                + (on ? " checked" : "") + (editable ? "" : " disabled") + "><span><span style=\"font-weight:600\">" + M3.esc(label)
                 + "</span><br><span style=\"color:var(--onv);font-size:13px\">" + M3.esc(help) + "</span></span></label>";
     }
 

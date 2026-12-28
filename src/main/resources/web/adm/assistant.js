@@ -46,7 +46,9 @@
     if (!A.a_greet || A.a_greet === '&a' + GREETING) A.a_greet = '&a' + t(GREETING);
     Object.keys(STANDARD).forEach(function (k) { if (A[k] === STANDARD[k]) A[k] = ''; });
     if (!A.langs.length) { var ui = (document.documentElement.lang || 'en').slice(0, 2); A.langs = S.languages.some(function (l) { return l.id === ui; }) ? (ui === 'en' ? ['en'] : [ui, 'en']) : ['en']; }
-    var all = run === 'all';
+    /* what is set up already is left out of the full run; "again" holds what somebody wants to change anyway */
+    var all = run === 'all', again = {}, only = ADD[run] || '';
+    function known(s) { return S.answered.indexOf(s) >= 0 && !again[topic(s)]; }
     var ids = (all ? S.sections : RUN[run] || []).filter(function (s) { return S.sections.indexOf(s) >= 0; });
     if (!all) {
       if (ADD[run] && A.web.indexOf(ADD[run]) < 0) A.web.push(ADD[run]);
@@ -61,20 +63,33 @@
     function publicPages() { return ids.indexOf('web') >= 0 && A.web.length > 0 || ids.indexOf('join') >= 0 && A.join === 'apply'; }
     /* the screens that make sense with the answers so far; the ones of a public page follow the question that opens it */
     function steps() {
-      var out = all ? ['kind'] : [];
+      var out = [];
       ids.forEach(function (s) {
         if (s === 'address') { if (publicPages()) { if (S.canApply) out.push('look'); out.push(s); } return; }
+        if (s === 'web' && only) { out.push(only); return; } /* the setup of one page asks about this page only */
         out.push(s);
         if (s === 'join' && A.join === 'apply' && S.canApply) out.push('form', 'rules', 'after');
         if (s === 'web') ['community-status', 'public-support', 'ban-appeals'].forEach(function (p) { if (A.web.indexOf(p) >= 0) out.push(p); });
       });
+      /* one page: its own questions always, name and address of the website only the first time */
+      out = out.filter(function (s) { return !known(s) || !all && topic(s) !== 'address'; });
+      if (all && out.some(function (s) { return KINDS.open[s] !== undefined && untouched(s); })) out.unshift('kind');
       return out.concat('check');
+    }
+    /* the parts the server has to look at for these screens */
+    function sections(list) {
+      var out = [];
+      list.forEach(function (s) {
+        if (s === 'kind' || s === 'check') return;
+        out.push(s === 'look' ? (A.web.length && ids.indexOf('web') >= 0 ? 'web' : 'join') : topic(s));
+      });
+      return out.filter(function (s, i) { return out.indexOf(s) === i && ids.indexOf(s) >= 0; });
     }
     function topic(s) { return s === 'form' || s === 'rules' || s === 'after' ? 'join' : s === 'look' ? 'address' : PAGES[s] ? 'web' : s; }
     function topics(list) { return list.map(topic).filter(function (x, i, a) { return a.indexOf(x) === i; }); }
     function suggest(kind) {
       var k = KINDS[kind];
-      ['join', 'web', 'chat', 'backup', 'restart'].forEach(function (s) { if (untouched(s) && !seen[s] && S.sections.indexOf(s) >= 0) A[s] = Array.isArray(k[s]) ? k[s].slice() : k[s]; });
+      ['join', 'web', 'chat', 'backup', 'restart'].forEach(function (s) { if (untouched(s) && !known(s) && !seen[s] && S.sections.indexOf(s) >= 0) A[s] = Array.isArray(k[s]) ? k[s].slice() : k[s]; });
     }
     function short(s) {
       if (s === 'web') return A.web.length ? tf('{0} open', A.web.length) : t('None');
@@ -93,7 +108,7 @@
       return o;
     }
     function form() {
-      var list = steps(), o = { sections: list.filter(function (s) { return ids.indexOf(s) >= 0; }).join(',') };
+      var list = steps(), o = { sections: sections(list).join(','), answered: list.filter(function (s) { return seen[s] && s !== 'kind' && s !== 'check'; }).join(',') };
       ['menu', 'join', 'where', 'port', 'address', 'chat', 'age', 'backup', 'restart', 'time', 'day', 'hook'].forEach(function (k) { o[k] = A[k]; });
       o.web = A.web.join(','); o.langs = A.langs.join(','); o.events = A.events.join(',');
       list.forEach(function (s) { if (PAGES[s] && seen[s]) pageAnswers(s, o); });
@@ -406,6 +421,7 @@
       var head = txt('h1', '', q[0]); head.tabIndex = -1; body.appendChild(head); if (q[1]) body.appendChild(txt('p', 'as-lead', q[1]));
       if (error) { var e = h('div', { 'class': 'as-error', role: 'alert' }); e.appendChild(mi('error')); e.appendChild(txt('span', '', error)); body.appendChild(e); }
       var ask = h('div', { 'class': 'as-ask' }); q[2](ask); body.appendChild(ask);
+      if (list.indexOf(cur) === 0) settled(body);
       if (PAGES[cur] && PAGES[cur].page) body.appendChild(picture(cur));
       room.appendChild(body);
       live.push(function () { nextBtn.disabled = cur === 'kind' && !A.kind; });
@@ -413,6 +429,21 @@
       K.$('.lbl', nextBtn).textContent = t(list.indexOf(cur) === list.length - 2 ? 'Check my answers' : 'Next');
       bar(list.indexOf(cur) > 0 ? [backBtn, null, nextBtn] : [null, nextBtn]);
       if (focus) { head.focus({ preventScroll: true }); top(); }
+    }
+
+    /* what is left out, as buttons that bring a part back */
+    function settled(to) {
+      if (!all) return;
+      var list = topics(S.answered.filter(function (s) { return known(s) && ids.indexOf(topic(s)) >= 0; })).filter(function (s) { return s !== 'address' || publicPages(); });
+      if (!list.length) return;
+      list.sort(function (a, b) { return ids.indexOf(a) - ids.indexOf(b); });
+      var d = h('div', { 'class': 'as-group as-settled' }), g = h('div', { 'class': 'as-chips', role: 'group' });
+      d.appendChild(txt('b', 'as-label', 'Already set up')); d.appendChild(txt('small', 'as-hint', 'Dash leaves these out. Tap one to change it.'));
+      list.forEach(function (s) {
+        var b = h('button', { type: 'button', 'class': 'as-chip is-on' }); b.appendChild(mi('check')); b.appendChild(txt('span', '', NAMES[s]));
+        b.addEventListener('click', function () { again[s] = true; go(steps().filter(function (y) { return topic(y) === s; })[0]); }); g.appendChild(b);
+      });
+      d.appendChild(g); to.appendChild(d);
     }
 
     function wait(s) { shot = null; room.classList.remove('is-leaving'); room.textContent = ''; bar([]); var d = h('div', { 'class': 'as-wait', role: 'status' }); d.appendChild(h('span', { 'class': 'as-spin' })); d.appendChild(txt('b', '', s)); room.appendChild(d); }
@@ -440,9 +471,9 @@
         var b = h('section', { 'class': 'as-q is-new' });
         b.appendChild(txt('h1', '', j.items.length ? 'Dash will do this for you' : 'Everything is already set up like this'));
         b.appendChild(txt('p', 'as-lead', j.items.length ? 'Nothing has changed yet. Press the button and Dash sets it all up.' : 'There is nothing to change. You can go back and choose something else.'));
-        var ul = h('ul', { 'class': 'as-plan' }); j.items.forEach(function (o) { ul.appendChild(planLine(o)); }); if (j.items.length) b.appendChild(ul);
+        var ul = h('ul', { 'class': 'as-plan' }); j.items.forEach(function (o) { ul.appendChild(planLine(o)); }); if (j.items.length) b.appendChild(ul); else settled(b);
         room.appendChild(b); top();
-        bar([backBtn, null, j.items.length ? btn('filled', 'auto_awesome', 'Set it all up', apply) : btn('filled', 'check', 'Done', leave)]);
+        bar([backBtn, null, j.items.length ? btn('filled', 'auto_awesome', 'Set it all up', apply) : btn('filled', 'check', 'Done', function () { K.post('/setup-guide/apply', form()).catch(function () { /* asked again next time */ }); leave(); })]);
       }).catch(broken);
     }
     var sheet = window.dashSheet && root.closest('.dash-sheet') ? window.dashSheet : null;

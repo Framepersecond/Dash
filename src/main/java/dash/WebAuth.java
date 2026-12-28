@@ -100,7 +100,7 @@ public class WebAuth implements dash.neolink.OwnerLinkStore {
     }
 
     public boolean registerWithCode(String code, String username, String password) {
-        if (!validNewCredentials(username, password) || userExists(username)) return false;
+        if (!validNewCredentials(username, password) || userExists(username) || nameTaken(username)) return false;
         RegistrationManager regManager = Dash.getRegistrationManager();
         RegistrationManager.RegistrationCode regCode = regManager.validateAndConsume(code);
 
@@ -135,7 +135,7 @@ public class WebAuth implements dash.neolink.OwnerLinkStore {
     }
 
     public boolean registerInvitedUser(String code, String username, String password) {
-        if (!validNewCredentials(username, password) || userExists(username)) return false;
+        if (!validNewCredentials(username, password) || userExists(username) || nameTaken(username)) return false;
         RegistrationManager regManager = Dash.getRegistrationManager();
         RegistrationManager.RegistrationCode regCode = regManager.validateAndConsume(code);
         if (regCode == null) {
@@ -610,7 +610,7 @@ public class WebAuth implements dash.neolink.OwnerLinkStore {
                 || saltStr == null || saltStr.isBlank()) {
             return false;
         }
-        if (userExists(username)) {
+        if (userExists(username) || nameTaken(username)) {
             return false;
         }
 
@@ -677,6 +677,21 @@ public class WebAuth implements dash.neolink.OwnerLinkStore {
         }
 
         return verifyAndUpgradePassword(userPath + ".hash", password, saltStr, storedHash);
+    }
+
+    /** Upper and lower case do not make a new name: the main admin is recognised without looking at the case. */
+    public boolean nameTaken(String username) {
+        if (username == null) {
+            return false;
+        }
+        String wanted = username.trim();
+        if (isLegacyAdminInternal(wanted)) {
+            return true;
+        }
+        var users = config.getConfigurationSection("users");
+        // An account that came from NeoDash is told apart by its own mark, a local one may stand next to it.
+        return users != null && users.getKeys(false).stream().anyMatch(name -> wanted.equalsIgnoreCase(name)
+                && !config.getBoolean("users." + name + ".is_bridge_user", false));
     }
 
     public boolean userExists(String username) {

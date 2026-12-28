@@ -162,6 +162,7 @@
     var t = load();
     if (!t) { if (card) { card.remove(); card = null; drawn = ''; } return; }
     (move && goals[t.g] ? Promise.resolve(goals[t.g]) : fetchGoal(t.g)).then(function (j) {
+      if (t.i < 0) { t.i = 0; while (t.i < j.steps.length - 1 && j.steps[t.i].state === 'done') t.i++; if (j.steps[t.i].state === 'done') t.i = 0; store(t); } /* start at the first step that is still open */
       var i = Math.max(0, Math.min(t.i | 0, j.steps.length - 1)), s = j.steps[i], p = s.href && s.allowed ? place(s.href) : null;
       if (p && !here(p) && move) { if (window.m3 && m3.go) m3.go(s.href); else location.href = link(s.href); return; }
       var sign = t.g + '/' + i + '/' + s.state;
@@ -175,7 +176,7 @@
     e.preventDefault(); e.stopPropagation();
     var goal = b.getAttribute('data-setup-tour');
     if ((' ' + (cfg.run || '') + ' ').indexOf(' ' + goal + ' ') >= 0) { close(); sheet('setup', '/setup-guide?run=' + goal, b); return; }
-    store({ g: b.getAttribute('data-setup-tour'), i: 0 }); drawn = ''; tour(true);
+    store({ g: b.getAttribute('data-setup-tour'), i: -1 }); drawn = ''; tour(true);
   }, true);
 
   /* ---------- a sheet over the page: the assistant and the news are fetched and drawn on top, the page below stays ---------- */
@@ -227,8 +228,11 @@
 
   /* ---------- "Setup" and "What's new" in the menu; a dot (and once the sheet itself) after an update ---------- */
   var SEEN = 'dash.news', version = cfg.version || '';
-  function seen() { try { return localStorage.getItem(SEEN) === version; } catch (e) { return true; } }
-  function read() { try { localStorage.setItem(SEEN, version); } catch (e) { /* the dot stays */ } document.querySelectorAll('.dash-entry[data-new]').forEach(function (n) { n.removeAttribute('data-new'); }); }
+  /* the account remembers it (cfg.news); the browser is asked too, so a failed request does not bring the sheet back */
+  function seen() { if (!cfg.news) return true; try { return localStorage.getItem(SEEN) === version; } catch (e) { return false; } }
+  function read() {
+    if (cfg.news) { cfg.news = false; fetch(link('/setup-guide/news-seen'), { method: 'POST', credentials: 'same-origin', keepalive: true, body: 'v=1', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'dash-mutation' } }).catch(function () { /* the browser still knows */ }); }
+    try { localStorage.setItem(SEEN, version); } catch (e) { /* the account knows */ } document.querySelectorAll('.dash-entry[data-new]').forEach(function (n) { n.removeAttribute('data-new'); }); }
   function entry(cls, icon, text, href) { var b = btn('dash-entry' + cls, '', function () { /* the click handler above opens the sheet */ }); b.setAttribute('data-dash-sheet', href); b.title = text; b.appendChild(mi(icon)); b.appendChild(el('b', '', text)); return b; }
   function entries() {
     ['m3-header', 'm3-drawer'].forEach(function (id) {

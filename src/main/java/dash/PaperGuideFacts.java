@@ -26,15 +26,7 @@ final class PaperGuideFacts implements GuideFacts {
         if (self == null) {
             return "";
         }
-        String script = "";
-        try {
-            java.io.File yml = new java.io.File(Bukkit.getWorldContainer(), "spigot.yml");
-            if (yml.isFile()) {
-                script = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(yml).getString("settings.restart-script", "");
-            }
-        } catch (RuntimeException ignored) {
-            // unknown: treated as no script
-        }
+        String script = Compat.restartScript();
         return dash.restart.RestartMode.detect(self.getConfig().getString("bridge.restart_url", ""), script, Bukkit.getWorldContainer());
     }
 

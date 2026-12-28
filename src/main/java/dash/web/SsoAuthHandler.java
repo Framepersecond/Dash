@@ -87,7 +87,7 @@ public class SsoAuthHandler implements HttpHandler {
                 query.get("role"), query.get("grant"), bridgeSecret);
         if (linked != AdminWebServer.LinkedSignIn.NOT_LINKED) {
             if (linked.accepted()) {
-                persistNeoDashReturnUrls(query);
+                persistNeoDashReturnUrls(query, normalizedUser, timestampRaw, bridgeSecret, true);
             }
             redirect(exchange, linked.accepted() ? linked.landing() : "/login?error=sso_invalid");
             return;
@@ -108,14 +108,18 @@ public class SsoAuthHandler implements HttpHandler {
             return;
         }
 
-        persistNeoDashReturnUrls(query);
+        persistNeoDashReturnUrls(query, normalizedUser, timestampRaw, bridgeSecret, false);
         webServer.createAuthenticatedSession(exchange, sessionUser);
         redirect(exchange, "/");
     }
 
-    private void persistNeoDashReturnUrls(Map<String, String> query) {
+    private void persistNeoDashReturnUrls(Map<String, String> query, String user, String timestamp, String secret, boolean mainAdmin) {
         String masterUrl = query.getOrDefault("master_url", "").trim();
         String restartUrl = query.getOrDefault("restart_url", "").trim();
+        if (!mainAdmin && !SsoSignature.mayStoreUrls(user, timestamp, masterUrl, restartUrl, query.get("ret"), secret,
+                plugin.getConfig().getString("bridge.master_url", ""))) {
+            return;
+        }
         boolean changed = false;
         if (isSafePanelUrl(masterUrl)) {
             plugin.getConfig().set("bridge.master_url", masterUrl);

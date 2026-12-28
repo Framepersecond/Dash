@@ -177,6 +177,18 @@ final class OwnerLinkTest {
         check(SsoSignature.grant(NEO, ts, null, null, secret) == SsoSignature.Grant.ABSENT, "a role may be missing");
         check(SsoSignature.grant(NEO, ts, "MODERATOR", grant, secret) == SsoSignature.Grant.BROKEN, "a changed role is noticed");
         check(SsoSignature.grant(NEO, ts, "ADMIN", null, secret) == SsoSignature.Grant.BROKEN, "a role without a signature is noticed");
+
+        String neo = "https://neo.example/server?id=1", back = "https://neo.example/server/restart-from-plugin?id=1";
+        String evil = "https://evil.example/?id=1";
+        String ret = hmac(NEO + ":" + ts + ":ret:" + neo + "\n" + back, secret);
+        check(SsoSignature.mayStoreUrls(NEO, ts, neo, back, ret, secret, ""), "addresses NeoDash signed may be saved");
+        check(!SsoSignature.mayStoreUrls(NEO, ts, evil, back, ret, secret, ""), "a changed address breaks that signature");
+        check(!SsoSignature.mayStoreUrls(NEO, ts, neo, evil, ret, secret, neo), "also the restart address");
+        check(!SsoSignature.mayStoreUrls(NEO, ts, evil, "", null, secret, ""), "an unsigned address is not taken when none is set");
+        check(!SsoSignature.mayStoreUrls(NEO, ts, evil, evil, null, secret, neo), "nor instead of the known NeoDash");
+        check(!SsoSignature.mayStoreUrls(NEO, ts, "https://neo.example@evil.example/", "", null, secret, neo), "nor with a trick in the address");
+        check(!SsoSignature.mayStoreUrls(NEO, ts, "https://neo.example:8443/", "", null, secret, neo), "another port is another place");
+        check(SsoSignature.mayStoreUrls(NEO, ts, "https://NEO.example:443/server?id=2", back, null, secret, neo), "an older NeoDash at the known place still works");
     }
 
     // ------------------------------------------------------------------ making the link
@@ -252,6 +264,9 @@ final class OwnerLinkTest {
         Panel q = new Panel(true);
         q.auth.setUserLanguage(NEO, "de");
         q.auth.setUserLanguage(OWNER, "fr");
+        String strong = "pw-" + java.util.UUID.randomUUID();
+        check(q.auth.nameTaken(OWNER.toUpperCase()) && !q.auth.register(OWNER.toUpperCase(), strong) && !q.auth.register(OWNER.toLowerCase(), strong),
+                "nobody becomes the main admin with the same name in other letters");
         check(q.auth.register("nd_ALEX", "pw-" + java.util.UUID.randomUUID()), "a local account with the same name");
         check("same_name".equals(q.link("own", NEO, q.password)), "a local account of the same name is never swept away");
         check(q.auth.deleteUserSafe(OWNER, "nd_ALEX").success() && q.link("own", NEO, q.password) == null, "without it the link works");

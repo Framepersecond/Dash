@@ -222,7 +222,7 @@
 .cm-rchips { display: flex; flex-wrap: wrap; gap: 6px; }
 .cm-rchip {
   all: unset; box-sizing: border-box; cursor: pointer; max-width: 100%; padding: 7px 12px; border-radius: 16px; background: var(--scl); color: var(--on);
-  font-size: 13px; line-height: 18px; display: inline-flex; gap: 6px; align-items: flex-start; transition: background .2s, border-radius .3s var(--exp);
+  font-size: 13px; line-height: 18px; display: inline-flex; gap: 6px; align-items: center; transition: background .2s, border-radius .3s var(--exp);
   box-shadow: inset 0 0 0 1px var(--olv);
 }
 .cm-rchip:hover { background: var(--schh); border-radius: 12px; }
@@ -293,11 +293,10 @@
 .cm-sw { position: relative; }
 #dash-content .cm-sw input, .cm-sw input { position: absolute !important; right: 14px; width: 52px; height: 32px; opacity: 0 !important; margin: 0; cursor: pointer; z-index: 1; appearance: none; -webkit-appearance: none; background: transparent; border: 0; }
 #dash-content .cm-sw input::before, #dash-content .cm-sw input::after { content: none !important; display: none !important; }
-.cm-sw .tr { flex: none; width: 52px; height: 32px; border-radius: 16px; background: var(--schh); border: 2px solid var(--ol); position: relative; transition: background .25s, border-color .25s; }
+.cm-sw .tr { flex: none; box-sizing: border-box; width: 52px; height: 32px; border-radius: 16px; background: var(--schh); border: 2px solid var(--ol); position: relative; transition: background .25s, border-color .25s; }
 .cm-sw .tr::before { content: ''; position: absolute; left: 6px; top: 6px; width: 16px; height: 16px; border-radius: 8px; background: var(--ol); transition: width .2s, height .2s, background .25s, left .35s var(--exp), top .2s; }
 .cm-sw:has(input:checked) .tr { background: var(--strong); border-color: var(--strong); }
-.cm-sw:has(input:checked) .tr::before { left: 24px; top: 4px; width: 24px; height: 24px; border-radius: 12px; background: var(--on-strong); }
-.cm-sw:active .tr::before { width: 28px; }
+.cm-sw:has(input:checked) .tr::before { left: 22px; top: 2px; width: 24px; height: 24px; border-radius: 12px; background: var(--on-strong); }
 .cm-sw:has(input:focus-visible) .tr { outline: 2px solid var(--strong); outline-offset: 3px; }
 .cm-sw:has(input:disabled) .tr { opacity: .5; }
 .cm-sw:has(input:disabled) input { cursor: not-allowed; }

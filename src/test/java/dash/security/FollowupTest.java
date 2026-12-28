@@ -44,6 +44,8 @@ final class FollowupTest {
         check(RestartMode.STOP_ONLY.equals(RestartMode.detect("", "./missing.sh", dir.toFile())), "missing script means stop only");
         check(RestartMode.STOP_ONLY.equals(RestartMode.detect("", "", dir.toFile())), "empty script means stop only");
         check(RestartMode.STOP_ONLY.equals(RestartMode.detect("ftp://x", null, dir.toFile())), "non http bridge url ignored");
+        dash.restart.NeoDashRestartTest.run(dir);
+        dash.consolelog.ConsoleLogTest.run();
         Files.deleteIfExists(script);
         Files.deleteIfExists(dir);
 

@@ -71,6 +71,7 @@ public final class FeatureRegistry {
             dash.playeredit.PlayerEditModule::new,
             dash.playeredit.EntitiesModule::new,
             dash.adm.SecModule::new,
+            dash.consolelog.ConsoleLogModule::new,
             dash.guide.GuideModule::new
     );
     // ====================================================================================================

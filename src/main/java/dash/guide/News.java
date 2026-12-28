@@ -29,6 +29,12 @@ public final class News {
     }
 
     static final List<Release> RELEASES = List.of(
+            new Release("5.2.4", "Less noise, more order", List.of(
+                    change("auto_awesome", "Set up only what is missing", "The setup assistant remembers what is done. The setup of one page only asks about that page.", "/setup-guide?run=all", GuideModule.READ),
+                    change("terminal", "A quiet console", "The main admin chooses which actions Dash writes to the server console.", "/plugin-settings#feature-console-log-messages", "dash.web.pluginsettings.write"),
+                    change("restart_alt", "Restarts that come back", "A server started by NeoDash 3.1.1 or newer starts again after a restart.", "", null),
+                    change("toggle_on", "Tidy switches", "Switches, sliders, check marks and numbers in circles line up on every page.", "", null),
+                    change("campaign", "News only once", "This window opens once per version and then stays closed.", "", null))),
             new Release("5.1.3", "Offsite and Google Drive fixes", List.of(
                     change("cloud_done", "Clearer Google Drive setup", "Added the required Branding step before publishing the app, fixed the code box layout and cleared old test warnings after setup.", "/offsite", "dash.web.backups.read"))),
             new Release("5.1.2", "Dash sets itself up", List.of(

@@ -22,6 +22,7 @@ import java.util.Set;
  */
 public final class GuideService {
     private static final String DISMISSED = "dismissed.txt";
+    private static final String NEWS = "news-seen.properties";
 
     private GuideService() {
     }
@@ -124,6 +125,35 @@ public final class GuideService {
             // nothing dismissed
         }
         return out;
+    }
+
+    /** True when this person already saw the news of {@code version}; kept with the account, so no browser asks again. */
+    public static boolean newsSeen(Path dir, String user, String version) {
+        return user != null && news(dir).getProperty(user.strip().toLowerCase(Locale.ROOT), "").equals(version);
+    }
+
+    public static synchronized void markNewsSeen(Path dir, String user, String version) throws IOException {
+        if (user == null || user.isBlank()) {
+            return;
+        }
+        java.util.Properties all = news(dir);
+        all.setProperty(user.strip().toLowerCase(Locale.ROOT), version);
+        Files.createDirectories(dir);
+        try (java.io.Writer out = Files.newBufferedWriter(dir.resolve(NEWS), StandardCharsets.UTF_8)) {
+            all.store(out, null);
+        }
+    }
+
+    private static java.util.Properties news(Path dir) {
+        java.util.Properties all = new java.util.Properties();
+        if (Files.isRegularFile(dir.resolve(NEWS))) {
+            try (java.io.Reader in = Files.newBufferedReader(dir.resolve(NEWS), StandardCharsets.UTF_8)) {
+                all.load(in);
+            } catch (IOException | IllegalArgumentException ignored) {
+                // nobody has seen anything
+            }
+        }
+        return all;
     }
 
     public static boolean isDismissed(Path dir, String user) {

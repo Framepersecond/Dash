@@ -28,6 +28,11 @@ public class FilesPage {
         return Bukkit.getWorldContainer();
     }
 
+    /** Dash's own folder (accounts, secrets, tokens) is never shown in the file manager, not even for reading. */
+    private static boolean panelData(File file) {
+        return dash.security.PanelFileGuard.isPanelData(dash.Dash.getInstance().getDataFolder(), file);
+    }
+
     public static String render(String currentPath) {
         boolean canWriteFiles = HtmlTemplate.can("dash.web.files.write");
         File serverDir = serverRoot();
@@ -37,7 +42,7 @@ public class FilesPage {
         while (currentPath.endsWith("/")) currentPath = currentPath.substring(0, currentPath.length() - 1);
         File targetDir = new File(serverDir, currentPath);
         try {
-            if (!targetDir.getCanonicalFile().toPath().startsWith(serverDir.getCanonicalFile().toPath()) || !targetDir.isDirectory()) {
+            if (!targetDir.getCanonicalFile().toPath().startsWith(serverDir.getCanonicalFile().toPath()) || !targetDir.isDirectory() || panelData(targetDir)) {
                 targetDir = serverDir;
                 currentPath = "";
             }
@@ -83,7 +88,7 @@ public class FilesPage {
         if (files != null) {
             Arrays.sort(files, Comparator.comparing(File::isFile).thenComparing(f -> f.getName().toLowerCase(Locale.ROOT)));
             for (File f : files) {
-                if (!f.getName().startsWith(".")) entries.add(f);
+                if (!f.getName().startsWith(".") && !panelData(f)) entries.add(f);
             }
         }
         html.append("<div id=\"files-grid\" style=\"display:").append(entries.isEmpty() ? "none" : "grid").append(";grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:8px\">");
@@ -247,6 +252,9 @@ public class FilesPage {
             }
         } catch (IOException e) {
             return editorError(filePath, "Access denied", "This path could not be resolved.");
+        }
+        if (panelData(file)) {
+            return editorError(filePath, "Access denied", "This path belongs to the panel itself.");
         }
         if (!file.exists() || !isEditableFile(file.getName())) {
             return editorError(filePath, "File not found or not editable", "Only text files up to 1 MiB open in the editor.");

@@ -78,6 +78,17 @@ public final class ConsoleCommandPolicy {
         return best;
     }
 
+    /** Shown when somebody else than the main admin sends a command only the main admin may send. */
+    public static final String MAIN_ADMIN_ONLY = "Only the main admin can do this.";
+
+    /**
+     * Dash's own command, sent as the server console, can reset two-step verification, switch the allow-list off or create
+     * API keys. In the panel those need the main admin, and everything else it does has its own page with its own right.
+     */
+    public static boolean needsMainAdmin(String command) {
+        return commandCandidates(command).stream().anyMatch(candidate -> "dash".equals(rootOf(candidate)));
+    }
+
     private static int rank(String permission) {
         if (permission == null) {
             return 0;

@@ -45,7 +45,7 @@ public final class PublicSiteTest {
     }
 
     private static int freePort() throws Exception {
-        try (ServerSocket socket = new ServerSocket(0)) {
+        try (ServerSocket socket = new ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))) {
             return socket.getLocalPort();
         }
     }
@@ -145,7 +145,9 @@ public final class PublicSiteTest {
                     "/ban-appeals", "/whitelist-applications", "/audit", "/permissions", "/sso", "/webauthn", "/action", "/assets/secret.js", "/assets/dash-m3-x.css",
                     "/assets/i18n/../../etc", "/status/../login", "/robots.txt", "/favicon.ico", "/security", "/report", "//login", "/whitelist/../login")) {
                 Reply r = get(client, port, path, null);
-                ok(r.status() == 404 && !r.body().toLowerCase().contains("dash admin"), "public port: " + path + " -> " + r.status());
+                // newer JDKs refuse a path that starts with // themselves (400), before the panel sees it
+                boolean refused = r.status() == 404 || r.status() == 400 && path.startsWith("//");
+                ok(refused && !r.body().toLowerCase().contains("dash admin"), "public port: " + path + " -> " + r.status());
             }
             ok(post(client, port, "/login", "username=a&password=b").status() == 404, "POST /login is 404");
             ok(post(client, port, "/action", "action=logout").status() == 404, "POST /action is 404");
@@ -182,7 +184,7 @@ public final class PublicSiteTest {
             ok(limited >= 15, "per-address limit on the public port: " + limited);
             ok(get(client, port, "/apply", "198.51.100.78").status() == 200, "other addresses are not affected");
             // port conflict is reported, the old listener goes
-            try (ServerSocket taken = new ServerSocket(0)) {
+            try (ServerSocket taken = new ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))) {
                 PublicSite.Result clash = site.save(true, Integer.toString(taken.getLocalPort()), "127.0.0.1", false, "", "", "", Map.of());
                 ok(clash.ok() && clash.message().contains("could not start") && site.boundPort() < 0, "a port in use is reported: " + clash.message());
             }

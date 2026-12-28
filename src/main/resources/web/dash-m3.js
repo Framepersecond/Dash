@@ -117,7 +117,11 @@
     if (root.matches && root.matches(PSEL)) applyPseudo(root);
     var list = root.querySelectorAll(PSEL);
     for (var i = 0; i < list.length; i++) applyPseudo(list[i]);
+    $$('.m3-range', root).forEach(fillRange);
   }
+  /* the filled part of a slider */
+  function fillRange(r) { var lo = +r.min || 0, hi = r.max === '' ? 100 : +r.max; r.style.setProperty('--f', (hi > lo ? (r.value - lo) / (hi - lo) * 100 : 0) + '%'); }
+  d.addEventListener('input', function (e) { if (e.target.classList && e.target.classList.contains('m3-range')) fillRange(e.target); });
   m3.scan = scanPseudo;
   if (window.MutationObserver) {
     new MutationObserver(function (muts) {

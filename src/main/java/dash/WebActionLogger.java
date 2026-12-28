@@ -77,7 +77,7 @@ public class WebActionLogger {
         if (actor == null || actor.isBlank()) {
             actor = extractUser(details);
         }
-        logger.info("[WebAdmin] [" + time + "] " + action + ": " + details);
+        if (dash.consolelog.ConsoleLog.shows(action)) logger.info("[WebAdmin] [" + time + "] " + action + ": " + details);
 
         // Audit and webhook failures must never break the request that triggered the entry (for example while the
         // plugin is shutting down).

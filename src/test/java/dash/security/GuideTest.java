@@ -55,6 +55,7 @@ public final class GuideTest {
         freshAndConfigured();
         rights();
         assistant();
+        remembers();
         pagesAndDismissal();
         translations();
         noSecrets();
@@ -571,6 +572,50 @@ public final class GuideTest {
                 ok(Boolean.FALSE.equals(ask(limited, "apply", "Mod", no).get("ok")) && server.state().equals(before), "a missing right stops the whole run: " + no.get("sections"));
             }
             ok(Boolean.TRUE.equals(ask(limited, "apply", "Mod", Map.of("sections", "backup", "backup", "6")).get("ok")) && server.hours == 6, "what the account may do works");
+        } finally {
+            GuideFacts.Holder.install(installed);
+            base.close();
+        }
+    }
+
+    // ------------------------------------------------------------------ what the assistant and the news remember
+
+    /** What the page of the full setup leaves out. */
+    private static java.util.Set<String> answered(FeatureHost h) throws Exception {
+        GuideModule module = new GuideModule();
+        module.onEnable(h);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("answered&quot;:\\[(.*?)]").matcher(OpsTestKit.call(module, "GET", "/setup-guide", Map.of("run", "all"), Map.of()).body());
+        ok(m.find(), "the page says what is set up");
+        String list = m.group(1).replace("&quot;", "");
+        return list.isEmpty() ? java.util.Set.of() : new java.util.TreeSet<>(List.of(list.split(",")));
+    }
+
+    private static void remembers() throws Exception {
+        OpsTestKit.Host base = new OpsTestKit.Host();
+        GuideFacts installed = GuideFacts.Holder.current();
+        GuideFacts.Holder.install(new Server());
+        try {
+            FeatureHost owner = host(base, p -> true, "Owner");
+            ok(answered(owner).isEmpty(), "a fresh server has nothing set up: " + answered(owner));
+            Map<String, String> one = Map.of("sections", "web", "web", "ban-appeals", "b_wait", "7", "answered", "ban-appeals,look,address,nonsense");
+            ok(Boolean.TRUE.equals(ask(owner, "apply", "Owner", one).get("ok")), "the setup of one page works");
+            ok(owner.configBoolean("features.ban-appeals.enabled", false) && !owner.configBoolean("features.community-status.enabled", false)
+                    && !owner.configBoolean("features.public-support.enabled", false), "only that page is switched on");
+            ok(answered(owner).equals(java.util.Set.of("web", "ban-appeals", "look", "address")), "exactly this page is remembered: " + answered(owner));
+            owner.configSet("features.ban-appeals.enabled", false);
+            ok(!answered(owner).contains("ban-appeals"), "a page that was switched off is asked about again");
+            owner.configSet("features.ban-appeals.enabled", true);
+
+            FeatureHost limited = host(base, p -> p.equals("dash.web.guide.read") || p.equals("dash.web.backups.schedule"), "Owner");
+            ask(limited, "apply", "Mod", Map.of("sections", "backup", "backup", "6", "answered", "backup,chat,discord"));
+            ok(answered(owner).contains("backup") && !answered(owner).contains("chat"), "nobody can tick off what they may not set up: " + answered(owner));
+
+            java.nio.file.Path dir = base.dir.resolve("news");
+            ok(!GuideService.newsSeen(dir, "Mod", "5.2.4"), "the news of a new version is unread");
+            GuideService.markNewsSeen(dir, "Mod", "5.2.4");
+            GuideService.markNewsSeen(dir, "Weird = na:me", "5.2.4");
+            ok(GuideService.newsSeen(dir, "mod", "5.2.4") && GuideService.newsSeen(dir, "Weird = na:me", "5.2.4"), "read once is read for good");
+            ok(!GuideService.newsSeen(dir, "Mod", "5.2.5") && !GuideService.newsSeen(dir, "Other", "5.2.4"), "the next version and other people are not affected");
         } finally {
             GuideFacts.Holder.install(installed);
             base.close();

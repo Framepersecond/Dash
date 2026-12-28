@@ -251,17 +251,29 @@ select.m3-select-sm{height:28px;border-radius:8px;border:1px solid var(--olv);ba
 :where(#dash-content) :is(input[type=text],input[type=password],input[type=number],input[type=email],input[type=search],input[type=url],input[type=date],input[type=time],input[type=datetime-local],input:not([type]),select,textarea):not([style]){background:transparent;border:1px solid var(--ol);border-radius:12px;color:var(--on);font-family:inherit;font-size:15px;min-height:44px;padding:8px 14px;box-shadow:none;outline:none;box-sizing:border-box}
 :where(#dash-content) textarea:not([style]){line-height:22px}
 :where(#dash-content) :is(input,select,textarea):not([style]):focus{border-color:var(--p);box-shadow:inset 0 0 0 1px var(--p)}
-#dash-content :is(input[type=checkbox],input[type=radio]):not([style]):not([hidden]),input.m3-check{-webkit-appearance:none;appearance:none;width:18px;height:18px;min-height:0;margin:0;padding:0;flex:none;border:2px solid var(--onv);border-radius:2px;background:transparent none;display:inline-grid;place-content:center;cursor:pointer;box-shadow:none;outline:none;vertical-align:middle;transition:background .15s,border-color .15s;box-sizing:border-box}
-#dash-content input[type=radio]:not([style]):not([hidden]){border-radius:50%}
-#dash-content :is(input[type=checkbox],input[type=radio]):not([style]):not([hidden]):checked,input.m3-check:checked{background:var(--p) none;border-color:var(--p)}
-#dash-content input[type=checkbox]:not([style]):not([hidden]):checked::after,input.m3-check:checked::after{content:"";width:10px;height:5px;border-left:2px solid var(--op);border-bottom:2px solid var(--op);transform:translateY(-1px) rotate(-45deg)}
-#dash-content input[type=radio]:not([style]):not([hidden]):checked,input.m3-check.m3-radio:checked{background:radial-gradient(circle,var(--p) 0 4px,transparent 4.5px)}
+/* One look for every check box and radio button, on pages, in sheets and in dialogs. Pages that draw their own switch hide the input with opacity:0. */
+:is(#dash-content,.dash-sheet,[role=dialog]) :is(input[type=checkbox],input[type=radio]):not([hidden]),input.m3-check{-webkit-appearance:none;appearance:none;width:20px;height:20px;min-height:0;margin:0;padding:0;flex:none;border:2px solid var(--ol);border-radius:6px;background:transparent none;display:inline-grid;place-content:center;cursor:pointer;box-shadow:none;outline:none;vertical-align:middle;transition:background .15s,border-color .15s;box-sizing:border-box}
+:is(#dash-content,.dash-sheet,[role=dialog]) input[type=radio]:not([hidden]){border-radius:50%}
+:is(#dash-content,.dash-sheet,[role=dialog]) :is(input[type=checkbox],input[type=radio]):not([hidden]):hover{border-color:var(--p)}
+:is(#dash-content,.dash-sheet,[role=dialog]) :is(input[type=checkbox],input[type=radio]):not([hidden]):checked,input.m3-check:checked{background:var(--p) none;border-color:var(--p)}
+:is(#dash-content,.dash-sheet,[role=dialog]) input[type=checkbox]:not([hidden]):checked::after,input.m3-check:checked::after{content:"";box-sizing:border-box;width:11px;height:6px;border-left:2px solid var(--op);border-bottom:2px solid var(--op);transform:translateY(-1.5px) rotate(-45deg)}
+:is(#dash-content,.dash-sheet,[role=dialog]) input[type=radio]:not([hidden]):checked,input.m3-check.m3-radio:checked{background:radial-gradient(circle,var(--p) 0 4.5px,transparent 5px)}
 input.m3-radio{border-radius:50%}
 input.m3-check.m3-radio:checked::after{content:none}
-#dash-content :is(input[type=checkbox],input[type=radio]):not([style]):not([hidden]):focus-visible,input.m3-check:focus-visible{box-shadow:0 0 0 6px color-mix(in srgb,var(--p) 22%,transparent)}
-/* disabled: dim the colours, never the opacity. Pages that draw their own switch hide the input with opacity:0. */
-#dash-content :is(input[type=checkbox],input[type=radio]):not([style]):not([hidden]):disabled{border-color:color-mix(in srgb,var(--on) 38%,transparent);cursor:default}
-#dash-content input[type=checkbox]:not([style]):not([hidden]):checked:disabled{background-color:color-mix(in srgb,var(--on) 38%,transparent);border-color:transparent}
+:is(#dash-content,.dash-sheet,[role=dialog]) :is(input[type=checkbox],input[type=radio]):not([hidden]):focus-visible,input.m3-check:focus-visible{box-shadow:0 0 0 6px color-mix(in srgb,var(--p) 22%,transparent)}
+/* disabled: dim the colours, never the opacity */
+:is(#dash-content,.dash-sheet,[role=dialog]) :is(input[type=checkbox],input[type=radio]):not([hidden]):disabled{border-color:color-mix(in srgb,var(--on) 38%,transparent);cursor:default}
+:is(#dash-content,.dash-sheet,[role=dialog]) input[type=checkbox]:not([hidden]):checked:disabled{background-color:color-mix(in srgb,var(--on) 38%,transparent);border-color:transparent}
+/* One look for every slider; dash-m3.js keeps --f at the filled part. */
+.m3-range{-webkit-appearance:none;appearance:none;display:block;width:100%;height:44px;margin:0;padding:0;border:0;background:transparent;cursor:pointer;outline:0;--f:0%}
+.m3-range::-webkit-slider-runnable-track{height:16px;border-radius:8px;background:linear-gradient(90deg,var(--p) var(--f),color-mix(in srgb,var(--p) 24%,var(--scn)) var(--f))}
+.m3-range::-moz-range-track{height:16px;border-radius:8px;background:color-mix(in srgb,var(--p) 24%,var(--scn))}
+.m3-range::-moz-range-progress{height:16px;border-radius:8px;background:var(--p)}
+.m3-range::-webkit-slider-thumb{-webkit-appearance:none;width:6px;height:36px;margin-top:-10px;border:0;border-radius:3px;background:var(--p);box-shadow:0 0 0 4px var(--scl)}
+.m3-range::-moz-range-thumb{width:6px;height:36px;border:0;border-radius:3px;background:var(--p);box-shadow:0 0 0 4px var(--scl)}
+.m3-range:focus-visible::-webkit-slider-thumb{outline:3px solid var(--p);outline-offset:3px}
+.m3-range:focus-visible::-moz-range-thumb{outline:3px solid var(--p);outline-offset:3px}
+.m3-range:disabled{cursor:default;opacity:.45}
 :where(#dash-content) table{border-collapse:separate;border-spacing:0}
 :where(#dash-content) thead :is(tr,th){background:transparent;color:var(--onv);font-size:12px;font-weight:600;letter-spacing:.4px;text-transform:uppercase}
 :where(#dash-content) tbody tr{transition:background .15s}
@@ -320,14 +332,16 @@ input[type=file].m3-sr:focus-visible+*,label:has(input[type=file]:focus-visible)
   :where(#dash-content,#m3-header,#m3-drawer,#m3-nav,#m3-toast) :is(button:not(.m3-switch),.m3b,[role=button]):has(>.material-symbols-rounded:only-child){min-width:48px}
   #m3-toast button{width:48px!important;height:48px!important}
   .m3-fchip::after{content:"";position:absolute;inset:-8px -2px}
-  :where(#dash-content :is(input[type=checkbox],input[type=radio]):not([style]):not([hidden])),input.m3-check{position:relative}
-  #dash-content :is(input[type=checkbox],input[type=radio]):not([style]):not([hidden])::before,input.m3-check::before{content:"";position:absolute;inset:-15px}
+  :where(#dash-content :is(input[type=checkbox],input[type=radio]):not([hidden])),input.m3-check{position:relative}
+  #dash-content :is(input[type=checkbox],input[type=radio]):not([hidden])::before,input.m3-check::before{content:"";position:absolute;inset:-15px}
   :where(#dash-content) :is(input[type=text],input[type=password],input[type=number],input[type=email],input[type=search],input[type=url],input[type=date],input[type=time],input[type=datetime-local],input:not([type]),select,textarea):not([style]){min-height:48px}
   select.m3-select-sm{height:48px}
 }
 
 /* ---------- Autopilot presence: count on the Intelligence entry (rail, drawer, phone bar) ---------- */
-.m3-ap-badge{min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--e);color:var(--oe);font-size:11px;font-weight:700;line-height:16px;display:inline-grid;place-items:center;box-sizing:border-box;flex:none}
+/* the 1 of the font leans to the left unless every digit gets its own width */
+.m3-ap-badge,.cm-tab .n,.cm-list-head h2 .n,.as-count,.og-dot,.rs-wd i,.sx-queue .n,.sx-chip,.pk-part-n,.gr-ev b,.apt-n,.nw-v,.guardian-main .g-steps li::before,[role=tab]>span:last-child:not(:only-child){font-variant-numeric:proportional-nums!important}
+.m3-ap-badge{min-width:16px;height:16px;padding:1px 4px 0;border-radius:8px;background:var(--e);color:var(--oe);font-size:11px;font-weight:700;line-height:16px;display:inline-grid;place-items:center;box-sizing:border-box;flex:none}
 .m3-ind>.m3-ap-badge{position:absolute;top:-2px;right:-4px;box-shadow:0 0 0 2px var(--scn)}
 .m3-bottom-item .m3-ind{position:relative}
 
