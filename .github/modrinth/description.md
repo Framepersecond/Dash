@@ -22,13 +22,15 @@ Drop one file into your server, run `/dash register` in the game and open the li
 
 ## Wood: let it grow
 
-**New in 5.3.** Vanish, homes, warps, kits, money, a shop, private messages, a sidebar: **23 modules are inside Dash**, all off until you want them. One click switches one on, without a restart.
+Vanish, homes, warps, kits, money, a shop, private messages, a sidebar: **23 modules are inside Dash**, all off until you want them. One click switches one on, without a restart.
 
 - **Try it alone first**: test a module with a few players before everyone gets it
-- **Build your own** with clicks instead of code, and share it as a small file
+- **New in 5.4, Trails**: build your own module with cards and lines, or with blocks like in Scratch, and share it as a small file
 - **Works with others**: on Paper with Vault and EssentialsX money, and with the same balance on all servers through NeoDash
 
 ![Module cards with switches: Vanish, Freeze, Fly and Speed, Staff Chat, Spawn, Homes and Warps.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/modules.png)
+
+![Trails: a chat quiz as cards joined by lines, with a green Yes and a red No branch.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/module-trails.png)
 
 ![A stone lantern glowing at dusk.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/fire.png)
 
@@ -120,7 +122,7 @@ Limits to know: Paper and NeoForge only offer beta builds for Minecraft 26.4.x s
 
 <div align="center">
 
-[Release notes](https://github.com/Framepersecond/Dash/releases/tag/v5.3.0) · [FabricDash](https://github.com/Framepersecond/FabricDash) · [ForgeDash](https://github.com/Framepersecond/ForgeDash) · [Report an issue](https://github.com/Framepersecond/Dash/issues) · [Support development](https://buymeacoffee.com/frxme)
+[Release notes](https://github.com/Framepersecond/Dash/releases/tag/v5.4.0) · [FabricDash](https://github.com/Framepersecond/FabricDash) · [ForgeDash](https://github.com/Framepersecond/ForgeDash) · [Report an issue](https://github.com/Framepersecond/Dash/issues) · [Support development](https://buymeacoffee.com/frxme)
 
 **Partnered with EmeraldHost. Use code Frxme10 for 10% off!**
 

@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/version-5.3.0-4dd8ec?style=flat-square&labelColor=1a2a2e" alt="version 5.3.0">
+<img src="https://img.shields.io/badge/version-5.4.0-4dd8ec?style=flat-square&labelColor=1a2a2e" alt="version 5.4.0">
 <img src="https://img.shields.io/badge/Minecraft-1.21%20to%2026.4.1-46b3a4?style=flat-square&labelColor=1a2a2e" alt="Minecraft 1.21 to 26.4.1">
 <img src="https://img.shields.io/badge/Java-21%2B-5e7f83?style=flat-square&labelColor=1a2a2e" alt="Java 21%2B">
 <img src="https://img.shields.io/badge/license-AGPL--3.0-5e7f83?style=flat-square&labelColor=1a2a2e" alt="license AGPL-3.0">
@@ -38,7 +38,7 @@ Dash is a web panel that lives inside your Minecraft server. Drop in one file, o
 **23 modules** live inside Dash: vanish, homes, warps, kits, money, a shop, a sidebar and more. All are off until you want them. One click switches one on, without a restart.
 
 - **Try it alone first.** Test a module with a few players before everyone gets it.
-- **Build your own** with clicks instead of code, and share it as a small file.
+- **Build your own** with clicks instead of code, and share it as a small file. **Trails** shows it as cards and lines, or use blocks like in Scratch.
 - **It gets along with others**: Vault, EssentialsX money, and one balance on all servers with NeoDash.
 
 ![Module cards with switches: Vanish, Freeze, Fly and Speed, Staff Chat, Spawn, Homes and Warps.](docs/images/modules.png)
@@ -46,6 +46,8 @@ Dash is a web panel that lives inside your Minecraft server. Drop in one file, o
 <details>
 <summary>See how a module is built</summary>
 <br>
+
+![Trails: a chat quiz as cards joined by lines, with a green Yes and a red No branch.](docs/images/module-trails.png)
 
 ![The builder: when a new player joins for the first time, then show a text, give items and send a message.](docs/images/module-builder.png)
 
@@ -123,7 +125,7 @@ A server is the people on it. Open a player to see their sessions, notes and pun
 
 ## Plant it
 
-1. Put **`dash-5.3.0.jar`** from the [releases](https://github.com/Framepersecond/Dash/releases) into the `plugins` folder.
+1. Put **`dash-5.4.0.jar`** from the [releases](https://github.com/Framepersecond/Dash/releases) into the `plugins` folder.
 2. Restart the server once.
 3. Run **`/dash register`** as an operator and open the link.
 
@@ -195,4 +197,4 @@ English, German, Spanish, French, Italian, Portuguese, Dutch, Polish, Turkish, R
 Dash is partnered with **EmeraldHost**, a Minecraft server host. The code **Frxme10** gives you **10% off** your server.
 If Dash saves you time, you can [buy me a coffee](https://buymeacoffee.com/frxme). Thank you!
 
-<p align="center"><sub>Dash 5.3.0 · GNU Affero General Public License v3.0 · <a href="./API.md">API</a> · <a href="https://github.com/Framepersecond/Dash/issues">Report an issue</a></sub></p>
+<p align="center"><sub>Dash 5.4.0 · GNU Affero General Public License v3.0 · <a href="./API.md">API</a> · <a href="https://github.com/Framepersecond/Dash/issues">Report an issue</a></sub></p>

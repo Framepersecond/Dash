@@ -12,4 +12,4 @@
 .nw-old summary { display: flex; align-items: center; gap: 14px; min-height: 68px; cursor: pointer; list-style: none; font-size: 17px; } .nw-old summary::-webkit-details-marker { display: none; } .nw-old summary b { flex: 1; min-width: 0; }
 .nw-old .nw-v { background: var(--soft); color: var(--on-soft); } .nw-old[open] summary .mi { transform: rotate(180deg); }
 .nw-more { display: inline-flex; align-items: center; min-height: 48px; padding: 0 6px; font-weight: 600; color: inherit; } .nw-old .nw-more { color: var(--p); }
-@media (max-width: 600px) { .nw-now { padding: 24px 16px 14px; border-radius: 30px; } .nw li { flex-wrap: wrap; } .nw li > .cm-btn { margin-left: 62px; } }
+@media (max-width: 600px) { .nw-now { padding: 24px 16px 14px; border-radius: 30px; } .nw li { flex-wrap: wrap; } .nw li > span:nth-child(2) { flex: 1 1 calc(100% - 62px); } .nw li > .cm-btn { margin-left: 62px; } }

@@ -29,6 +29,11 @@ public final class News {
     }
 
     static final List<Release> RELEASES = List.of(
+            new Release("5.4.0", "Build what you imagine", List.of(
+                    change("route", "Trails: cards and lines", "Follow the trail from the start to the result and see at once what your module does.", "/modules/blocks?view=trails", "dash.web.modules.manage"),
+                    change("extension", "Blocks like in Scratch", "The same module as blocks to put together. Change the view whenever you want.", "/modules/blocks?view=blocks", "dash.web.modules.manage"),
+                    change("construction", "Many more building blocks", "React when players mine, craft or fish, at night or in an area. Call monsters, show bars, write to Discord.", "/modules/build", "dash.web.modules.manage"),
+                    change("lightbulb", "Examples to start from", "A boss fight, a chat quiz, a treasure hunt, a wheel of fortune and more.", "/modules/blocks", "dash.web.modules.manage"))),
             new Release("5.3.0", "Your server, your modules", List.of(
                     change("extension", "23 modules, ready to use", "Vanish, homes, warps, kits, a sidebar and more. Switch them on with one click, without a restart.", "/modules", "dash.web.modules.read"),
                     change("science", "Try it alone first", "Test a module with a few players before everyone gets it.", "/modules", "dash.web.modules.read"),

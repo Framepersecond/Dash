@@ -19,7 +19,13 @@ With NeoDash 3.2.0 or newer, linked servers can share money, daily rewards, kits
 
 ## Build your own
 
-The main admin can press **Build a module** on the modules page and put a command, an event or a timer together with clicks. The **Guide** on the same page explains the JSON format for everything beyond that. A module can only do what its page shows.
+The main admin has three ways to build a module. All of them work with clicks:
+
+- **Build a module** on the modules page is the simplest one: pick what starts it, and then what happens.
+- **Trails** (**Module builder** in the sidebar) shows the module as cards joined by lines and can do everything. Click a card to change it and a plus to add the next one.
+- **Blocks** is the second view of the same builder, with blocks to put together like in Scratch.
+
+The **Guide** on the modules page explains the file behind it. A module can only do what its page shows.
 
 ## It does not work
 

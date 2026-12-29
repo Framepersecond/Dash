@@ -18,6 +18,12 @@
     "featured": false
   },
   {
+    "file": "docs/images/module-trails.png",
+    "title": "Trails",
+    "description": "Build a module with cards and lines and follow the trail from the start to the result.",
+    "featured": false
+  },
+  {
     "file": "docs/images/module-builder.png",
     "title": "Build your own module",
     "description": "Put a module together with clicks and try it alone first.",
