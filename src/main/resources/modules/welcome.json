@@ -1,0 +1,199 @@
+{
+  "format": 1,
+  "id": "welcome",
+  "name": "Welcome",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Your own texts when players join and leave, and a warm welcome for new ones.",
+  "icon": "waving_hand",
+  "category": "Server",
+  "settings": [
+    {
+      "id": "title",
+      "type": "choice",
+      "label": "Show a title on the screen",
+      "options": [
+        "new players",
+        "everyone",
+        "nobody"
+      ],
+      "default": "new players"
+    },
+    {
+      "id": "sound",
+      "type": "word",
+      "label": "Sound when joining",
+      "default": "",
+      "pick": "sound"
+    },
+    {
+      "id": "commands",
+      "type": "commands",
+      "label": "Console commands for new players",
+      "help": "For example: give {player.name} cake",
+      "default": []
+    }
+  ],
+  "events": [
+    {
+      "on": "join",
+      "do": [
+        {
+          "if": "!(event.message == '') && !player.vanished",
+          "then": [
+            {
+              "message": "{event.first ? texts.first : texts.join}"
+            }
+          ]
+        },
+        {
+          "run": "settings.commands",
+          "when": "event.first"
+        },
+        {
+          "wait": "1"
+        },
+        {
+          "tell": "{texts.greeting}"
+        },
+        {
+          "title": "{texts.title}",
+          "subtitle": "{texts.subtitle}",
+          "seconds": "4",
+          "when": "settings.title == 'everyone' || settings.title == 'new players' && event.first"
+        },
+        {
+          "sound": "{settings.sound}",
+          "when": "settings.sound"
+        }
+      ]
+    },
+    {
+      "on": "quit",
+      "do": [
+        {
+          "if": "!(event.message == '') && !player.vanished",
+          "then": [
+            {
+              "message": "{texts.leave}"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "join": "&8[&a+&8] &7{player.name}",
+    "leave": "&8[&c-&8] &7{player.name}",
+    "first": "&bWelcome {player.name}! &7This is their first visit.",
+    "title": "&bWelcome",
+    "subtitle": "&7{player.name}, have fun!",
+    "greeting": "&7Hello &b{player.name}&7! Players online: &b{server.online}"
+  },
+  "languages": {
+    "de": {
+      "join": "&8[&a+&8] &7{player.name}",
+      "leave": "&8[&c-&8] &7{player.name}",
+      "first": "&bWillkommen {player.name}! &7Das ist der erste Besuch.",
+      "title": "&bWillkommen",
+      "subtitle": "&7{player.name}, viel Spaß!",
+      "greeting": "&7Hallo &b{player.name}&7! Spieler online: &b{server.online}"
+    },
+    "es": {
+      "join": "&8[&a+&8] &7{player.name}",
+      "leave": "&8[&c-&8] &7{player.name}",
+      "first": "&b¡Te damos la bienvenida, {player.name}! &7Es su primera visita.",
+      "title": "&bBienvenido",
+      "subtitle": "&7¡{player.name}, diviértete!",
+      "greeting": "&7¡Hola, &b{player.name}&7! Jugadores conectados: &b{server.online}"
+    },
+    "fr": {
+      "join": "&8[&a+&8] &7{player.name}",
+      "leave": "&8[&c-&8] &7{player.name}",
+      "first": "&bBienvenue {player.name} ! &7C'est sa première visite.",
+      "title": "&bBienvenue",
+      "subtitle": "&7{player.name}, amusez-vous bien !",
+      "greeting": "&7Bonjour &b{player.name}&7 ! Joueurs en ligne : &b{server.online}"
+    },
+    "it": {
+      "join": "&8[&a+&8] &7{player.name}",
+      "leave": "&8[&c-&8] &7{player.name}",
+      "first": "&bBenvenuto {player.name}! &7È la sua prima visita.",
+      "title": "&bBenvenuto",
+      "subtitle": "&7{player.name}, buon divertimento!",
+      "greeting": "&7Ciao &b{player.name}&7! Giocatori online: &b{server.online}"
+    },
+    "ja": {
+      "join": "&8[&a+&8] &7{player.name}",
+      "leave": "&8[&c-&8] &7{player.name}",
+      "first": "&bようこそ {player.name} さん！ &7初めての訪問です。",
+      "title": "&bようこそ",
+      "subtitle": "&7{player.name}さん、楽しんでください！",
+      "greeting": "&7こんにちは、&b{player.name}&7さん！ オンライン人数: &b{server.online}"
+    },
+    "ko": {
+      "join": "&8[&a+&8] &7{player.name}",
+      "leave": "&8[&c-&8] &7{player.name}",
+      "first": "&b{player.name} 님, 환영합니다! &7첫 방문입니다.",
+      "title": "&b환영합니다",
+      "subtitle": "&7{player.name} 님, 즐거운 시간 보내세요!",
+      "greeting": "&7안녕하세요, &b{player.name}&7 님! 접속 중인 플레이어: &b{server.online}"
+    },
+    "nl": {
+      "join": "&8[&a+&8] &7{player.name}",
+      "leave": "&8[&c-&8] &7{player.name}",
+      "first": "&bWelkom {player.name}! &7Dit is het eerste bezoek.",
+      "title": "&bWelkom",
+      "subtitle": "&7{player.name}, veel plezier!",
+      "greeting": "&7Hallo &b{player.name}&7! Spelers online: &b{server.online}"
+    },
+    "pl": {
+      "join": "&8[&a+&8] &7{player.name}",
+      "leave": "&8[&c-&8] &7{player.name}",
+      "first": "&bWitaj, {player.name}! &7To pierwsza wizyta tej osoby.",
+      "title": "&bWitaj",
+      "subtitle": "&7{player.name}, miłej zabawy!",
+      "greeting": "&7Cześć &b{player.name}&7! Gracze online: &b{server.online}"
+    },
+    "pt": {
+      "join": "&8[&a+&8] &7{player.name}",
+      "leave": "&8[&c-&8] &7{player.name}",
+      "first": "&bBoas-vindas, {player.name}! &7Esta é a primeira visita.",
+      "title": "&bBoas-vindas",
+      "subtitle": "&7{player.name}, divirta-se!",
+      "greeting": "&7Olá, &b{player.name}&7! Jogadores online: &b{server.online}"
+    },
+    "ru": {
+      "join": "&8[&a+&8] &7{player.name}",
+      "leave": "&8[&c-&8] &7{player.name}",
+      "first": "&bДобро пожаловать, {player.name}! &7Это первое посещение.",
+      "title": "&bДобро пожаловать",
+      "subtitle": "&7{player.name}, приятной игры!",
+      "greeting": "&7Привет, &b{player.name}&7! Игроков онлайн: &b{server.online}"
+    },
+    "tr": {
+      "join": "&8[&a+&8] &7{player.name}",
+      "leave": "&8[&c-&8] &7{player.name}",
+      "first": "&bHoş geldin {player.name}! &7Bu ilk ziyareti.",
+      "title": "&bHoş geldin",
+      "subtitle": "&7{player.name}, iyi eğlenceler!",
+      "greeting": "&7Merhaba &b{player.name}&7! Çevrimiçi oyuncu: &b{server.online}"
+    },
+    "zh-tw": {
+      "join": "&8[&a+&8] &7{player.name}",
+      "leave": "&8[&c-&8] &7{player.name}",
+      "first": "&b歡迎 {player.name}！&7這是該玩家第一次來訪。",
+      "title": "&b歡迎",
+      "subtitle": "&7{player.name}，玩得開心！",
+      "greeting": "&7你好，&b{player.name}&7！線上玩家：&b{server.online}"
+    },
+    "zh": {
+      "join": "&8[&a+&8] &7{player.name}",
+      "leave": "&8[&c-&8] &7{player.name}",
+      "first": "&b欢迎 {player.name}！&7这是该玩家第一次来访。",
+      "title": "&b欢迎",
+      "subtitle": "&7{player.name}，玩得开心！",
+      "greeting": "&7你好，&b{player.name}&7！在线玩家：&b{server.online}"
+    }
+  }
+}

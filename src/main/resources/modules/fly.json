@@ -1,0 +1,321 @@
+{
+  "format": 1,
+  "id": "fly",
+  "name": "Fly & Speed",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Let players fly and move faster.",
+  "icon": "flight",
+  "category": "Players",
+  "settings": [
+    {
+      "id": "max",
+      "type": "number",
+      "label": "Highest speed",
+      "help": "1 is normal, 10 is the fastest.",
+      "min": 1,
+      "max": 10,
+      "default": 5
+    },
+    {
+      "id": "keep",
+      "type": "toggle",
+      "label": "Keep flying after joining again",
+      "default": true
+    },
+    {
+      "id": "worlds",
+      "type": "words",
+      "label": "Worlds where flying is off",
+      "default": [],
+      "pick": "worlds"
+    }
+  ],
+  "permissions": [
+    {
+      "id": "others",
+      "label": "Use it for other players",
+      "who": "team"
+    }
+  ],
+  "commands": [
+    {
+      "name": "fly",
+      "about": "Fly or stop flying",
+      "args": [
+        {
+          "name": "target",
+          "type": "player",
+          "optional": true
+        }
+      ],
+      "who": "team",
+      "console": true,
+      "do": [
+        {
+          "let": "who",
+          "be": "either(target, player)"
+        },
+        {
+          "fail": "{texts.others}",
+          "when": "player && who.id != player.id && !can(player,'others')"
+        },
+        {
+          "stop": true,
+          "when": "!who"
+        },
+        {
+          "if": "dataof(who).fly",
+          "then": [
+            {
+              "fly": "false",
+              "for": "who"
+            },
+            {
+              "remove": "dataof(who).fly"
+            },
+            {
+              "tell": "{texts.off}",
+              "for": "who"
+            },
+            {
+              "tell": "{texts.otherOff}",
+              "when": "!player || who.id != player.id"
+            }
+          ],
+          "else": [
+            {
+              "fail": "{texts.world}",
+              "when": "has(settings.worlds, who.world)"
+            },
+            {
+              "fly": "true",
+              "for": "who"
+            },
+            {
+              "set": "dataof(who).fly",
+              "to": "true"
+            },
+            {
+              "tell": "{texts.on}",
+              "for": "who"
+            },
+            {
+              "tell": "{texts.otherOn}",
+              "when": "!player || who.id != player.id"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "speed",
+      "about": "Change how fast you walk and fly",
+      "args": [
+        {
+          "name": "speed",
+          "type": "number",
+          "suggest": "['1','2','3','5','10']"
+        }
+      ],
+      "who": "team",
+      "do": [
+        {
+          "let": "value",
+          "be": "round(min(max(speed,1),settings.max),1)"
+        },
+        {
+          "speed": "value"
+        },
+        {
+          "set": "data.player.speed",
+          "to": "value"
+        },
+        {
+          "tell": "{texts.speed}"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "on": "join",
+      "do": [
+        {
+          "if": "data.player.fly && settings.keep",
+          "then": [
+            {
+              "fly": "true",
+              "when": "!has(settings.worlds, player.world)"
+            }
+          ],
+          "else": [
+            {
+              "remove": "data.player.fly"
+            }
+          ]
+        },
+        {
+          "speed": "min(data.player.speed, settings.max)",
+          "when": "data.player.speed > 1 && can(player,'speed')"
+        }
+      ]
+    }
+  ],
+  "timers": [
+    {
+      "seconds": 2,
+      "for": "players",
+      "do": [
+        {
+          "if": "data.player.fly",
+          "then": [
+            {
+              "if": "has(settings.worlds, player.world)",
+              "then": [
+                {
+                  "fly": "false",
+                  "when": "player.canfly"
+                }
+              ],
+              "else": [
+                {
+                  "fly": "true",
+                  "when": "!player.canfly"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "on": "&7You can &bfly &7now.",
+    "off": "&7You can no longer fly.",
+    "otherOn": "&b{who.name} &7can fly now.",
+    "otherOff": "&b{who.name} &7can no longer fly.",
+    "world": "&cFlying is off in this world.",
+    "speed": "&7Your speed is now &b{value}&7.",
+    "others": "&cYou can only use this for yourself."
+  },
+  "languages": {
+    "de": {
+      "on": "&7Du kannst jetzt &bfliegen&7.",
+      "off": "&7Du kannst nicht mehr fliegen.",
+      "otherOn": "&b{who.name} &7kann jetzt fliegen.",
+      "otherOff": "&b{who.name} &7kann nicht mehr fliegen.",
+      "world": "&cFliegen ist in dieser Welt aus.",
+      "speed": "&7Dein Tempo ist jetzt &b{value}&7.",
+      "others": "&cDu kannst das nur für dich selbst benutzen."
+    },
+    "es": {
+      "on": "&7Ahora puedes &bvolar&7.",
+      "off": "&7Ya no puedes volar.",
+      "otherOn": "&b{who.name} &7ahora puede volar.",
+      "otherOff": "&b{who.name} &7ya no puede volar.",
+      "world": "&cNo se puede volar en este mundo.",
+      "speed": "&7Tu velocidad ahora es &b{value}&7.",
+      "others": "&cSolo puedes usarlo contigo."
+    },
+    "fr": {
+      "on": "&7Vous pouvez maintenant &bvoler&7.",
+      "off": "&7Vous ne pouvez plus voler.",
+      "otherOn": "&b{who.name} &7peut maintenant voler.",
+      "otherOff": "&b{who.name} &7ne peut plus voler.",
+      "world": "&cLe vol est désactivé dans ce monde.",
+      "speed": "&7Votre vitesse est maintenant de &b{value}&7.",
+      "others": "&cVous ne pouvez l'utiliser que sur vous-même."
+    },
+    "it": {
+      "on": "&7Ora puoi &bvolare&7.",
+      "off": "&7Non puoi più volare.",
+      "otherOn": "&b{who.name} &7ora può volare.",
+      "otherOff": "&b{who.name} &7non può più volare.",
+      "world": "&cIl volo è disattivato in questo mondo.",
+      "speed": "&7La tua velocità ora è &b{value}&7.",
+      "others": "&cPuoi usarlo solo su te stesso."
+    },
+    "ja": {
+      "on": "&7&b飛行&7できるようになりました。",
+      "off": "&7飛行できなくなりました。",
+      "otherOn": "&b{who.name} &7が飛行できるようになりました。",
+      "otherOff": "&b{who.name} &7は飛行できなくなりました。",
+      "world": "&cこのワールドでは飛行は無効です。",
+      "speed": "&7速度が &b{value}&7 になりました。",
+      "others": "&c自分にしか使えません。"
+    },
+    "ko": {
+      "on": "&7이제 &b비행&7할 수 있습니다.",
+      "off": "&7더 이상 비행할 수 없습니다.",
+      "otherOn": "&b{who.name} &7님이 이제 비행할 수 있습니다.",
+      "otherOff": "&b{who.name} &7님이 더 이상 비행할 수 없습니다.",
+      "world": "&c이 월드에서는 비행이 꺼져 있습니다.",
+      "speed": "&7현재 속도: &b{value}&7.",
+      "others": "&c자신에게만 사용할 수 있습니다."
+    },
+    "nl": {
+      "on": "&7Je kunt nu &bvliegen&7.",
+      "off": "&7Je kunt niet meer vliegen.",
+      "otherOn": "&b{who.name} &7kan nu vliegen.",
+      "otherOff": "&b{who.name} &7kan niet meer vliegen.",
+      "world": "&cVliegen staat uit in deze wereld.",
+      "speed": "&7Je snelheid is nu &b{value}&7.",
+      "others": "&cJe kunt dit alleen voor jezelf gebruiken."
+    },
+    "pl": {
+      "on": "&7Możesz teraz &blatać&7.",
+      "off": "&7Nie możesz już latać.",
+      "otherOn": "&b{who.name} &7może teraz latać.",
+      "otherOff": "&b{who.name} &7nie może już latać.",
+      "world": "&cLatanie jest wyłączone w tym świecie.",
+      "speed": "&7Twoja szybkość to teraz &b{value}&7.",
+      "others": "&cMożesz tego użyć tylko na sobie."
+    },
+    "pt": {
+      "on": "&7Agora você pode &bvoar&7.",
+      "off": "&7Você não pode mais voar.",
+      "otherOn": "&b{who.name} &7agora pode voar.",
+      "otherOff": "&b{who.name} &7não pode mais voar.",
+      "world": "&cO voo está desativado neste mundo.",
+      "speed": "&7Sua velocidade agora é &b{value}&7.",
+      "others": "&cVocê só pode usar isto em você."
+    },
+    "ru": {
+      "on": "&7Теперь вы можете &bлетать&7.",
+      "off": "&7Вы больше не можете летать.",
+      "otherOn": "&b{who.name} &7теперь может летать.",
+      "otherOff": "&b{who.name} &7больше не может летать.",
+      "world": "&cПолёт в этом мире выключен.",
+      "speed": "&7Ваша скорость теперь &b{value}&7.",
+      "others": "&cЭто можно применять только к себе."
+    },
+    "tr": {
+      "on": "&7Artık &buçabilirsin&7.",
+      "off": "&7Artık uçamazsın.",
+      "otherOn": "&b{who.name} &7artık uçabilir.",
+      "otherOff": "&b{who.name} &7artık uçamaz.",
+      "world": "&cBu dünyada uçmak kapalı.",
+      "speed": "&7Hızın artık &b{value}&7.",
+      "others": "&cBunu yalnızca kendin için kullanabilirsin."
+    },
+    "zh-tw": {
+      "on": "&7你現在可以&b飛行&7了。",
+      "off": "&7你不能再飛行了。",
+      "otherOn": "&b{who.name} &7現在可以飛行了。",
+      "otherOff": "&b{who.name} &7不能再飛行了。",
+      "world": "&c此世界禁止飛行。",
+      "speed": "&7你的速度現在是 &b{value}&7。",
+      "others": "&c你只能對自己使用。"
+    },
+    "zh": {
+      "on": "&7你现在可以&b飞行&7了。",
+      "off": "&7你不能再飞行了。",
+      "otherOn": "&b{who.name} &7现在可以飞行了。",
+      "otherOff": "&b{who.name} &7不能再飞行了。",
+      "world": "&c此世界禁止飞行。",
+      "speed": "&7你的速度现在是 &b{value}&7。",
+      "others": "&c你只能对自己使用。"
+    }
+  }
+}

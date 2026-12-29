@@ -1,0 +1,364 @@
+{
+  "format": 1,
+  "id": "warps",
+  "name": "Warps",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Places everyone can travel to, such as a shop or an arena.",
+  "icon": "signpost",
+  "category": "Teleport",
+  "settings": [
+    {
+      "id": "warmup",
+      "type": "number",
+      "label": "Seconds to stand still before the teleport",
+      "min": 0,
+      "max": 60,
+      "default": 3
+    },
+    {
+      "id": "cooldown",
+      "type": "number",
+      "label": "Seconds until it can be used again",
+      "min": 0,
+      "max": 86400,
+      "default": 0
+    }
+  ],
+  "permissions": [
+    {
+      "id": "nowait",
+      "label": "No waiting time and no cooldown",
+      "who": "team"
+    }
+  ],
+  "commands": [
+    {
+      "name": "warp",
+      "about": "Go to a warp",
+      "args": [
+        {
+          "name": "name",
+          "type": "word",
+          "optional": true,
+          "suggest": "keys(data.server.warps)"
+        }
+      ],
+      "cooldown": "name ? settings.cooldown : 0",
+      "do": [
+        {
+          "fail": "{texts.none}",
+          "when": "!data.server.warps"
+        },
+        {
+          "if": "!name",
+          "then": [
+            {
+              "let": "list",
+              "be": "''"
+            },
+            {
+              "each": "warp",
+              "in": "keys(data.server.warps)",
+              "do": [
+                {
+                  "let": "list",
+                  "be": "list + (list ? '&8, ' : '') + texts.entry"
+                }
+              ]
+            },
+            {
+              "tell": "{texts.list}"
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "let": "key",
+          "be": "id(name)"
+        },
+        {
+          "fail": "{texts.bad}",
+          "when": "!key"
+        },
+        {
+          "fail": "{texts.unknown}",
+          "when": "!has(data.server.warps, key)"
+        },
+        {
+          "teleport": "data.server.warps[key]",
+          "warmup": "settings.warmup",
+          "warmupText": "{texts.wait}",
+          "movedText": "{texts.moved}"
+        }
+      ]
+    },
+    {
+      "name": "warps",
+      "about": "Show all warps",
+      "do": [
+        {
+          "fail": "{texts.none}",
+          "when": "!data.server.warps"
+        },
+        {
+          "let": "list",
+          "be": "''"
+        },
+        {
+          "each": "warp",
+          "in": "keys(data.server.warps)",
+          "do": [
+            {
+              "let": "list",
+              "be": "list + (list ? '&8, ' : '') + texts.entry"
+            }
+          ]
+        },
+        {
+          "tell": "{texts.list}"
+        }
+      ]
+    },
+    {
+      "name": "setwarp",
+      "about": "Save this place as a warp",
+      "args": [
+        {
+          "name": "name",
+          "type": "word"
+        }
+      ],
+      "who": "team",
+      "do": [
+        {
+          "let": "key",
+          "be": "id(name)"
+        },
+        {
+          "fail": "{texts.bad}",
+          "when": "!key"
+        },
+        {
+          "set": "data.server.warps[key]",
+          "to": "player.place"
+        },
+        {
+          "tell": "{texts.saved}"
+        }
+      ]
+    },
+    {
+      "name": "delwarp",
+      "about": "Delete a warp",
+      "args": [
+        {
+          "name": "name",
+          "type": "word",
+          "suggest": "keys(data.server.warps)"
+        }
+      ],
+      "who": "team",
+      "do": [
+        {
+          "let": "key",
+          "be": "id(name)"
+        },
+        {
+          "fail": "{texts.bad}",
+          "when": "!key"
+        },
+        {
+          "fail": "{texts.unknown}",
+          "when": "!has(data.server.warps, key)"
+        },
+        {
+          "remove": "data.server.warps[key]"
+        },
+        {
+          "tell": "{texts.deleted}"
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "title": "All warps",
+      "icon": "signpost",
+      "each": "entries(data.server.warps)",
+      "line": "{row.key}",
+      "sub": "{row.value.world} · {round(row.value.x)}, {round(row.value.y)}, {round(row.value.z)}",
+      "empty": "No warps yet. Stand at a place and use /setwarp.",
+      "buttons": [
+        {
+          "label": "Delete",
+          "icon": "delete",
+          "danger": true,
+          "do": [
+            {
+              "remove": "data.server.warps[row.key]"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "wait": "&7Teleporting in &b{settings.warmup}s&7. Please stand still.",
+    "moved": "&cYou moved. The teleport was cancelled.",
+    "saved": "&7Warp &b{key} &7saved.",
+    "deleted": "&7Warp &b{key} &7deleted.",
+    "none": "&cThere are no warps yet.",
+    "unknown": "&cThe warp {key} does not exist.",
+    "bad": "&cUse only letters and digits in the name.",
+    "list": "&7Warps: {list}",
+    "entry": "&b[[{warp}|/warp {warp}]]"
+  },
+  "languages": {
+    "de": {
+      "wait": "&7Teleport in &b{settings.warmup}s&7. Bitte stehen bleiben.",
+      "moved": "&cDu hast dich bewegt. Der Teleport wurde abgebrochen.",
+      "saved": "&7Warp &b{key} &7gespeichert.",
+      "deleted": "&7Warp &b{key} &7gelöscht.",
+      "none": "&cEs gibt noch keine Warps.",
+      "unknown": "&cDen Warp {key} gibt es nicht.",
+      "bad": "&cBenutze im Namen nur Buchstaben und Ziffern.",
+      "list": "&7Warps: {list}",
+      "entry": "&b[[{warp}|/warp {warp}]]"
+    },
+    "es": {
+      "wait": "&7Teletransporte en &b{settings.warmup}s&7. No te muevas.",
+      "moved": "&cTe has movido. Se ha cancelado el teletransporte.",
+      "saved": "&7Warp &b{key} &7guardado.",
+      "deleted": "&7Warp &b{key} &7eliminado.",
+      "none": "&cTodavía no hay warps.",
+      "unknown": "&cEl warp {key} no existe.",
+      "bad": "&cUsa solo letras y números en el nombre.",
+      "list": "&7Warps: {list}",
+      "entry": "&b[[{warp}|/warp {warp}]]"
+    },
+    "fr": {
+      "wait": "&7Téléportation dans &b{settings.warmup}s&7. Ne bougez pas.",
+      "moved": "&cVous avez bougé. La téléportation est annulée.",
+      "saved": "&7Warp &b{key} &7enregistré.",
+      "deleted": "&7Warp &b{key} &7supprimé.",
+      "none": "&cIl n'y a pas encore de warps.",
+      "unknown": "&cLe warp {key} n'existe pas.",
+      "bad": "&cUtilisez seulement des lettres et des chiffres dans le nom.",
+      "list": "&7Warps : {list}",
+      "entry": "&b[[{warp}|/warp {warp}]]"
+    },
+    "it": {
+      "wait": "&7Teletrasporto tra &b{settings.warmup}s&7. Resta fermo.",
+      "moved": "&cTi sei mosso. Teletrasporto annullato.",
+      "saved": "&7Warp &b{key} &7salvato.",
+      "deleted": "&7Warp &b{key} &7eliminato.",
+      "none": "&cNon ci sono ancora warp.",
+      "unknown": "&cIl warp {key} non esiste.",
+      "bad": "&cUsa solo lettere e cifre nel nome.",
+      "list": "&7Warp: {list}",
+      "entry": "&b[[{warp}|/warp {warp}]]"
+    },
+    "ja": {
+      "wait": "&7テレポートまで &b{settings.warmup}秒&7です。動かないでください。",
+      "moved": "&c移動したため、テレポートをキャンセルしました。",
+      "saved": "&7ワープ &b{key} &7を保存しました。",
+      "deleted": "&7ワープ &b{key} &7を削除しました。",
+      "none": "&cワープはまだありません。",
+      "unknown": "&cワープ {key} は存在しません。",
+      "bad": "&c名前には文字と数字のみ使えます。",
+      "list": "&7ワープ: {list}",
+      "entry": "&b[[{warp}|/warp {warp}]]"
+    },
+    "ko": {
+      "wait": "&7순간이동까지 &b{settings.warmup}초&7 남았습니다. 움직이지 마세요.",
+      "moved": "&c움직여서 순간이동이 취소되었습니다.",
+      "saved": "&7워프 &b{key} &7저장됨.",
+      "deleted": "&7워프 &b{key} &7삭제됨.",
+      "none": "&c아직 워프가 없습니다.",
+      "unknown": "&c{key} 워프가 없습니다.",
+      "bad": "&c이름에는 글자와 숫자만 사용하세요.",
+      "list": "&7워프: {list}",
+      "entry": "&b[[{warp}|/warp {warp}]]"
+    },
+    "nl": {
+      "wait": "&7Teleporteren over &b{settings.warmup}s&7. Blijf stilstaan.",
+      "moved": "&cJe bewoog. Het teleporteren is geannuleerd.",
+      "saved": "&7Warp &b{key} &7opgeslagen.",
+      "deleted": "&7Warp &b{key} &7verwijderd.",
+      "none": "&cEr zijn nog geen warps.",
+      "unknown": "&cDe warp {key} bestaat niet.",
+      "bad": "&cGebruik alleen letters en cijfers in de naam.",
+      "list": "&7Warps: {list}",
+      "entry": "&b[[{warp}|/warp {warp}]]"
+    },
+    "pl": {
+      "wait": "&7Teleport za &b{settings.warmup}s&7. Stój w miejscu.",
+      "moved": "&cRuch wykryty. Teleport anulowany.",
+      "saved": "&7Zapisano warp &b{key}&7.",
+      "deleted": "&7Usunięto warp &b{key}&7.",
+      "none": "&cNie ma jeszcze warpów.",
+      "unknown": "&cWarp {key} nie istnieje.",
+      "bad": "&cUżywaj w nazwie tylko liter i cyfr.",
+      "list": "&7Warpy: {list}",
+      "entry": "&b[[{warp}|/warp {warp}]]"
+    },
+    "pt": {
+      "wait": "&7Teleportando em &b{settings.warmup}s&7. Fique parado.",
+      "moved": "&cVocê se moveu. O teleporte foi cancelado.",
+      "saved": "&7Warp &b{key} &7salvo.",
+      "deleted": "&7Warp &b{key} &7apagado.",
+      "none": "&cAinda não há warps.",
+      "unknown": "&cO warp {key} não existe.",
+      "bad": "&cUse apenas letras e números no nome.",
+      "list": "&7Warps: {list}",
+      "entry": "&b[[{warp}|/warp {warp}]]"
+    },
+    "ru": {
+      "wait": "&7Телепортация через &b{settings.warmup} с&7. Стойте на месте.",
+      "moved": "&cВы сдвинулись. Телепортация отменена.",
+      "saved": "&7Варп &b{key} &7сохранён.",
+      "deleted": "&7Варп &b{key} &7удалён.",
+      "none": "&cВарпов пока нет.",
+      "unknown": "&cВарпа {key} не существует.",
+      "bad": "&cВ названии можно использовать только буквы и цифры.",
+      "list": "&7Варпы: {list}",
+      "entry": "&b[[{warp}|/warp {warp}]]"
+    },
+    "tr": {
+      "wait": "&7Işınlanmaya &b{settings.warmup}sn&7 kaldı. Lütfen kıpırdama.",
+      "moved": "&cKıpırdadın. Işınlanma iptal edildi.",
+      "saved": "&7Warp &b{key} &7kaydedildi.",
+      "deleted": "&7Warp &b{key} &7silindi.",
+      "none": "&cHenüz warp yok.",
+      "unknown": "&c{key} adlı warp yok.",
+      "bad": "&cAdda yalnızca harf ve rakam kullan.",
+      "list": "&7Warp'lar: {list}",
+      "entry": "&b[[{warp}|/warp {warp}]]"
+    },
+    "zh-tw": {
+      "wait": "&7將在 &b{settings.warmup}秒&7 後傳送，請站著不要動。",
+      "moved": "&c你移動了，傳送已取消。",
+      "saved": "&7傳送點 &b{key} &7已儲存。",
+      "deleted": "&7傳送點 &b{key} &7已刪除。",
+      "none": "&c目前沒有傳送點。",
+      "unknown": "&c傳送點 {key} 不存在。",
+      "bad": "&c名稱只能使用字母和數字。",
+      "list": "&7傳送點：{list}",
+      "entry": "&b[[{warp}|/warp {warp}]]"
+    },
+    "zh": {
+      "wait": "&7将在 &b{settings.warmup}秒&7 后传送，请站着别动。",
+      "moved": "&c你移动了，传送已取消。",
+      "saved": "&7传送点 &b{key} &7已保存。",
+      "deleted": "&7传送点 &b{key} &7已删除。",
+      "none": "&c暂无传送点。",
+      "unknown": "&c传送点 {key} 不存在。",
+      "bad": "&c名称只能使用字母和数字。",
+      "list": "&7传送点：{list}",
+      "entry": "&b[[{warp}|/warp {warp}]]"
+    }
+  }
+}

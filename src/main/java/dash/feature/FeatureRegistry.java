@@ -72,7 +72,8 @@ public final class FeatureRegistry {
             dash.playeredit.EntitiesModule::new,
             dash.adm.SecModule::new,
             dash.consolelog.ConsoleLogModule::new,
-            dash.guide.GuideModule::new
+            dash.guide.GuideModule::new,
+            dash.modules.ModulesModule::new
     );
     // ====================================================================================================
 
@@ -84,7 +85,7 @@ public final class FeatureRegistry {
     /** Actions the core handles before the permission table (plus every name the host reports as a core action). */
     static final Set<String> RESERVED_ACTIONS = Set.of("login", "logout", "register_code", "login_2fa");
     static final List<String> RESERVED_ACTION_PREFIXES = List.of("intel_", "operations_");
-    static final Set<String> NAV_GROUPS = Set.of("Operate", "Community", "Server", "Admin");
+    static final Set<String> NAV_GROUPS = Set.of("Operate", "Community", "Server", "Admin", "Modules");
 
     private static final Pattern ID = Pattern.compile("[a-z][a-z0-9-]{1,31}");
     private static final Pattern PATH = Pattern.compile("/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*");
@@ -558,7 +559,9 @@ public final class FeatureRegistry {
     }
 
     public RouteBinding route(String path) {
-        return path == null ? null : routes.get(path);
+        RouteBinding exact = path == null ? null : routes.get(path);
+        // every installed module has its own page address: /modules/<id>
+        return exact == null && path != null && path.matches("/modules/[a-z][a-z0-9-]{1,31}") ? routes.get("/modules/view") : exact;
     }
 
     /** Paths the HTTP layer has to mount: every route/endpoint of every module that was not switched off. */

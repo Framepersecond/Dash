@@ -4,6 +4,8 @@ Dash is the admin panel for your Minecraft server. These pages explain how to se
 
 The fastest way is the **Setup** button at the top of every page: answer a few questions, check the plan, and Dash changes the settings for you. You can undo the last run. The Setup guide shows the same goals one by one: it reads your real settings and ticks a step when it is really done. A **?** button in the head of a page opens the guide that belongs to that page.
 
+Looking for a feature? [Everything Dash can do](features.md) lists them all.
+
 ## Start here
 
 If you just registered the first account, do these in order. They are the goals the panel marks as important:
@@ -28,6 +30,7 @@ If you just registered the first account, do these in order. They are the goals 
 | [Give your team access](team-access.md) | Own accounts, roles, invite codes |
 | [Get a message in Discord](discord.md) | Webhook messages for events |
 | [Plan restarts](restarts.md) | Scheduled restarts with a player countdown |
+| [Use modules](modules.md) | Vanish, homes, warps, kits, money, a shop and more |
 | [Manage several servers with NeoDash](neodash.md) | One panel, single sign-on |
 | [Connect an AI (MCP)](mcp.md) | Let your assistant read and, if you allow it, act |
 

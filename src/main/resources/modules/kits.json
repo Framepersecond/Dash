@@ -1,0 +1,592 @@
+{
+  "format": 1,
+  "id": "kits",
+  "name": "Kits",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Sets of items players can take again and again, and a starter kit for new players.",
+  "icon": "redeem",
+  "category": "Players",
+  "share": true,
+  "settings": [
+    {
+      "id": "starter",
+      "type": "word",
+      "label": "Kit for new players",
+      "help": "Empty for none.",
+      "default": "starter"
+    },
+    {
+      "id": "kits",
+      "type": "table",
+      "label": "Kits",
+      "columns": [
+        {
+          "id": "name",
+          "type": "word",
+          "label": "Name"
+        },
+        {
+          "id": "minutes",
+          "type": "number",
+          "label": "Minutes until it can be taken again",
+          "min": 0,
+          "max": 525600,
+          "default": 1440
+        },
+        {
+          "id": "items",
+          "type": "lines",
+          "label": "Items",
+          "pick": "items"
+        },
+        {
+          "id": "commands",
+          "type": "commands",
+          "label": "Console commands",
+          "help": "For example: xp add {player.name} 5 levels"
+        },
+        {
+          "id": "once",
+          "type": "toggle",
+          "label": "Only once per player",
+          "default": false
+        },
+        {
+          "id": "team",
+          "type": "toggle",
+          "label": "Only for the team",
+          "default": false
+        }
+      ],
+      "default": [
+        {
+          "name": "starter",
+          "items": [
+            "stone_sword",
+            "stone_pickaxe",
+            "stone_axe",
+            "bread 16",
+            "torch 16"
+          ],
+          "commands": [],
+          "minutes": 1440,
+          "once": false,
+          "team": false
+        }
+      ]
+    }
+  ],
+  "permissions": [
+    {
+      "id": "team",
+      "label": "Kits that are only for the team",
+      "who": "team"
+    },
+    {
+      "id": "nowait",
+      "label": "No cooldown",
+      "who": "team"
+    }
+  ],
+  "commands": [
+    {
+      "name": "kit",
+      "about": "Take a kit",
+      "args": [
+        {
+          "name": "name",
+          "type": "word",
+          "optional": true,
+          "suggest": "plus(keys(data.server.kits), settings.starter)"
+        }
+      ],
+      "do": [
+        {
+          "if": "!name",
+          "then": [
+            {
+              "let": "all",
+              "be": "[]"
+            },
+            {
+              "each": "one",
+              "in": "settings.kits",
+              "do": [
+                {
+                  "let": "all",
+                  "be": "plus(all, lower(one.name))",
+                  "when": "!one.team || can(player,'team')"
+                }
+              ]
+            },
+            {
+              "each": "one",
+              "in": "entries(data.server.kits)",
+              "do": [
+                {
+                  "let": "all",
+                  "be": "plus(all, one.key)",
+                  "when": "!has(all, one.key)"
+                }
+              ]
+            },
+            {
+              "fail": "{texts.none}",
+              "when": "!all"
+            },
+            {
+              "let": "list",
+              "be": "''"
+            },
+            {
+              "each": "name",
+              "in": "all",
+              "do": [
+                {
+                  "let": "list",
+                  "be": "list + (list ? '&8, ' : '') + texts.entry"
+                }
+              ]
+            },
+            {
+              "tell": "{texts.list}"
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "let": "key",
+          "be": "id(name)"
+        },
+        {
+          "fail": "{texts.bad}",
+          "when": "!key"
+        },
+        {
+          "let": "kit",
+          "be": "null"
+        },
+        {
+          "each": "one",
+          "in": "settings.kits",
+          "do": [
+            {
+              "let": "kit",
+              "be": "one",
+              "when": "lower(one.name) == key"
+            }
+          ]
+        },
+        {
+          "let": "own",
+          "be": "kit ? true : false"
+        },
+        {
+          "let": "kit",
+          "be": "either(kit, data.server.kits[key])"
+        },
+        {
+          "fail": "{texts.unknown}",
+          "when": "!kit"
+        },
+        {
+          "fail": "{texts.denied}",
+          "when": "own && kit.team && !can(player,'team')"
+        },
+        {
+          "let": "left",
+          "be": "data.player.used[key] ? data.player.used[key] + kit.minutes * 60 - now() : 0"
+        },
+        {
+          "if": "!can(player,'nowait')",
+          "then": [
+            {
+              "fail": "{texts.once}",
+              "when": "own && kit.once && data.player.used[key]"
+            },
+            {
+              "fail": "{texts.later}",
+              "when": "left > 0"
+            }
+          ]
+        },
+        {
+          "set": "data.player.used[key]",
+          "to": "now()"
+        },
+        {
+          "give": "kit.items"
+        },
+        {
+          "run": "kit.commands",
+          "when": "own"
+        },
+        {
+          "tell": "{texts.got}"
+        }
+      ]
+    },
+    {
+      "name": "kits",
+      "about": "Show all kits",
+      "do": [
+        {
+          "let": "all",
+          "be": "[]"
+        },
+        {
+          "each": "one",
+          "in": "settings.kits",
+          "do": [
+            {
+              "let": "all",
+              "be": "plus(all, lower(one.name))",
+              "when": "!one.team || can(player,'team')"
+            }
+          ]
+        },
+        {
+          "each": "one",
+          "in": "entries(data.server.kits)",
+          "do": [
+            {
+              "let": "all",
+              "be": "plus(all, one.key)",
+              "when": "!has(all, one.key)"
+            }
+          ]
+        },
+        {
+          "fail": "{texts.none}",
+          "when": "!all"
+        },
+        {
+          "let": "list",
+          "be": "''"
+        },
+        {
+          "each": "name",
+          "in": "all",
+          "do": [
+            {
+              "let": "list",
+              "be": "list + (list ? '&8, ' : '') + texts.entry"
+            }
+          ]
+        },
+        {
+          "tell": "{texts.list}"
+        }
+      ]
+    },
+    {
+      "name": "createkit",
+      "about": "Save your items as a kit",
+      "args": [
+        {
+          "name": "name",
+          "type": "word"
+        },
+        {
+          "name": "minutes",
+          "type": "number",
+          "optional": true
+        }
+      ],
+      "who": "team",
+      "do": [
+        {
+          "let": "key",
+          "be": "id(name)"
+        },
+        {
+          "fail": "{texts.bad}",
+          "when": "!key"
+        },
+        {
+          "let": "items",
+          "be": "inventory(player)"
+        },
+        {
+          "fail": "{texts.empty}",
+          "when": "!items"
+        },
+        {
+          "set": "data.server.kits[key].items",
+          "to": "items"
+        },
+        {
+          "set": "data.server.kits[key].minutes",
+          "to": "max(0, either(minutes, 1440))"
+        },
+        {
+          "tell": "{texts.created}"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "on": "join",
+      "do": [
+        {
+          "if": "event.first && settings.starter",
+          "then": [
+            {
+              "let": "key",
+              "be": "lower(settings.starter)"
+            },
+            {
+              "let": "kit",
+              "be": "null"
+            },
+            {
+              "each": "one",
+              "in": "settings.kits",
+              "do": [
+                {
+                  "let": "kit",
+                  "be": "one",
+                  "when": "lower(one.name) == key"
+                }
+              ]
+            },
+            {
+              "let": "own",
+              "be": "kit ? true : false"
+            },
+            {
+              "let": "kit",
+              "be": "either(kit, data.server.kits[key])"
+            },
+            {
+              "if": "kit",
+              "then": [
+                {
+                  "set": "data.player.used[key]",
+                  "to": "now()"
+                },
+                {
+                  "give": "kit.items"
+                },
+                {
+                  "run": "kit.commands",
+                  "when": "own"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "title": "Kits saved in the game",
+      "icon": "redeem",
+      "each": "entries(data.server.kits)",
+      "line": "{row.key}",
+      "sub": "{count(row.value.items)} × · {time(row.value.minutes * 60)}",
+      "empty": "Use /createkit in the game to save your items as a kit.",
+      "buttons": [
+        {
+          "label": "Delete",
+          "icon": "delete",
+          "danger": true,
+          "do": [
+            {
+              "remove": "data.server.kits[row.key]"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "got": "&7You received the kit &b{key}&7.",
+    "later": "&cYou can take this kit again in {time(left)}.",
+    "once": "&cYou can take this kit only once.",
+    "unknown": "&cThe kit {key} does not exist.",
+    "denied": "&cThis kit is only for the team.",
+    "none": "&cThere are no kits yet.",
+    "bad": "&cUse only letters and digits in the name.",
+    "empty": "&cYour inventory is empty.",
+    "created": "&7Kit &b{key} &7saved with your items.",
+    "list": "&7Kits: {list}",
+    "entry": "&b[[{name}|/kit {name}]]"
+  },
+  "languages": {
+    "de": {
+      "got": "&7Du hast das Kit &b{key} &7bekommen.",
+      "later": "&cDu kannst dieses Kit in {time(left)} wieder nehmen.",
+      "once": "&cDieses Kit gibt es nur einmal.",
+      "unknown": "&cDas Kit {key} gibt es nicht.",
+      "denied": "&cDieses Kit ist nur für das Team.",
+      "none": "&cEs gibt noch keine Kits.",
+      "bad": "&cBenutze im Namen nur Buchstaben und Ziffern.",
+      "empty": "&cDein Inventar ist leer.",
+      "created": "&7Kit &b{key} &7mit deinen Items gespeichert.",
+      "list": "&7Kits: {list}",
+      "entry": "&b[[{name}|/kit {name}]]"
+    },
+    "es": {
+      "got": "&7Has recibido el kit &b{key}&7.",
+      "later": "&cPodrás recoger este kit de nuevo en {time(left)}.",
+      "once": "&cSolo puedes recoger este kit una vez.",
+      "unknown": "&cEl kit {key} no existe.",
+      "denied": "&cEste kit es solo para el Team.",
+      "none": "&cTodavía no hay kits.",
+      "bad": "&cUsa solo letras y números en el nombre.",
+      "empty": "&cTu inventario está vacío.",
+      "created": "&7Kit &b{key} &7guardado con tus objetos.",
+      "list": "&7Kits: {list}",
+      "entry": "&b[[{name}|/kit {name}]]"
+    },
+    "fr": {
+      "got": "&7Vous avez reçu le kit &b{key}&7.",
+      "later": "&cVous pourrez reprendre ce kit dans {time(left)}.",
+      "once": "&cVous ne pouvez prendre ce kit qu'une seule fois.",
+      "unknown": "&cLe kit {key} n'existe pas.",
+      "denied": "&cCe kit est réservé à la Team.",
+      "none": "&cIl n'y a pas encore de kits.",
+      "bad": "&cUtilisez seulement des lettres et des chiffres dans le nom.",
+      "empty": "&cVotre inventaire est vide.",
+      "created": "&7Kit &b{key} &7enregistré avec vos objets.",
+      "list": "&7Kits : {list}",
+      "entry": "&b[[{name}|/kit {name}]]"
+    },
+    "it": {
+      "got": "&7Hai ricevuto il kit &b{key}&7.",
+      "later": "&cPotrai ritirare di nuovo questo kit tra {time(left)}.",
+      "once": "&cPuoi ritirare questo kit solo una volta.",
+      "unknown": "&cIl kit {key} non esiste.",
+      "denied": "&cQuesto kit è solo per lo staff.",
+      "none": "&cNon ci sono ancora kit.",
+      "bad": "&cUsa solo lettere e cifre nel nome.",
+      "empty": "&cIl tuo inventario è vuoto.",
+      "created": "&7Kit &b{key} &7salvato con i tuoi oggetti.",
+      "list": "&7Kit: {list}",
+      "entry": "&b[[{name}|/kit {name}]]"
+    },
+    "ja": {
+      "got": "&7キット &b{key}&7 を受け取りました。",
+      "later": "&cこのキットは {time(left)} 後にまた受け取れます。",
+      "once": "&cこのキットは1回しか受け取れません。",
+      "unknown": "&cキット {key} は存在しません。",
+      "denied": "&cこのキットはチーム専用です。",
+      "none": "&cキットはまだありません。",
+      "bad": "&c名前には文字と数字のみ使えます。",
+      "empty": "&cインベントリが空です。",
+      "created": "&7持ち物をキット &b{key} &7として保存しました。",
+      "list": "&7キット: {list}",
+      "entry": "&b[[{name}|/kit {name}]]"
+    },
+    "ko": {
+      "got": "&7&b{key}&7 키트를 받았습니다.",
+      "later": "&c{time(left)} 후에 이 키트를 다시 받을 수 있습니다.",
+      "once": "&c이 키트는 한 번만 받을 수 있습니다.",
+      "unknown": "&c{key} 키트가 없습니다.",
+      "denied": "&c이 키트는 팀 전용입니다.",
+      "none": "&c아직 키트가 없습니다.",
+      "bad": "&c이름에는 글자와 숫자만 사용하세요.",
+      "empty": "&c인벤토리가 비어 있습니다.",
+      "created": "&7내 아이템으로 &b{key} &7키트를 저장했습니다.",
+      "list": "&7키트: {list}",
+      "entry": "&b[[{name}|/kit {name}]]"
+    },
+    "nl": {
+      "got": "&7Je hebt de kit &b{key}&7 gekregen.",
+      "later": "&cJe kunt deze kit weer pakken over {time(left)}.",
+      "once": "&cJe kunt deze kit maar één keer pakken.",
+      "unknown": "&cDe kit {key} bestaat niet.",
+      "denied": "&cDeze kit is alleen voor de staff.",
+      "none": "&cEr zijn nog geen kits.",
+      "bad": "&cGebruik alleen letters en cijfers in de naam.",
+      "empty": "&cJe inventaris is leeg.",
+      "created": "&7Kit &b{key} &7opgeslagen met je items.",
+      "list": "&7Kits: {list}",
+      "entry": "&b[[{name}|/kit {name}]]"
+    },
+    "pl": {
+      "got": "&7Otrzymujesz kit &b{key}&7.",
+      "later": "&cTen kit możesz znów odebrać za {time(left)}.",
+      "once": "&cTen kit można odebrać tylko raz.",
+      "unknown": "&cKit {key} nie istnieje.",
+      "denied": "&cTen kit jest tylko dla administracji.",
+      "none": "&cNie ma jeszcze kitów.",
+      "bad": "&cUżywaj w nazwie tylko liter i cyfr.",
+      "empty": "&cTwój ekwipunek jest pusty.",
+      "created": "&7Zapisano kit &b{key} &7z twoimi przedmiotami.",
+      "list": "&7Kity: {list}",
+      "entry": "&b[[{name}|/kit {name}]]"
+    },
+    "pt": {
+      "got": "&7Você recebeu o kit &b{key}&7.",
+      "later": "&cVocê pode pegar este kit de novo em {time(left)}.",
+      "once": "&cVocê só pode pegar este kit uma vez.",
+      "unknown": "&cO kit {key} não existe.",
+      "denied": "&cEste kit é só para a equipe.",
+      "none": "&cAinda não há kits.",
+      "bad": "&cUse apenas letras e números no nome.",
+      "empty": "&cSeu inventário está vazio.",
+      "created": "&7Kit &b{key} &7salvo com seus itens.",
+      "list": "&7Kits: {list}",
+      "entry": "&b[[{name}|/kit {name}]]"
+    },
+    "ru": {
+      "got": "&7Вы получили кит &b{key}&7.",
+      "later": "&cЭтот кит можно взять снова через {time(left)}.",
+      "once": "&cЭтот кит можно взять только один раз.",
+      "unknown": "&cКита {key} не существует.",
+      "denied": "&cЭтот кит только для команды.",
+      "none": "&cКитов пока нет.",
+      "bad": "&cВ названии можно использовать только буквы и цифры.",
+      "empty": "&cВаш инвентарь пуст.",
+      "created": "&7Кит &b{key} &7сохранён с вашими предметами.",
+      "list": "&7Киты: {list}",
+      "entry": "&b[[{name}|/kit {name}]]"
+    },
+    "tr": {
+      "got": "&7Aldığın kit: &b{key}&7.",
+      "later": "&cBu kiti {time(left)} sonra tekrar alabilirsin.",
+      "once": "&cBu kiti yalnızca bir kez alabilirsin.",
+      "unknown": "&c{key} adlı kit yok.",
+      "denied": "&cBu kit yalnızca ekip için.",
+      "none": "&cHenüz kit yok.",
+      "bad": "&cAdda yalnızca harf ve rakam kullan.",
+      "empty": "&cEnvanterin boş.",
+      "created": "&7Kit &b{key} &7eşyalarınla kaydedildi.",
+      "list": "&7Kitler: {list}",
+      "entry": "&b[[{name}|/kit {name}]]"
+    },
+    "zh-tw": {
+      "got": "&7你領取了禮包 &b{key}&7。",
+      "later": "&c你可以在 {time(left)} 後再次領取此禮包。",
+      "once": "&c此禮包只能領取一次。",
+      "unknown": "&c禮包 {key} 不存在。",
+      "denied": "&c此禮包僅限團隊。",
+      "none": "&c目前沒有禮包。",
+      "bad": "&c名稱只能使用字母和數字。",
+      "empty": "&c你的物品欄是空的。",
+      "created": "&7已用你的物品儲存禮包 &b{key}&7。",
+      "list": "&7禮包：{list}",
+      "entry": "&b[[{name}|/kit {name}]]"
+    },
+    "zh": {
+      "got": "&7你领取了礼包 &b{key}&7。",
+      "later": "&c你可以在 {time(left)} 后再次领取此礼包。",
+      "once": "&c此礼包只能领取一次。",
+      "unknown": "&c礼包 {key} 不存在。",
+      "denied": "&c此礼包仅限团队。",
+      "none": "&c暂无礼包。",
+      "bad": "&c名称只能使用字母和数字。",
+      "empty": "&c你的物品栏是空的。",
+      "created": "&7已用你的物品保存礼包 &b{key}&7。",
+      "list": "&7礼包：{list}",
+      "entry": "&b[[{name}|/kit {name}]]"
+    }
+  }
+}

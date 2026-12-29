@@ -1,9 +1,33 @@
 [
   {
-    "file": "docs/images/dashboard.png",
-    "title": "Dash 5.1 dashboard",
-    "description": "Four players online on a Paper 26.4.1 demo server, with tick health, memory, Autopilot and the live console.",
+    "file": "docs/images/banner-dark.png",
+    "title": "Dash",
+    "description": "A calm place to run your Minecraft server.",
     "featured": true
+  },
+  {
+    "file": "docs/images/dashboard.png",
+    "title": "Dash 5.3 dashboard",
+    "description": "Four players online on a Paper 26.3 demo server, with tick health, memory, Autopilot and the live console.",
+    "featured": false
+  },
+  {
+    "file": "docs/images/modules.png",
+    "title": "Modules",
+    "description": "23 features for the game, each with its own switch and without a restart.",
+    "featured": false
+  },
+  {
+    "file": "docs/images/module-builder.png",
+    "title": "Build your own module",
+    "description": "Put a module together with clicks and try it alone first.",
+    "featured": false
+  },
+  {
+    "file": "docs/images/module-economy.png",
+    "title": "Economy module",
+    "description": "Choose who may use each command and see what a module can do.",
+    "featured": false
   },
   {
     "file": "docs/images/entities.png",

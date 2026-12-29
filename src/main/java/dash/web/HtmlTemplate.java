@@ -46,7 +46,7 @@ public class HtmlTemplate {
             { "tune", "Plugin Settings", "/plugin-settings", "dash.web.pluginsettings.read", "Admin", "0" },
             { "receipt_long", "Audit Log", "/audit", "dash.web.audit.read", "Admin", "0" }
     };
-    private static final String[] NAV_GROUPS = { "Operate", "Community", "Server", "Admin" };
+    private static final String[] NAV_GROUPS = { "Operate", "Community", "Server", "Admin", "Modules" };
 
     /** Platform words used in shared page copy. */
     public static final String PLUGIN_WORD = "Plugin";

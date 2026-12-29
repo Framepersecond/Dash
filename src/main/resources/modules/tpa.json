@@ -1,0 +1,481 @@
+{
+  "format": 1,
+  "id": "tpa",
+  "name": "Teleport Requests",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Players ask each other before they teleport.",
+  "icon": "person_pin_circle",
+  "category": "Teleport",
+  "settings": [
+    {
+      "id": "expiry",
+      "type": "number",
+      "label": "Seconds until a request expires",
+      "min": 10,
+      "max": 600,
+      "default": 60
+    },
+    {
+      "id": "warmup",
+      "type": "number",
+      "label": "Seconds to stand still before the teleport",
+      "min": 0,
+      "max": 60,
+      "default": 3
+    },
+    {
+      "id": "cooldown",
+      "type": "number",
+      "label": "Seconds until it can be used again",
+      "min": 0,
+      "max": 86400,
+      "default": 10
+    }
+  ],
+  "permissions": [
+    {
+      "id": "ask",
+      "label": "Send requests",
+      "who": "everyone"
+    },
+    {
+      "id": "answer",
+      "label": "Answer requests",
+      "who": "everyone"
+    },
+    {
+      "id": "nowait",
+      "label": "No waiting time and no cooldown",
+      "who": "team"
+    }
+  ],
+  "commands": [
+    {
+      "name": "tpa",
+      "about": "Ask to teleport to a player",
+      "args": [
+        {
+          "name": "target",
+          "type": "player"
+        }
+      ],
+      "permission": "ask",
+      "who": "everyone",
+      "cooldown": "settings.cooldown",
+      "do": [
+        {
+          "fail": "{texts.self}",
+          "when": "target.id == player.id"
+        },
+        {
+          "remove": "sessionof(target).asks[player.id]"
+        },
+        {
+          "set": "sessionof(target).asks[player.id].name",
+          "to": "player.name"
+        },
+        {
+          "set": "sessionof(target).asks[player.id].here",
+          "to": "false"
+        },
+        {
+          "set": "sessionof(target).asks[player.id].until",
+          "to": "now() + settings.expiry"
+        },
+        {
+          "tell": "{texts.sent}"
+        },
+        {
+          "tell": "{texts.ask}",
+          "for": "target"
+        },
+        {
+          "sound": "block.note_block.pling",
+          "for": "target"
+        }
+      ]
+    },
+    {
+      "name": "tpahere",
+      "about": "Ask a player to come to you",
+      "args": [
+        {
+          "name": "target",
+          "type": "player"
+        }
+      ],
+      "permission": "ask",
+      "who": "everyone",
+      "cooldown": "settings.cooldown",
+      "do": [
+        {
+          "fail": "{texts.self}",
+          "when": "target.id == player.id"
+        },
+        {
+          "remove": "sessionof(target).asks[player.id]"
+        },
+        {
+          "set": "sessionof(target).asks[player.id].name",
+          "to": "player.name"
+        },
+        {
+          "set": "sessionof(target).asks[player.id].here",
+          "to": "true"
+        },
+        {
+          "set": "sessionof(target).asks[player.id].until",
+          "to": "now() + settings.expiry"
+        },
+        {
+          "tell": "{texts.sent}"
+        },
+        {
+          "tell": "{texts.askHere}",
+          "for": "target"
+        },
+        {
+          "sound": "block.note_block.pling",
+          "for": "target"
+        }
+      ]
+    },
+    {
+      "name": "tpaccept",
+      "about": "Accept a request",
+      "args": [
+        {
+          "name": "from",
+          "type": "player",
+          "optional": true
+        }
+      ],
+      "permission": "answer",
+      "aliases": [
+        "tpyes"
+      ],
+      "do": [
+        {
+          "let": "key",
+          "be": "from ? from.id : last(keys(session.player.asks))"
+        },
+        {
+          "let": "ask",
+          "be": "session.player.asks[key]"
+        },
+        {
+          "fail": "{texts.nobody}",
+          "when": "!key || !ask"
+        },
+        {
+          "let": "asker",
+          "be": "player(ask.name)"
+        },
+        {
+          "let": "here",
+          "be": "ask.here"
+        },
+        {
+          "let": "until",
+          "be": "ask.until"
+        },
+        {
+          "remove": "session.player.asks[key]"
+        },
+        {
+          "fail": "{texts.nobody}",
+          "when": "until < now()"
+        },
+        {
+          "fail": "{texts.gone}",
+          "when": "!asker"
+        },
+        {
+          "tell": "{texts.accepted}"
+        },
+        {
+          "tell": "{texts.acceptedBy}",
+          "for": "asker"
+        },
+        {
+          "if": "here",
+          "then": [
+            {
+              "teleport": "asker",
+              "warmup": "settings.warmup",
+              "warmupText": "{texts.wait}",
+              "movedText": "{texts.moved}"
+            }
+          ],
+          "else": [
+            {
+              "teleport": "player",
+              "warmup": "settings.warmup",
+              "warmupText": "{texts.wait}",
+              "movedText": "{texts.moved}",
+              "who": "asker"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tpdeny",
+      "about": "Deny a request",
+      "args": [
+        {
+          "name": "from",
+          "type": "player",
+          "optional": true
+        }
+      ],
+      "permission": "answer",
+      "aliases": [
+        "tpno"
+      ],
+      "do": [
+        {
+          "let": "key",
+          "be": "from ? from.id : last(keys(session.player.asks))"
+        },
+        {
+          "let": "ask",
+          "be": "session.player.asks[key]"
+        },
+        {
+          "fail": "{texts.nobody}",
+          "when": "!key || !ask"
+        },
+        {
+          "let": "asker",
+          "be": "player(ask.name)"
+        },
+        {
+          "let": "here",
+          "be": "ask.here"
+        },
+        {
+          "let": "until",
+          "be": "ask.until"
+        },
+        {
+          "remove": "session.player.asks[key]"
+        },
+        {
+          "fail": "{texts.nobody}",
+          "when": "until < now()"
+        },
+        {
+          "fail": "{texts.gone}",
+          "when": "!asker"
+        },
+        {
+          "tell": "{texts.denied}"
+        },
+        {
+          "tell": "{texts.deniedBy}",
+          "for": "asker"
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "wait": "&7Teleporting in &b{settings.warmup}s&7. Please stand still.",
+    "moved": "&cYou moved. The teleport was cancelled.",
+    "sent": "&7Request sent to &b{target.name}&7.",
+    "ask": "&b{player.name} &7wants to teleport to you. &a[[Accept|/tpaccept {player.name}]] &8| &c[[Deny|/tpdeny {player.name}]]",
+    "askHere": "&b{player.name} &7wants you to teleport to them. &a[[Accept|/tpaccept {player.name}]] &8| &c[[Deny|/tpdeny {player.name}]]",
+    "accepted": "&7Request accepted.",
+    "acceptedBy": "&b{player.name} &7accepted your request.",
+    "denied": "&7Request denied.",
+    "deniedBy": "&b{player.name} &7denied your request.",
+    "nobody": "&cThere is no open request.",
+    "gone": "&cThe player is no longer online.",
+    "self": "&cYou cannot ask yourself."
+  },
+  "languages": {
+    "de": {
+      "wait": "&7Teleport in &b{settings.warmup}s&7. Bitte stehen bleiben.",
+      "moved": "&cDu hast dich bewegt. Der Teleport wurde abgebrochen.",
+      "sent": "&7Anfrage an &b{target.name} &7gesendet.",
+      "ask": "&b{player.name} &7möchte sich zu dir teleportieren. &a[[Annehmen|/tpaccept {player.name}]] &8| &c[[Ablehnen|/tpdeny {player.name}]]",
+      "askHere": "&b{player.name} &7möchte, dass du dich dorthin teleportierst. &a[[Annehmen|/tpaccept {player.name}]] &8| &c[[Ablehnen|/tpdeny {player.name}]]",
+      "accepted": "&7Anfrage angenommen.",
+      "acceptedBy": "&b{player.name} &7hat deine Anfrage angenommen.",
+      "denied": "&7Anfrage abgelehnt.",
+      "deniedBy": "&b{player.name} &7hat deine Anfrage abgelehnt.",
+      "nobody": "&cEs gibt keine offene Anfrage.",
+      "gone": "&cDer Spieler ist nicht mehr online.",
+      "self": "&cDu kannst dich nicht selbst fragen."
+    },
+    "es": {
+      "wait": "&7Teletransporte en &b{settings.warmup}s&7. No te muevas.",
+      "moved": "&cTe has movido. Se ha cancelado el teletransporte.",
+      "sent": "&7Solicitud enviada a &b{target.name}&7.",
+      "ask": "&b{player.name} &7quiere teletransportarse hasta ti. &a[[Aceptar|/tpaccept {player.name}]] &8| &c[[Rechazar|/tpdeny {player.name}]]",
+      "askHere": "&b{player.name} &7quiere que te teletransportes hasta su posición. &a[[Aceptar|/tpaccept {player.name}]] &8| &c[[Rechazar|/tpdeny {player.name}]]",
+      "accepted": "&7Solicitud aceptada.",
+      "acceptedBy": "&b{player.name} &7ha aceptado tu solicitud.",
+      "denied": "&7Solicitud rechazada.",
+      "deniedBy": "&b{player.name} &7ha rechazado tu solicitud.",
+      "nobody": "&cNo hay ninguna solicitud pendiente.",
+      "gone": "&cEl jugador ya no está conectado.",
+      "self": "&cNo puedes enviarte una solicitud a ti mismo."
+    },
+    "fr": {
+      "wait": "&7Téléportation dans &b{settings.warmup}s&7. Ne bougez pas.",
+      "moved": "&cVous avez bougé. La téléportation est annulée.",
+      "sent": "&7Demande envoyée à &b{target.name}&7.",
+      "ask": "&b{player.name} &7veut se téléporter vers vous. &a[[Accepter|/tpaccept {player.name}]] &8| &c[[Refuser|/tpdeny {player.name}]]",
+      "askHere": "&b{player.name} &7veut que vous vous téléportiez à sa position. &a[[Accepter|/tpaccept {player.name}]] &8| &c[[Refuser|/tpdeny {player.name}]]",
+      "accepted": "&7Demande acceptée.",
+      "acceptedBy": "&b{player.name} &7a accepté votre demande.",
+      "denied": "&7Demande refusée.",
+      "deniedBy": "&b{player.name} &7a refusé votre demande.",
+      "nobody": "&cIl n'y a aucune demande en attente.",
+      "gone": "&cLe joueur n'est plus en ligne.",
+      "self": "&cVous ne pouvez pas vous envoyer de demande à vous-même."
+    },
+    "it": {
+      "wait": "&7Teletrasporto tra &b{settings.warmup}s&7. Resta fermo.",
+      "moved": "&cTi sei mosso. Teletrasporto annullato.",
+      "sent": "&7Richiesta inviata a &b{target.name}&7.",
+      "ask": "&b{player.name} &7vuole teletrasportarsi da te. &a[[Accetta|/tpaccept {player.name}]] &8| &c[[Rifiuta|/tpdeny {player.name}]]",
+      "askHere": "&b{player.name} &7vuole che ti teletrasporti da lui. &a[[Accetta|/tpaccept {player.name}]] &8| &c[[Rifiuta|/tpdeny {player.name}]]",
+      "accepted": "&7Richiesta accettata.",
+      "acceptedBy": "&b{player.name} &7ha accettato la tua richiesta.",
+      "denied": "&7Richiesta rifiutata.",
+      "deniedBy": "&b{player.name} &7ha rifiutato la tua richiesta.",
+      "nobody": "&cNon ci sono richieste aperte.",
+      "gone": "&cIl giocatore non è più online.",
+      "self": "&cNon puoi fare richiesta a te stesso."
+    },
+    "ja": {
+      "wait": "&7テレポートまで &b{settings.warmup}秒&7です。動かないでください。",
+      "moved": "&c移動したため、テレポートをキャンセルしました。",
+      "sent": "&7&b{target.name}&7 にリクエストを送りました。",
+      "ask": "&b{player.name} &7があなたの元へのテレポートを希望しています。&a[[承認|/tpaccept {player.name}]] &8| &c[[拒否|/tpdeny {player.name}]]",
+      "askHere": "&b{player.name} &7があなたに来てほしいと希望しています。&a[[承認|/tpaccept {player.name}]] &8| &c[[拒否|/tpdeny {player.name}]]",
+      "accepted": "&7リクエストを承認しました。",
+      "acceptedBy": "&b{player.name} &7がリクエストを承認しました。",
+      "denied": "&7リクエストを拒否しました。",
+      "deniedBy": "&b{player.name} &7がリクエストを拒否しました。",
+      "nobody": "&c保留中のリクエストはありません。",
+      "gone": "&cそのプレイヤーはもうオンラインではありません。",
+      "self": "&c自分には申請できません。"
+    },
+    "ko": {
+      "wait": "&7순간이동까지 &b{settings.warmup}초&7 남았습니다. 움직이지 마세요.",
+      "moved": "&c움직여서 순간이동이 취소되었습니다.",
+      "sent": "&7&b{target.name}&7 님에게 요청을 보냈습니다.",
+      "ask": "&b{player.name} &7님이 당신에게 순간이동하려고 합니다. &a[[수락|/tpaccept {player.name}]] &8| &c[[거절|/tpdeny {player.name}]]",
+      "askHere": "&b{player.name} &7님이 자신에게 와 달라고 합니다. &a[[수락|/tpaccept {player.name}]] &8| &c[[거절|/tpdeny {player.name}]]",
+      "accepted": "&7요청을 수락했습니다.",
+      "acceptedBy": "&b{player.name} &7님이 요청을 수락했습니다.",
+      "denied": "&7요청을 거절했습니다.",
+      "deniedBy": "&b{player.name} &7님이 요청을 거절했습니다.",
+      "nobody": "&c대기 중인 요청이 없습니다.",
+      "gone": "&c해당 플레이어는 더 이상 접속 중이 아닙니다.",
+      "self": "&c자신에게는 요청할 수 없습니다."
+    },
+    "nl": {
+      "wait": "&7Teleporteren over &b{settings.warmup}s&7. Blijf stilstaan.",
+      "moved": "&cJe bewoog. Het teleporteren is geannuleerd.",
+      "sent": "&7Verzoek gestuurd naar &b{target.name}&7.",
+      "ask": "&b{player.name} &7wil naar jou teleporteren. &a[[Accepteren|/tpaccept {player.name}]] &8| &c[[Weigeren|/tpdeny {player.name}]]",
+      "askHere": "&b{player.name} &7wil dat je naar die speler teleporteert. &a[[Accepteren|/tpaccept {player.name}]] &8| &c[[Weigeren|/tpdeny {player.name}]]",
+      "accepted": "&7Verzoek geaccepteerd.",
+      "acceptedBy": "&b{player.name} &7heeft je verzoek geaccepteerd.",
+      "denied": "&7Verzoek geweigerd.",
+      "deniedBy": "&b{player.name} &7heeft je verzoek geweigerd.",
+      "nobody": "&cEr is geen open verzoek.",
+      "gone": "&cDe speler is niet meer online.",
+      "self": "&cJe kunt geen verzoek aan jezelf sturen."
+    },
+    "pl": {
+      "wait": "&7Teleport za &b{settings.warmup}s&7. Stój w miejscu.",
+      "moved": "&cRuch wykryty. Teleport anulowany.",
+      "sent": "&7Wysłano prośbę do gracza &b{target.name}&7.",
+      "ask": "&b{player.name} &7chce się do ciebie teleportować. &a[[Akceptuj|/tpaccept {player.name}]] &8| &c[[Odrzuć|/tpdeny {player.name}]]",
+      "askHere": "&b{player.name} &7prosi, by teleportować się do tej osoby. &a[[Akceptuj|/tpaccept {player.name}]] &8| &c[[Odrzuć|/tpdeny {player.name}]]",
+      "accepted": "&7Prośba zaakceptowana.",
+      "acceptedBy": "&b{player.name} &7akceptuje twoją prośbę.",
+      "denied": "&7Prośba odrzucona.",
+      "deniedBy": "&b{player.name} &7odrzuca twoją prośbę.",
+      "nobody": "&cNie ma otwartych próśb.",
+      "gone": "&cTego gracza nie ma już online.",
+      "self": "&cNie możesz wysłać prośby do siebie."
+    },
+    "pt": {
+      "wait": "&7Teleportando em &b{settings.warmup}s&7. Fique parado.",
+      "moved": "&cVocê se moveu. O teleporte foi cancelado.",
+      "sent": "&7Pedido enviado para &b{target.name}&7.",
+      "ask": "&b{player.name} &7quer se teleportar até você. &a[[Aceitar|/tpaccept {player.name}]] &8| &c[[Recusar|/tpdeny {player.name}]]",
+      "askHere": "&b{player.name} &7quer que você se teleporte até lá. &a[[Aceitar|/tpaccept {player.name}]] &8| &c[[Recusar|/tpdeny {player.name}]]",
+      "accepted": "&7Pedido aceito.",
+      "acceptedBy": "&b{player.name} &7aceitou seu pedido.",
+      "denied": "&7Pedido recusado.",
+      "deniedBy": "&b{player.name} &7recusou seu pedido.",
+      "nobody": "&cNão há pedido em aberto.",
+      "gone": "&cO jogador não está mais online.",
+      "self": "&cVocê não pode enviar um pedido para si."
+    },
+    "ru": {
+      "wait": "&7Телепортация через &b{settings.warmup} с&7. Стойте на месте.",
+      "moved": "&cВы сдвинулись. Телепортация отменена.",
+      "sent": "&7Запрос отправлен игроку &b{target.name}&7.",
+      "ask": "&b{player.name} &7хочет телепортироваться к вам. &a[[Принять|/tpaccept {player.name}]] &8| &c[[Отклонить|/tpdeny {player.name}]]",
+      "askHere": "&b{player.name} &7зовёт вас к себе. &a[[Принять|/tpaccept {player.name}]] &8| &c[[Отклонить|/tpdeny {player.name}]]",
+      "accepted": "&7Запрос принят.",
+      "acceptedBy": "&7Ваш запрос принимает &b{player.name}",
+      "denied": "&7Запрос отклонён.",
+      "deniedBy": "&7Ваш запрос отклоняет &b{player.name}",
+      "nobody": "&cНет открытых запросов.",
+      "gone": "&cИгрок уже не в сети.",
+      "self": "&cНельзя отправить запрос самому себе."
+    },
+    "tr": {
+      "wait": "&7Işınlanmaya &b{settings.warmup}sn&7 kaldı. Lütfen kıpırdama.",
+      "moved": "&cKıpırdadın. Işınlanma iptal edildi.",
+      "sent": "&7İstek &b{target.name} &7adlı oyuncuya gönderildi.",
+      "ask": "&b{player.name} &7sana ışınlanmak istiyor. &a[[Kabul et|/tpaccept {player.name}]] &8| &c[[Reddet|/tpdeny {player.name}]]",
+      "askHere": "&b{player.name} &7yanına ışınlanmanı istiyor. &a[[Kabul et|/tpaccept {player.name}]] &8| &c[[Reddet|/tpdeny {player.name}]]",
+      "accepted": "&7İstek kabul edildi.",
+      "acceptedBy": "&b{player.name} &7isteğini kabul etti.",
+      "denied": "&7İstek reddedildi.",
+      "deniedBy": "&b{player.name} &7isteğini reddetti.",
+      "nobody": "&cAçık istek yok.",
+      "gone": "&cOyuncu artık çevrimiçi değil.",
+      "self": "&cKendine istek gönderemezsin."
+    },
+    "zh-tw": {
+      "wait": "&7將在 &b{settings.warmup}秒&7 後傳送，請站著不要動。",
+      "moved": "&c你移動了，傳送已取消。",
+      "sent": "&7已向 &b{target.name}&7 傳送請求。",
+      "ask": "&b{player.name} &7想傳送到你身邊。&a[[接受|/tpaccept {player.name}]] &8| &c[[拒絕|/tpdeny {player.name}]]",
+      "askHere": "&b{player.name} &7想請你傳送到對方身邊。&a[[接受|/tpaccept {player.name}]] &8| &c[[拒絕|/tpdeny {player.name}]]",
+      "accepted": "&7已接受請求。",
+      "acceptedBy": "&b{player.name} &7接受了你的請求。",
+      "denied": "&7已拒絕請求。",
+      "deniedBy": "&b{player.name} &7拒絕了你的請求。",
+      "nobody": "&c沒有待處理的請求。",
+      "gone": "&c該玩家已不在線上。",
+      "self": "&c你不能向自己傳送請求。"
+    },
+    "zh": {
+      "wait": "&7将在 &b{settings.warmup}秒&7 后传送，请站着别动。",
+      "moved": "&c你移动了，传送已取消。",
+      "sent": "&7已向 &b{target.name}&7 发送请求。",
+      "ask": "&b{player.name} &7想传送到你这里。&a[[接受|/tpaccept {player.name}]] &8| &c[[拒绝|/tpdeny {player.name}]]",
+      "askHere": "&b{player.name} &7想让你传送过去。&a[[接受|/tpaccept {player.name}]] &8| &c[[拒绝|/tpdeny {player.name}]]",
+      "accepted": "&7已接受请求。",
+      "acceptedBy": "&b{player.name} &7接受了你的请求。",
+      "denied": "&7已拒绝请求。",
+      "deniedBy": "&b{player.name} &7拒绝了你的请求。",
+      "nobody": "&c没有待处理的请求。",
+      "gone": "&c该玩家已不在线。",
+      "self": "&c你不能向自己发送请求。"
+    }
+  }
+}

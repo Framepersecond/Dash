@@ -1,0 +1,406 @@
+{
+  "format": 1,
+  "id": "homes",
+  "name": "Homes",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Players save places and return to them.",
+  "icon": "cottage",
+  "category": "Teleport",
+  "settings": [
+    {
+      "id": "max",
+      "type": "number",
+      "label": "Homes per player",
+      "min": 1,
+      "max": 100,
+      "default": 3
+    },
+    {
+      "id": "more",
+      "type": "number",
+      "label": "Homes for players with more rights",
+      "min": 1,
+      "max": 500,
+      "default": 10
+    },
+    {
+      "id": "warmup",
+      "type": "number",
+      "label": "Seconds to stand still before the teleport",
+      "min": 0,
+      "max": 60,
+      "default": 3
+    },
+    {
+      "id": "cooldown",
+      "type": "number",
+      "label": "Seconds until it can be used again",
+      "min": 0,
+      "max": 86400,
+      "default": 0
+    },
+    {
+      "id": "worlds",
+      "type": "words",
+      "label": "Worlds without homes",
+      "default": [],
+      "pick": "worlds"
+    }
+  ],
+  "permissions": [
+    {
+      "id": "more",
+      "label": "More homes",
+      "who": "team"
+    },
+    {
+      "id": "nowait",
+      "label": "No waiting time and no cooldown",
+      "who": "team"
+    }
+  ],
+  "commands": [
+    {
+      "name": "home",
+      "about": "Go to one of your homes",
+      "args": [
+        {
+          "name": "name",
+          "type": "word",
+          "optional": true,
+          "suggest": "keys(data.player.homes)"
+        }
+      ],
+      "cooldown": "settings.cooldown",
+      "do": [
+        {
+          "fail": "{texts.none}",
+          "when": "!data.player.homes"
+        },
+        {
+          "let": "key",
+          "be": "id(either(name, count(data.player.homes) == 1 ? first(keys(data.player.homes)) : 'home'))"
+        },
+        {
+          "fail": "{texts.bad}",
+          "when": "!key"
+        },
+        {
+          "fail": "{texts.unknown}",
+          "when": "!has(data.player.homes, key)"
+        },
+        {
+          "teleport": "data.player.homes[key]",
+          "warmup": "settings.warmup",
+          "warmupText": "{texts.wait}",
+          "movedText": "{texts.moved}"
+        }
+      ]
+    },
+    {
+      "name": "sethome",
+      "about": "Save this place as a home",
+      "args": [
+        {
+          "name": "name",
+          "type": "word",
+          "optional": true
+        }
+      ],
+      "do": [
+        {
+          "let": "key",
+          "be": "id(either(name,'home'))"
+        },
+        {
+          "fail": "{texts.bad}",
+          "when": "!key"
+        },
+        {
+          "fail": "{texts.world}",
+          "when": "has(settings.worlds, player.world)"
+        },
+        {
+          "let": "limit",
+          "be": "can(player,'more') ? max(settings.more, settings.max) : settings.max"
+        },
+        {
+          "fail": "{texts.full}",
+          "when": "!has(data.player.homes, key) && count(data.player.homes) >= limit"
+        },
+        {
+          "set": "data.player.homes[key]",
+          "to": "player.place"
+        },
+        {
+          "tell": "{texts.saved}"
+        }
+      ]
+    },
+    {
+      "name": "delhome",
+      "about": "Delete a home",
+      "args": [
+        {
+          "name": "name",
+          "type": "word",
+          "suggest": "keys(data.player.homes)"
+        }
+      ],
+      "do": [
+        {
+          "let": "key",
+          "be": "id(name)"
+        },
+        {
+          "fail": "{texts.bad}",
+          "when": "!key"
+        },
+        {
+          "fail": "{texts.unknown}",
+          "when": "!has(data.player.homes, key)"
+        },
+        {
+          "remove": "data.player.homes[key]"
+        },
+        {
+          "tell": "{texts.deleted}"
+        }
+      ]
+    },
+    {
+      "name": "homes",
+      "about": "Show your homes",
+      "do": [
+        {
+          "fail": "{texts.none}",
+          "when": "!data.player.homes"
+        },
+        {
+          "let": "list",
+          "be": "''"
+        },
+        {
+          "each": "home",
+          "in": "keys(data.player.homes)",
+          "do": [
+            {
+              "let": "list",
+              "be": "list + (list ? '&8, ' : '') + texts.entry"
+            }
+          ]
+        },
+        {
+          "tell": "{texts.list}"
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "title": "All homes",
+      "icon": "cottage",
+      "each": "nested(data.all,'data.homes')",
+      "line": "{row.owner.name}: {row.key}",
+      "sub": "{row.value.world} · {round(row.value.x)}, {round(row.value.y)}, {round(row.value.z)}",
+      "empty": "Nobody has saved a home yet.",
+      "buttons": [
+        {
+          "label": "Delete",
+          "icon": "delete",
+          "danger": true,
+          "do": [
+            {
+              "remove": "dataof(row.owner.id).homes[row.key]"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "wait": "&7Teleporting in &b{settings.warmup}s&7. Please stand still.",
+    "moved": "&cYou moved. The teleport was cancelled.",
+    "saved": "&7Home &b{key} &7saved.",
+    "deleted": "&7Home &b{key} &7deleted.",
+    "none": "&cYou have no homes yet. Use /sethome.",
+    "unknown": "&cThe home {key} does not exist.",
+    "full": "&cYou can have up to {limit} homes.",
+    "bad": "&cUse only letters and digits in the name.",
+    "world": "&cHomes are off in this world.",
+    "list": "&7Your homes ({count(data.player.homes)}): {list}",
+    "entry": "&b[[{home}|/home {home}]]"
+  },
+  "languages": {
+    "de": {
+      "wait": "&7Teleport in &b{settings.warmup}s&7. Bitte stehen bleiben.",
+      "moved": "&cDu hast dich bewegt. Der Teleport wurde abgebrochen.",
+      "saved": "&7Home &b{key} &7gespeichert.",
+      "deleted": "&7Home &b{key} &7gelöscht.",
+      "none": "&cDu hast noch keine Homes. Benutze /sethome.",
+      "unknown": "&cDas Home {key} gibt es nicht.",
+      "full": "&cDu kannst höchstens {limit} Homes haben.",
+      "bad": "&cBenutze im Namen nur Buchstaben und Ziffern.",
+      "world": "&cHomes sind in dieser Welt aus.",
+      "list": "&7Deine Homes ({count(data.player.homes)}): {list}",
+      "entry": "&b[[{home}|/home {home}]]"
+    },
+    "es": {
+      "wait": "&7Teletransporte en &b{settings.warmup}s&7. No te muevas.",
+      "moved": "&cTe has movido. Se ha cancelado el teletransporte.",
+      "saved": "&7Home &b{key} &7guardado.",
+      "deleted": "&7Home &b{key} &7eliminado.",
+      "none": "&cAún no tienes homes. Usa /sethome.",
+      "unknown": "&cEl home {key} no existe.",
+      "full": "&cPuedes tener hasta {limit} homes.",
+      "bad": "&cUsa solo letras y números en el nombre.",
+      "world": "&cLos homes están desactivados en este mundo.",
+      "list": "&7Tus homes ({count(data.player.homes)}): {list}",
+      "entry": "&b[[{home}|/home {home}]]"
+    },
+    "fr": {
+      "wait": "&7Téléportation dans &b{settings.warmup}s&7. Ne bougez pas.",
+      "moved": "&cVous avez bougé. La téléportation est annulée.",
+      "saved": "&7Home &b{key} &7enregistré.",
+      "deleted": "&7Home &b{key} &7supprimé.",
+      "none": "&cVous n'avez pas encore de home. Utilisez /sethome.",
+      "unknown": "&cLe home {key} n'existe pas.",
+      "full": "&cVous pouvez avoir jusqu'à {limit} homes.",
+      "bad": "&cUtilisez seulement des lettres et des chiffres dans le nom.",
+      "world": "&cLes homes sont désactivés dans ce monde.",
+      "list": "&7Vos homes ({count(data.player.homes)}) : {list}",
+      "entry": "&b[[{home}|/home {home}]]"
+    },
+    "it": {
+      "wait": "&7Teletrasporto tra &b{settings.warmup}s&7. Resta fermo.",
+      "moved": "&cTi sei mosso. Teletrasporto annullato.",
+      "saved": "&7Home &b{key} &7salvata.",
+      "deleted": "&7Home &b{key} &7eliminata.",
+      "none": "&cNon hai ancora home. Usa /sethome.",
+      "unknown": "&cLa home {key} non esiste.",
+      "full": "&cPuoi avere al massimo {limit} home.",
+      "bad": "&cUsa solo lettere e cifre nel nome.",
+      "world": "&cLe home sono disattivate in questo mondo.",
+      "list": "&7Le tue home ({count(data.player.homes)}): {list}",
+      "entry": "&b[[{home}|/home {home}]]"
+    },
+    "ja": {
+      "wait": "&7テレポートまで &b{settings.warmup}秒&7です。動かないでください。",
+      "moved": "&c移動したため、テレポートをキャンセルしました。",
+      "saved": "&7ホーム &b{key} &7を保存しました。",
+      "deleted": "&7ホーム &b{key} &7を削除しました。",
+      "none": "&cホームがまだありません。/sethome を使ってください。",
+      "unknown": "&cホーム {key} は存在しません。",
+      "full": "&cホームは{limit}個まで設定できます。",
+      "bad": "&c名前には文字と数字のみ使えます。",
+      "world": "&cこのワールドではホームは使えません。",
+      "list": "&7あなたのホーム ({count(data.player.homes)}): {list}",
+      "entry": "&b[[{home}|/home {home}]]"
+    },
+    "ko": {
+      "wait": "&7순간이동까지 &b{settings.warmup}초&7 남았습니다. 움직이지 마세요.",
+      "moved": "&c움직여서 순간이동이 취소되었습니다.",
+      "saved": "&7홈 &b{key} &7저장됨.",
+      "deleted": "&7홈 &b{key} &7삭제됨.",
+      "none": "&c아직 홈이 없습니다. /sethome 명령어를 사용하세요.",
+      "unknown": "&c{key} 홈이 없습니다.",
+      "full": "&c홈은 최대 {limit}개까지 만들 수 있습니다.",
+      "bad": "&c이름에는 글자와 숫자만 사용하세요.",
+      "world": "&c이 월드에서는 홈을 사용할 수 없습니다.",
+      "list": "&7내 홈 ({count(data.player.homes)}): {list}",
+      "entry": "&b[[{home}|/home {home}]]"
+    },
+    "nl": {
+      "wait": "&7Teleporteren over &b{settings.warmup}s&7. Blijf stilstaan.",
+      "moved": "&cJe bewoog. Het teleporteren is geannuleerd.",
+      "saved": "&7Home &b{key} &7opgeslagen.",
+      "deleted": "&7Home &b{key} &7verwijderd.",
+      "none": "&cJe hebt nog geen homes. Gebruik /sethome.",
+      "unknown": "&cDe home {key} bestaat niet.",
+      "full": "&cJe kunt maximaal {limit} homes hebben.",
+      "bad": "&cGebruik alleen letters en cijfers in de naam.",
+      "world": "&cHomes staan uit in deze wereld.",
+      "list": "&7Je homes ({count(data.player.homes)}): {list}",
+      "entry": "&b[[{home}|/home {home}]]"
+    },
+    "pl": {
+      "wait": "&7Teleport za &b{settings.warmup}s&7. Stój w miejscu.",
+      "moved": "&cRuch wykryty. Teleport anulowany.",
+      "saved": "&7Zapisano home &b{key}&7.",
+      "deleted": "&7Usunięto home &b{key}&7.",
+      "none": "&cNie masz jeszcze home'ów. Użyj /sethome.",
+      "unknown": "&cHome {key} nie istnieje.",
+      "full": "&cMożesz mieć maksymalnie {limit} home'ów.",
+      "bad": "&cUżywaj w nazwie tylko liter i cyfr.",
+      "world": "&cHome'y są wyłączone w tym świecie.",
+      "list": "&7Twoje home'y ({count(data.player.homes)}): {list}",
+      "entry": "&b[[{home}|/home {home}]]"
+    },
+    "pt": {
+      "wait": "&7Teleportando em &b{settings.warmup}s&7. Fique parado.",
+      "moved": "&cVocê se moveu. O teleporte foi cancelado.",
+      "saved": "&7Home &b{key} &7salva.",
+      "deleted": "&7Home &b{key} &7apagada.",
+      "none": "&cVocê ainda não tem homes. Use /sethome.",
+      "unknown": "&cA home {key} não existe.",
+      "full": "&cVocê pode ter até {limit} homes.",
+      "bad": "&cUse apenas letras e números no nome.",
+      "world": "&cHomes estão desativadas neste mundo.",
+      "list": "&7Suas homes ({count(data.player.homes)}): {list}",
+      "entry": "&b[[{home}|/home {home}]]"
+    },
+    "ru": {
+      "wait": "&7Телепортация через &b{settings.warmup} с&7. Стойте на месте.",
+      "moved": "&cВы сдвинулись. Телепортация отменена.",
+      "saved": "&7Дом &b{key} &7сохранён.",
+      "deleted": "&7Дом &b{key} &7удалён.",
+      "none": "&cУ вас пока нет домов. Введите /sethome.",
+      "unknown": "&cДома {key} не существует.",
+      "full": "&cМаксимум домов: {limit}.",
+      "bad": "&cВ названии можно использовать только буквы и цифры.",
+      "world": "&cДома в этом мире выключены.",
+      "list": "&7Ваши дома ({count(data.player.homes)}): {list}",
+      "entry": "&b[[{home}|/home {home}]]"
+    },
+    "tr": {
+      "wait": "&7Işınlanmaya &b{settings.warmup}sn&7 kaldı. Lütfen kıpırdama.",
+      "moved": "&cKıpırdadın. Işınlanma iptal edildi.",
+      "saved": "&7Home &b{key} &7kaydedildi.",
+      "deleted": "&7Home &b{key} &7silindi.",
+      "none": "&cHenüz home'un yok. /sethome kullan.",
+      "unknown": "&c{key} adlı home yok.",
+      "full": "&cEn fazla {limit} home'un olabilir.",
+      "bad": "&cAdda yalnızca harf ve rakam kullan.",
+      "world": "&cBu dünyada home'lar kapalı.",
+      "list": "&7Home'ların ({count(data.player.homes)}): {list}",
+      "entry": "&b[[{home}|/home {home}]]"
+    },
+    "zh-tw": {
+      "wait": "&7將在 &b{settings.warmup}秒&7 後傳送，請站著不要動。",
+      "moved": "&c你移動了，傳送已取消。",
+      "saved": "&7家 &b{key} &7已儲存。",
+      "deleted": "&7家 &b{key} &7已刪除。",
+      "none": "&c你還沒有家。請使用 /sethome 設定。",
+      "unknown": "&c家 {key} 不存在。",
+      "full": "&c你最多可以設定 {limit} 個家。",
+      "bad": "&c名稱只能使用字母和數字。",
+      "world": "&c此世界已停用家。",
+      "list": "&7你的家（{count(data.player.homes)}）：{list}",
+      "entry": "&b[[{home}|/home {home}]]"
+    },
+    "zh": {
+      "wait": "&7将在 &b{settings.warmup}秒&7 后传送，请站着别动。",
+      "moved": "&c你移动了，传送已取消。",
+      "saved": "&7家 &b{key} &7已保存。",
+      "deleted": "&7家 &b{key} &7已删除。",
+      "none": "&c你还没有家。请使用 /sethome 设置。",
+      "unknown": "&c家 {key} 不存在。",
+      "full": "&c你最多可以设置 {limit} 个家。",
+      "bad": "&c名称只能使用字母和数字。",
+      "world": "&c此世界已禁用家。",
+      "list": "&7你的家（{count(data.player.homes)}）：{list}",
+      "entry": "&b[[{home}|/home {home}]]"
+    }
+  }
+}

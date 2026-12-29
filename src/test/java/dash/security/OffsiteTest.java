@@ -421,11 +421,12 @@ final class OffsiteTest {
     // ------------------------------------------------------------------ folder target
 
     static void deleteTree(Path root) throws IOException {
-        if (!Files.exists(root)) {
-            return;
-        }
-        try (var walk = Files.walk(root)) {
-            walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+        for (int tries = 0; tries < 5 && Files.exists(root); tries++) {
+            try (var walk = Files.walk(root)) {
+                walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+            } catch (java.io.UncheckedIOException | java.nio.file.NoSuchFileException ex) {
+                // a background job of the test was clearing its own file at the same moment: look again
+            }
         }
     }
 

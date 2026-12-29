@@ -679,7 +679,8 @@ public final class PlayerEditTest {
             check(r.status() == 200 && r.kind() == FeatureResponse.Kind.BINARY && r.bytes().length > 1000 && r.headers().get("cache-control").contains("immutable"), "stylesheet served with a long cache");
             r = QolFeaturesTest.api(m, h, "GET", "asset", "viewer", form("f", "pe.js"));
             check(r.status() == 200 && r.bytes().length > 10_000, "script bundle served");
-            check(QolFeaturesTest.api(m, h, "GET", "asset", "viewer", form("f", "../../../etc/passwd")).status() == 404 && QolFeaturesTest.api(m, h, "GET", "asset", "viewer", form("f", "pe-core.js")).status() == 404,
+            check(QolFeaturesTest.api(m, h, "GET", "asset", "viewer", form("f", "../../../etc/passwd")).status() == 404 && QolFeaturesTest.api(m, h, "GET", "asset", "viewer", form("f", "pe-picker.js")).status() == 404
+                            && QolFeaturesTest.api(m, h, "GET", "asset", "viewer", form("f", "pe-core.js")).status() == 200,
                     "only the page's own files are served");
             check(h.audit.stream().noneMatch(a -> a.startsWith("ASSET")), "no audit noise from assets");
 

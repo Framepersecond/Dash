@@ -644,6 +644,11 @@ snel geld verdienen
 makkelijk geld verdienen
 
 [safe]
+negeer
+negeert
+negeren
+negeerde
+genegeerd
 klas
 klassen
 klassiek

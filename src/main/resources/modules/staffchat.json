@@ -1,0 +1,194 @@
+{
+  "format": 1,
+  "id": "staffchat",
+  "name": "Staff Chat",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "A chat that only your team can read.",
+  "icon": "forum",
+  "category": "Team",
+  "settings": [
+    {
+      "id": "format",
+      "type": "text",
+      "label": "Appearance of a message",
+      "help": "{message} is the text.",
+      "default": "&8[&cTeam&8] &f{player ? player.name : \"Console\"}&8: &7{message}"
+    },
+    {
+      "id": "sound",
+      "type": "word",
+      "label": "Sound for the team",
+      "default": "block.note_block.pling",
+      "pick": "sound"
+    }
+  ],
+  "permissions": [
+    {
+      "id": "use",
+      "label": "Read and write in the staff chat",
+      "who": "team"
+    }
+  ],
+  "commands": [
+    {
+      "name": "sc",
+      "about": "Write to the team",
+      "args": [
+        {
+          "name": "message",
+          "type": "text",
+          "optional": true
+        }
+      ],
+      "permission": "use",
+      "who": "team",
+      "console": true,
+      "aliases": [
+        "staffchat"
+      ],
+      "do": [
+        {
+          "if": "message",
+          "then": [
+            {
+              "broadcast": "{settings.format}",
+              "node": "use"
+            },
+            {
+              "each": "reader",
+              "in": "online()",
+              "do": [
+                {
+                  "sound": "{settings.sound}",
+                  "for": "reader",
+                  "volume": "0.4",
+                  "when": "settings.sound && can(reader,'use')"
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "stop": true,
+              "when": "!player"
+            },
+            {
+              "if": "session.player.on",
+              "then": [
+                {
+                  "remove": "session.player.on"
+                },
+                {
+                  "tell": "{texts.off}"
+                }
+              ],
+              "else": [
+                {
+                  "set": "session.player.on",
+                  "to": "true"
+                },
+                {
+                  "tell": "{texts.on}"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "on": "chat",
+      "do": [
+        {
+          "if": "session.player.on && can(player,'use')",
+          "then": [
+            {
+              "cancel": true
+            },
+            {
+              "let": "message",
+              "be": "event.message"
+            },
+            {
+              "broadcast": "{settings.format}",
+              "node": "use"
+            },
+            {
+              "each": "reader",
+              "in": "online()",
+              "do": [
+                {
+                  "sound": "{settings.sound}",
+                  "for": "reader",
+                  "volume": "0.4",
+                  "when": "settings.sound && can(reader,'use')"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "on": "&7Your messages now go to the &cteam&7. Use /sc again to stop.",
+    "off": "&7Your messages go to &beveryone &7again."
+  },
+  "languages": {
+    "de": {
+      "on": "&7Deine Nachrichten gehen jetzt ans &cTeam&7. Mit /sc hörst du wieder auf.",
+      "off": "&7Deine Nachrichten gehen wieder an &balle&7."
+    },
+    "es": {
+      "on": "&7Tus mensajes van ahora al &cTeam&7. Usa /sc otra vez para parar.",
+      "off": "&7Tus mensajes vuelven a ir a &btodos&7."
+    },
+    "fr": {
+      "on": "&7Vos messages vont maintenant à la &cTeam&7. Refaites /sc pour arrêter.",
+      "off": "&7Vos messages vont de nouveau à &btout le monde&7."
+    },
+    "it": {
+      "on": "&7I tuoi messaggi ora vanno allo &cstaff&7. Usa di nuovo /sc per smettere.",
+      "off": "&7I tuoi messaggi vanno di nuovo a &btutti&7."
+    },
+    "ja": {
+      "on": "&7メッセージは&cチーム&7に送られます。/sc をもう一度使うと終了します。",
+      "off": "&7メッセージは再び&b全員&7に送られます。"
+    },
+    "ko": {
+      "on": "&7이제 메시지가 &c팀&7에게 전송됩니다. 중지하려면 /sc 명령어를 다시 사용하세요.",
+      "off": "&7메시지가 다시 &b모두&7에게 전송됩니다."
+    },
+    "nl": {
+      "on": "&7Je berichten gaan nu naar de &cstaff&7. Gebruik /sc opnieuw om te stoppen.",
+      "off": "&7Je berichten gaan weer naar &biedereen&7."
+    },
+    "pl": {
+      "on": "&7Twoje wiadomości trafiają teraz do &cadministracji&7. Użyj ponownie /sc, aby przestać.",
+      "off": "&7Twoje wiadomości znów trafiają do &bwszystkich&7."
+    },
+    "pt": {
+      "on": "&7Suas mensagens agora vão para a &cequipe&7. Use /sc de novo para parar.",
+      "off": "&7Suas mensagens vão para &btodos &7novamente."
+    },
+    "ru": {
+      "on": "&7Ваши сообщения теперь видит только &cкоманда&7. Введите /sc ещё раз, чтобы выключить.",
+      "off": "&7Ваши сообщения снова видят &bвсе&7."
+    },
+    "tr": {
+      "on": "&7Mesajların artık &cekibe &7gidiyor. Kapatmak için tekrar /sc kullan.",
+      "off": "&7Mesajların yeniden &bherkese &7gidiyor."
+    },
+    "zh-tw": {
+      "on": "&7你的訊息現在會傳給&c團隊&7。再次使用 /sc 即可停止。",
+      "off": "&7你的訊息會重新傳給&b所有人&7。"
+    },
+    "zh": {
+      "on": "&7你的消息现在发送给&c团队&7。再次使用 /sc 即可停止。",
+      "off": "&7你的消息重新发送给&b所有人&7。"
+    }
+  }
+}

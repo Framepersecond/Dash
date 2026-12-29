@@ -483,6 +483,9 @@ go die
 go and die
 
 [safe]
+title
+titles
+titled
 assistant
 assistants
 assist

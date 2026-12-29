@@ -76,6 +76,11 @@ public final class FeatureHttp {
             return "";
         }
 
+        /** The panel language of this user (a code such as {@code de}); English when the project does not say. */
+        default String language(HttpExchange exchange, String user) {
+            return "en";
+        }
+
         /** Called before / after a public (signed-out) module page runs: sets and clears the page language of the thread. */
         default void publicEnter(HttpExchange exchange) {
         }
@@ -704,8 +709,9 @@ public final class FeatureHttp {
                 form = parseParams(body);
             }
         }
-        return new FeatureRequest(method, path, query, form, body, headersOf(t), user, ip, host.isMainAdmin(user), host,
-                services.sessionId(t));
+        Map<String, String> headers = headersOf(t);
+        headers.put(FeatureRequest.LANGUAGE, services.language(t, user));
+        return new FeatureRequest(method, path, query, form, body, headers, user, ip, host.isMainAdmin(user), host, services.sessionId(t));
     }
 
     private static Map<String, String> headersOf(HttpExchange t) {

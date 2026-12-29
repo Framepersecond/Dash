@@ -88,6 +88,7 @@
   }
 
   var SKIP = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, CODE: 1, PRE: 1, TEXTAREA: 1, SVG: 1, svg: 1 };
+  var shownTitle = '';
   var ATTRS = ['placeholder', 'title', 'aria-label', 'alt', 'data-m3-tip', 'data-confirm'];
 
   function skipEl(el) {
@@ -98,6 +99,7 @@
     if (!node) return;
     if (node.nodeType === 3) {
       var p = node.parentNode;
+      if (p && p.nodeName === 'TITLE') { translateTitle(); return; }
       if (p && !skipEl(p)) {
         var t = tr(node.nodeValue);
         if (t !== node.nodeValue) node.nodeValue = t;
@@ -122,13 +124,18 @@
     for (var k = 0; k < c.length; k++) walk(c[k]);
   }
 
+  /* Once per title: a translated title may look like an English text again ("Module"). */
+  function translateTitle() {
+    if (!document.title || document.title === shownTitle) return;
+    var dt = tr(document.title);
+    if (dt !== document.title) document.title = dt;
+    shownTitle = document.title;
+  }
+
   function run() {
     if (!active) return;
     if (document.body) walk(document.body);
-    if (document.title) {
-      var dt = tr(document.title);
-      if (dt !== document.title) document.title = dt;
-    }
+    translateTitle();
   }
 
   window.__dashT = function (s) { return active ? tr(s) : s; };

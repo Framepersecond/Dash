@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "id": "tablist",
+  "name": "Tab List",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Your own text above and below the player list.",
+  "icon": "list_alt",
+  "category": "Server",
+  "settings": [
+    {
+      "id": "header",
+      "type": "lines",
+      "label": "Text above",
+      "help": "You can use the same values as in the sidebar.",
+      "default": [
+        "",
+        "&b&lMy Server",
+        "&7Welcome, &f{player.name}",
+        ""
+      ]
+    },
+    {
+      "id": "footer",
+      "type": "lines",
+      "label": "Text below",
+      "default": [
+        "",
+        "&7Online &f{server.online}/{server.max}  &8|  &7Ping &f{player.ping} ms",
+        ""
+      ]
+    }
+  ],
+  "timers": [
+    {
+      "seconds": 2,
+      "for": "players",
+      "do": [
+        {
+          "tablist": "{join(settings.header,'\n')}",
+          "footer": "{join(settings.footer,'\n')}"
+        }
+      ]
+    }
+  ]
+}

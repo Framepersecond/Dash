@@ -1,0 +1,253 @@
+{
+  "format": 1,
+  "id": "daily",
+  "name": "Daily Rewards",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "A present for every day in a row a player comes back.",
+  "icon": "featured_seasonal_and_gifts",
+  "category": "Players",
+  "share": true,
+  "settings": [
+    {
+      "id": "rewards",
+      "type": "table",
+      "label": "Rewards",
+      "help": "The first entry is for day 1. After the last one it starts again.",
+      "columns": [
+        {
+          "id": "items",
+          "type": "lines",
+          "label": "Items",
+          "pick": "items"
+        },
+        {
+          "id": "commands",
+          "type": "commands",
+          "label": "Console commands",
+          "help": "For example: xp add {player.name} 5 levels"
+        }
+      ],
+      "default": [
+        {
+          "items": [
+            "bread 8"
+          ],
+          "commands": []
+        },
+        {
+          "items": [
+            "iron_ingot 4"
+          ],
+          "commands": []
+        },
+        {
+          "items": [
+            "experience_bottle 8"
+          ],
+          "commands": []
+        },
+        {
+          "items": [
+            "gold_ingot 6"
+          ],
+          "commands": []
+        },
+        {
+          "items": [
+            "golden_apple 1"
+          ],
+          "commands": []
+        },
+        {
+          "items": [
+            "ender_pearl 4"
+          ],
+          "commands": []
+        },
+        {
+          "items": [
+            "diamond 2"
+          ],
+          "commands": []
+        }
+      ]
+    },
+    {
+      "id": "remind",
+      "type": "toggle",
+      "label": "Remind players when they join",
+      "default": true
+    },
+    {
+      "id": "sound",
+      "type": "word",
+      "label": "Sound",
+      "default": "entity.player.levelup",
+      "pick": "sound"
+    }
+  ],
+  "commands": [
+    {
+      "name": "daily",
+      "about": "Take your daily reward",
+      "do": [
+        {
+          "fail": "{texts.none}",
+          "when": "!settings.rewards"
+        },
+        {
+          "let": "today",
+          "be": "date(now(),'yyyy-MM-dd')"
+        },
+        {
+          "fail": "{texts.already}",
+          "when": "data.player.day == today"
+        },
+        {
+          "let": "streak",
+          "be": "data.player.day == date(now() - 86400,'yyyy-MM-dd') ? data.player.streak + 1 : 1"
+        },
+        {
+          "set": "data.player.day",
+          "to": "today"
+        },
+        {
+          "set": "data.player.streak",
+          "to": "streak"
+        },
+        {
+          "let": "reward",
+          "be": "settings.rewards[(streak - 1) % count(settings.rewards)]"
+        },
+        {
+          "give": "reward.items"
+        },
+        {
+          "run": "reward.commands"
+        },
+        {
+          "sound": "{settings.sound}",
+          "when": "settings.sound"
+        },
+        {
+          "tell": "{texts.got}"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "on": "join",
+      "do": [
+        {
+          "if": "settings.remind && data.player.day != date(now(),'yyyy-MM-dd') && can(player,'daily')",
+          "then": [
+            {
+              "wait": "4"
+            },
+            {
+              "tell": "{texts.remind}"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "title": "Longest streaks",
+      "icon": "local_fire_department",
+      "each": "top(data.all,'data.streak',20)",
+      "line": "{row.entry.name}: {row.value}",
+      "sub": "{row.entry.data.day}",
+      "empty": "Nobody has taken a reward yet."
+    }
+  ],
+  "texts": {
+    "got": "&aDay {streak}! &7Here is your reward. Come back tomorrow.",
+    "already": "&cYou already took your reward. The next one is ready in {time(86400 - number(date(now(),'H')) * 3600 - number(date(now(),'m')) * 60)}.",
+    "remind": "&7Your daily reward is ready: [[&b/daily|/daily]]",
+    "none": "&cThere are no rewards yet."
+  },
+  "languages": {
+    "de": {
+      "got": "&aTag {streak}! &7Hier ist deine Belohnung. Komm morgen wieder.",
+      "already": "&cDu hast deine Belohnung schon geholt. Die nächste gibt es in {time(86400 - number(date(now(),'H')) * 3600 - number(date(now(),'m')) * 60)}.",
+      "remind": "&7Deine tägliche Belohnung ist bereit: [[&b/daily|/daily]]",
+      "none": "&cEs gibt noch keine Belohnungen."
+    },
+    "es": {
+      "got": "&a¡Día {streak}! &7Aquí tienes tu recompensa. Vuelve mañana.",
+      "already": "&cYa has recogido tu recompensa. La siguiente estará lista en {time(86400 - number(date(now(),'H')) * 3600 - number(date(now(),'m')) * 60)}.",
+      "remind": "&7Tu recompensa diaria está lista: [[&b/daily|/daily]]",
+      "none": "&cTodavía no hay recompensas."
+    },
+    "fr": {
+      "got": "&aJour {streak} ! &7Voici votre récompense. Revenez demain.",
+      "already": "&cVous avez déjà pris votre récompense. La prochaine sera prête dans {time(86400 - number(date(now(),'H')) * 3600 - number(date(now(),'m')) * 60)}.",
+      "remind": "&7Votre récompense quotidienne est prête : [[&b/daily|/daily]]",
+      "none": "&cIl n'y a pas encore de récompenses."
+    },
+    "it": {
+      "got": "&aGiorno {streak}! &7Ecco la tua ricompensa. Torna domani.",
+      "already": "&cHai già ritirato la ricompensa. La prossima sarà pronta tra {time(86400 - number(date(now(),'H')) * 3600 - number(date(now(),'m')) * 60)}.",
+      "remind": "&7La tua ricompensa giornaliera è pronta: [[&b/daily|/daily]]",
+      "none": "&cNon ci sono ancora ricompense."
+    },
+    "ja": {
+      "got": "&a{streak}日目！ &7報酬をどうぞ。明日もまた来てください。",
+      "already": "&c報酬は受け取り済みです。次は {time(86400 - number(date(now(),'H')) * 3600 - number(date(now(),'m')) * 60)} 後に受け取れます。",
+      "remind": "&7デイリー報酬を受け取れます: [[&b/daily|/daily]]",
+      "none": "&c報酬はまだありません。"
+    },
+    "ko": {
+      "got": "&a{streak}일차! &7보상을 받으세요. 내일 다시 오세요.",
+      "already": "&c이미 보상을 받았습니다. 다음 보상까지 {time(86400 - number(date(now(),'H')) * 3600 - number(date(now(),'m')) * 60)} 남았습니다.",
+      "remind": "&7일일 보상이 준비되었습니다: [[&b/daily|/daily]]",
+      "none": "&c아직 보상이 없습니다."
+    },
+    "nl": {
+      "got": "&aDag {streak}! &7Hier is je beloning. Kom morgen terug.",
+      "already": "&cJe hebt je beloning al opgehaald. De volgende is klaar over {time(86400 - number(date(now(),'H')) * 3600 - number(date(now(),'m')) * 60)}.",
+      "remind": "&7Je dagelijkse beloning staat klaar: [[&b/daily|/daily]]",
+      "none": "&cEr zijn nog geen beloningen."
+    },
+    "pl": {
+      "got": "&aDzień {streak}! &7Oto twoja nagroda. Wróć jutro.",
+      "already": "&cDzisiejsza nagroda jest już odebrana. Następna będzie za {time(86400 - number(date(now(),'H')) * 3600 - number(date(now(),'m')) * 60)}.",
+      "remind": "&7Twoja codzienna nagroda czeka: [[&b/daily|/daily]]",
+      "none": "&cNie ma jeszcze nagród."
+    },
+    "pt": {
+      "got": "&aDia {streak}! &7Aqui está sua recompensa. Volte amanhã.",
+      "already": "&cVocê já pegou sua recompensa. A próxima fica pronta em {time(86400 - number(date(now(),'H')) * 3600 - number(date(now(),'m')) * 60)}.",
+      "remind": "&7Sua recompensa diária está pronta: [[&b/daily|/daily]]",
+      "none": "&cAinda não há recompensas."
+    },
+    "ru": {
+      "got": "&aДень {streak}! &7Вот ваша награда. Возвращайтесь завтра.",
+      "already": "&cВы уже забрали награду. Следующая будет доступна через {time(86400 - number(date(now(),'H')) * 3600 - number(date(now(),'m')) * 60)}.",
+      "remind": "&7Ваша ежедневная награда готова: [[&b/daily|/daily]]",
+      "none": "&cНаград пока нет."
+    },
+    "tr": {
+      "got": "&a{streak}. gün! &7İşte ödülün. Yarın yine gel.",
+      "already": "&cÖdülünü zaten aldın. Sıradaki {time(86400 - number(date(now(),'H')) * 3600 - number(date(now(),'m')) * 60)} sonra hazır olacak.",
+      "remind": "&7Günlük ödülün hazır: [[&b/daily|/daily]]",
+      "none": "&cHenüz ödül yok."
+    },
+    "zh-tw": {
+      "got": "&a第 {streak} 天！&7這是你的獎勵。明天再來吧。",
+      "already": "&c你已經領過獎勵了。下一份將在 {time(86400 - number(date(now(),'H')) * 3600 - number(date(now(),'m')) * 60)} 後可領取。",
+      "remind": "&7你的每日獎勵可以領取了：[[&b/daily|/daily]]",
+      "none": "&c目前沒有獎勵。"
+    },
+    "zh": {
+      "got": "&a第 {streak} 天！&7这是你的奖励。明天再来吧。",
+      "already": "&c你已经领取过奖励了。下一份将在 {time(86400 - number(date(now(),'H')) * 3600 - number(date(now(),'m')) * 60)} 后可领取。",
+      "remind": "&7你的每日奖励可以领取了：[[&b/daily|/daily]]",
+      "none": "&c暂无奖励。"
+    }
+  }
+}

@@ -14,12 +14,13 @@ import java.util.Locale;
 public final class HttpSecurity {
     public static final String HTML_UTF8 = "text/html; charset=utf-8";
     /**
+     * Pages inside the panel (the preview of the status page, the own page of a module) cannot lead to other sites.
      * Framing, base URI and plugin content are locked down. Scripts and network calls are deliberately not
      * restricted here: the pages rely on inline scripts, and reverse proxies such as Cloudflare inject their own
      * scripts (Rocket Loader, analytics) and run inline scripts through them, so a strict script-src leaves the
      * panel with dead buttons and empty console, graphs and Guardian pages.
      */
-    public static final String CONTENT_SECURITY_POLICY = "frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
+    public static final String CONTENT_SECURITY_POLICY = "frame-ancestors 'none'; frame-src 'self'; base-uri 'self'; object-src 'none'";
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private HttpSecurity() {

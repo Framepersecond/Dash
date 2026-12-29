@@ -1,0 +1,361 @@
+{
+  "format": 1,
+  "id": "heal",
+  "name": "Heal, Feed & God",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Heal and feed players, or protect them from all damage.",
+  "icon": "favorite",
+  "category": "Players",
+  "settings": [
+    {
+      "id": "healCooldown",
+      "type": "number",
+      "label": "Seconds between two /heal",
+      "min": 0,
+      "max": 86400,
+      "default": 60
+    },
+    {
+      "id": "feedCooldown",
+      "type": "number",
+      "label": "Seconds between two /feed",
+      "min": 0,
+      "max": 86400,
+      "default": 60
+    }
+  ],
+  "permissions": [
+    {
+      "id": "others",
+      "label": "Use it for other players",
+      "who": "team"
+    },
+    {
+      "id": "nowait",
+      "label": "No cooldown",
+      "who": "team"
+    }
+  ],
+  "commands": [
+    {
+      "name": "heal",
+      "about": "Fill up all hearts",
+      "args": [
+        {
+          "name": "target",
+          "type": "player",
+          "optional": true
+        }
+      ],
+      "who": "team",
+      "console": true,
+      "cooldown": "settings.healCooldown",
+      "do": [
+        {
+          "let": "who",
+          "be": "either(target, player)"
+        },
+        {
+          "fail": "{texts.others}",
+          "when": "player && who.id != player.id && !can(player,'others')"
+        },
+        {
+          "stop": true,
+          "when": "!who"
+        },
+        {
+          "heal": "true",
+          "for": "who"
+        },
+        {
+          "tell": "{texts.heal}",
+          "for": "who"
+        },
+        {
+          "tell": "{texts.healOther}",
+          "when": "!player || who.id != player.id"
+        }
+      ]
+    },
+    {
+      "name": "feed",
+      "about": "Fill up the hunger bar",
+      "args": [
+        {
+          "name": "target",
+          "type": "player",
+          "optional": true
+        }
+      ],
+      "who": "team",
+      "console": true,
+      "cooldown": "settings.feedCooldown",
+      "do": [
+        {
+          "let": "who",
+          "be": "either(target, player)"
+        },
+        {
+          "fail": "{texts.others}",
+          "when": "player && who.id != player.id && !can(player,'others')"
+        },
+        {
+          "stop": true,
+          "when": "!who"
+        },
+        {
+          "feed": "true",
+          "for": "who"
+        },
+        {
+          "tell": "{texts.feed}",
+          "for": "who"
+        },
+        {
+          "tell": "{texts.feedOther}",
+          "when": "!player || who.id != player.id"
+        }
+      ]
+    },
+    {
+      "name": "god",
+      "about": "Take no damage",
+      "args": [
+        {
+          "name": "target",
+          "type": "player",
+          "optional": true
+        }
+      ],
+      "who": "team",
+      "console": true,
+      "do": [
+        {
+          "let": "who",
+          "be": "either(target, player)"
+        },
+        {
+          "fail": "{texts.others}",
+          "when": "player && who.id != player.id && !can(player,'others')"
+        },
+        {
+          "stop": true,
+          "when": "!who"
+        },
+        {
+          "if": "who.god",
+          "then": [
+            {
+              "god": "false",
+              "for": "who"
+            },
+            {
+              "remove": "dataof(who).god"
+            },
+            {
+              "tell": "{texts.godOff}",
+              "for": "who"
+            }
+          ],
+          "else": [
+            {
+              "god": "true",
+              "for": "who"
+            },
+            {
+              "set": "dataof(who).god",
+              "to": "true"
+            },
+            {
+              "tell": "{texts.godOn}",
+              "for": "who"
+            }
+          ]
+        },
+        {
+          "tell": "{texts.godOther}",
+          "when": "!player || who.id != player.id"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "on": "join",
+      "do": [
+        {
+          "god": "true",
+          "when": "data.player.god"
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "title": "Protected players",
+      "icon": "shield",
+      "each": "where(data.all,'data.god')",
+      "line": "{row.name}",
+      "empty": "Nobody is protected.",
+      "buttons": [
+        {
+          "label": "End protection",
+          "icon": "shield_lock",
+          "do": [
+            {
+              "remove": "dataof(row.id).god"
+            },
+            {
+              "god": "false",
+              "for": "player(row.name)",
+              "when": "player(row.name)"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "heal": "&7You were &ahealed&7.",
+    "healOther": "&b{who.name} &7was healed.",
+    "feed": "&7You are no longer hungry.",
+    "feedOther": "&b{who.name} &7is no longer hungry.",
+    "godOn": "&7You no longer take damage.",
+    "godOff": "&7You take damage again.",
+    "godOther": "&b{who.name}&7: protection {who.god ? \"✔\" : \"✖\"}.",
+    "others": "&cYou can only use this for yourself."
+  },
+  "languages": {
+    "de": {
+      "heal": "&7Du wurdest &ageheilt&7.",
+      "healOther": "&b{who.name} &7wurde geheilt.",
+      "feed": "&7Du bist wieder satt.",
+      "feedOther": "&b{who.name} &7ist wieder satt.",
+      "godOn": "&7Du bekommst keinen Schaden mehr.",
+      "godOff": "&7Du bekommst wieder Schaden.",
+      "godOther": "&b{who.name}&7: Schutz {who.god ? \"✔\" : \"✖\"}.",
+      "others": "&cDu kannst das nur für dich selbst benutzen."
+    },
+    "es": {
+      "heal": "&7Te han &acurado&7.",
+      "healOther": "&b{who.name} &7ha sido curado.",
+      "feed": "&7Ya no tienes hambre.",
+      "feedOther": "&b{who.name} &7ya no tiene hambre.",
+      "godOn": "&7Ya no recibes daño.",
+      "godOff": "&7Vuelves a recibir daño.",
+      "godOther": "&b{who.name}&7: protección {who.god ? \"✔\" : \"✖\"}.",
+      "others": "&cSolo puedes usarlo contigo."
+    },
+    "fr": {
+      "heal": "&7Vous avez été &asoigné&7.",
+      "healOther": "&b{who.name} &7a été soigné.",
+      "feed": "&7Vous n'avez plus faim.",
+      "feedOther": "&b{who.name} &7n'a plus faim.",
+      "godOn": "&7Vous ne subissez plus de dégâts.",
+      "godOff": "&7Vous subissez de nouveau des dégâts.",
+      "godOther": "&b{who.name}&7 : protection {who.god ? \"✔\" : \"✖\"}.",
+      "others": "&cVous ne pouvez l'utiliser que sur vous-même."
+    },
+    "it": {
+      "heal": "&7Sei stato &acurato&7.",
+      "healOther": "&b{who.name} &7è stato curato.",
+      "feed": "&7Non hai più fame.",
+      "feedOther": "&b{who.name} &7non ha più fame.",
+      "godOn": "&7Non subisci più danni.",
+      "godOff": "&7Subisci di nuovo danni.",
+      "godOther": "&b{who.name}&7: protezione {who.god ? \"✔\" : \"✖\"}.",
+      "others": "&cPuoi usarlo solo su te stesso."
+    },
+    "ja": {
+      "heal": "&7体力が&a回復&7しました。",
+      "healOther": "&b{who.name} &7の体力を回復しました。",
+      "feed": "&7空腹が満たされました。",
+      "feedOther": "&b{who.name} &7の空腹が満たされました。",
+      "godOn": "&7ダメージを受けなくなりました。",
+      "godOff": "&7再びダメージを受けるようになりました。",
+      "godOther": "&b{who.name}&7: 保護 {who.god ? \"✔\" : \"✖\"}。",
+      "others": "&c自分にしか使えません。"
+    },
+    "ko": {
+      "heal": "&7체력이 &a회복&7되었습니다.",
+      "healOther": "&b{who.name} &7님의 체력을 회복했습니다.",
+      "feed": "&7더 이상 배고프지 않습니다.",
+      "feedOther": "&b{who.name} &7님이 더 이상 배고프지 않습니다.",
+      "godOn": "&7이제 피해를 받지 않습니다.",
+      "godOff": "&7다시 피해를 받습니다.",
+      "godOther": "&b{who.name}&7: 보호 {who.god ? \"✔\" : \"✖\"}.",
+      "others": "&c자신에게만 사용할 수 있습니다."
+    },
+    "nl": {
+      "heal": "&7Je bent &agenezen&7.",
+      "healOther": "&b{who.name} &7is genezen.",
+      "feed": "&7Je hebt geen honger meer.",
+      "feedOther": "&b{who.name} &7heeft geen honger meer.",
+      "godOn": "&7Je krijgt geen schade meer.",
+      "godOff": "&7Je krijgt weer schade.",
+      "godOther": "&b{who.name}&7: bescherming {who.god ? \"✔\" : \"✖\"}.",
+      "others": "&cJe kunt dit alleen voor jezelf gebruiken."
+    },
+    "pl": {
+      "heal": "&7Masz &apełne zdrowie&7.",
+      "healOther": "&b{who.name}&7: uleczono.",
+      "feed": "&7Nie czujesz już głodu.",
+      "feedOther": "&b{who.name} &7nie czuje już głodu.",
+      "godOn": "&7Nie otrzymujesz już obrażeń.",
+      "godOff": "&7Znów otrzymujesz obrażenia.",
+      "godOther": "&b{who.name}&7: ochrona {who.god ? \"✔\" : \"✖\"}.",
+      "others": "&cMożesz tego użyć tylko na sobie."
+    },
+    "pt": {
+      "heal": "&7Você recebeu &acura&7.",
+      "healOther": "&7Cura aplicada em &b{who.name}",
+      "feed": "&7Você não está mais com fome.",
+      "feedOther": "&b{who.name} &7não está mais com fome.",
+      "godOn": "&7Você não recebe mais dano.",
+      "godOff": "&7Você voltou a receber dano.",
+      "godOther": "&b{who.name}&7: proteção {who.god ? \"✔\" : \"✖\"}.",
+      "others": "&cVocê só pode usar isto em você."
+    },
+    "ru": {
+      "heal": "&7Вы получили &aлечение&7.",
+      "healOther": "&7Лечение получает &b{who.name}",
+      "feed": "&7Вы больше не голодны.",
+      "feedOther": "&7Голод утолён у игрока &b{who.name}",
+      "godOn": "&7Вы больше не получаете урон.",
+      "godOff": "&7Вы снова получаете урон.",
+      "godOther": "&b{who.name}&7: защита {who.god ? \"✔\" : \"✖\"}.",
+      "others": "&cЭто можно применять только к себе."
+    },
+    "tr": {
+      "heal": "&7Artık &aiyileştin&7.",
+      "healOther": "&b{who.name} &7iyileştirildi.",
+      "feed": "&7Artık aç değilsin.",
+      "feedOther": "&b{who.name} &7artık aç değil.",
+      "godOn": "&7Artık hasar almıyorsun.",
+      "godOff": "&7Tekrar hasar alıyorsun.",
+      "godOther": "&b{who.name}&7: koruma {who.god ? \"✔\" : \"✖\"}.",
+      "others": "&cBunu yalnızca kendin için kullanabilirsin."
+    },
+    "zh-tw": {
+      "heal": "&7你已被&a治療&7。",
+      "healOther": "&b{who.name} &7已被治療。",
+      "feed": "&7你不再飢餓了。",
+      "feedOther": "&b{who.name} &7不再飢餓了。",
+      "godOn": "&7你不會再受到傷害。",
+      "godOff": "&7你會再次受到傷害。",
+      "godOther": "&b{who.name}&7：保護 {who.god ? \"✔\" : \"✖\"}。",
+      "others": "&c你只能對自己使用。"
+    },
+    "zh": {
+      "heal": "&7你已被&a治疗&7。",
+      "healOther": "&b{who.name} &7已被治疗。",
+      "feed": "&7你不再饥饿了。",
+      "feedOther": "&b{who.name} &7不再饥饿了。",
+      "godOn": "&7你不再受到伤害。",
+      "godOff": "&7你会再次受到伤害。",
+      "godOther": "&b{who.name}&7：保护 {who.god ? \"✔\" : \"✖\"}。",
+      "others": "&c你只能对自己使用。"
+    }
+  }
+}

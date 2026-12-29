@@ -1,0 +1,361 @@
+{
+  "format": 1,
+  "id": "messages",
+  "name": "Private Messages",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Write to one player, answer quickly and ignore others.",
+  "icon": "mail",
+  "category": "Players",
+  "share": true,
+  "settings": [
+    {
+      "id": "to",
+      "type": "text",
+      "label": "How the sender sees a message",
+      "default": "&8[&7you &8> &b{target.name}&8] &f{message}"
+    },
+    {
+      "id": "from",
+      "type": "text",
+      "label": "How the receiver sees a message",
+      "default": "&8[&b{player.name} &8> &7you&8] &f{message}"
+    },
+    {
+      "id": "sound",
+      "type": "word",
+      "label": "Sound",
+      "default": "entity.experience_orb.pickup",
+      "pick": "sound"
+    },
+    {
+      "id": "spy",
+      "type": "toggle",
+      "label": "The team can read along",
+      "help": "Please tell your players when you switch this on.",
+      "default": false
+    }
+  ],
+  "permissions": [
+    {
+      "id": "use",
+      "label": "Write private messages",
+      "who": "everyone"
+    },
+    {
+      "id": "spy",
+      "label": "Read along",
+      "who": "team"
+    },
+    {
+      "id": "always",
+      "label": "Write to players who ignore them",
+      "who": "team"
+    }
+  ],
+  "commands": [
+    {
+      "name": "msg",
+      "about": "Write to a player",
+      "args": [
+        {
+          "name": "target",
+          "type": "player"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        }
+      ],
+      "permission": "use",
+      "who": "everyone",
+      "aliases": [
+        "tell",
+        "w",
+        "whisper",
+        "pm"
+      ],
+      "do": [
+        {
+          "fail": "{texts.self}",
+          "when": "target.id == player.id"
+        },
+        {
+          "fail": "{texts.ignored}",
+          "when": "has(dataof(target).ignored, player.id) && !can(player,'always')"
+        },
+        {
+          "tell": "{settings.to}"
+        },
+        {
+          "tell": "{settings.from}",
+          "for": "target"
+        },
+        {
+          "sound": "{settings.sound}",
+          "for": "target",
+          "volume": "0.5",
+          "when": "settings.sound"
+        },
+        {
+          "set": "session.player.last",
+          "to": "target.name"
+        },
+        {
+          "set": "sessionof(target).last",
+          "to": "player.name"
+        },
+        {
+          "if": "settings.spy",
+          "then": [
+            {
+              "each": "reader",
+              "in": "online()",
+              "do": [
+                {
+                  "tell": "{texts.spy}",
+                  "for": "reader",
+                  "when": "reader.id != player.id && reader.id != target.id && can(reader,'spy')"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "r",
+      "about": "Answer the last message",
+      "args": [
+        {
+          "name": "message",
+          "type": "text"
+        }
+      ],
+      "permission": "use",
+      "who": "everyone",
+      "aliases": [
+        "reply"
+      ],
+      "do": [
+        {
+          "fail": "{texts.none}",
+          "when": "!session.player.last"
+        },
+        {
+          "let": "target",
+          "be": "player(session.player.last)"
+        },
+        {
+          "fail": "{texts.gone}",
+          "when": "!target"
+        },
+        {
+          "fail": "{texts.ignored}",
+          "when": "has(dataof(target).ignored, player.id) && !can(player,'always')"
+        },
+        {
+          "tell": "{settings.to}"
+        },
+        {
+          "tell": "{settings.from}",
+          "for": "target"
+        },
+        {
+          "sound": "{settings.sound}",
+          "for": "target",
+          "volume": "0.5",
+          "when": "settings.sound"
+        },
+        {
+          "set": "session.player.last",
+          "to": "target.name"
+        },
+        {
+          "set": "sessionof(target).last",
+          "to": "player.name"
+        },
+        {
+          "if": "settings.spy",
+          "then": [
+            {
+              "each": "reader",
+              "in": "online()",
+              "do": [
+                {
+                  "tell": "{texts.spy}",
+                  "for": "reader",
+                  "when": "reader.id != player.id && reader.id != target.id && can(reader,'spy')"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ignore",
+      "about": "Ignore a player or stop ignoring them",
+      "args": [
+        {
+          "name": "target",
+          "type": "player"
+        }
+      ],
+      "do": [
+        {
+          "fail": "{texts.self}",
+          "when": "target.id == player.id"
+        },
+        {
+          "if": "has(data.player.ignored, target.id)",
+          "then": [
+            {
+              "remove": "data.player.ignored[target.id]"
+            },
+            {
+              "tell": "{texts.unignore}"
+            }
+          ],
+          "else": [
+            {
+              "set": "data.player.ignored[target.id]",
+              "to": "target.name"
+            },
+            {
+              "tell": "{texts.ignore}"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "none": "&cThere is nobody to answer.",
+    "gone": "&cThe player is no longer online.",
+    "self": "&cYou cannot write to yourself.",
+    "ignored": "&c{target.name} does not accept messages from you.",
+    "ignore": "&7You now ignore &b{target.name}&7.",
+    "unignore": "&7You no longer ignore &b{target.name}&7.",
+    "spy": "&8[{player.name} > {target.name}] {message}"
+  },
+  "languages": {
+    "de": {
+      "none": "&cEs gibt niemanden, dem du antworten kannst.",
+      "gone": "&cDer Spieler ist nicht mehr online.",
+      "self": "&cDu kannst dir nicht selbst schreiben.",
+      "ignored": "&c{target.name} nimmt keine Nachrichten von dir an.",
+      "ignore": "&7Du ignorierst jetzt &b{target.name}&7.",
+      "unignore": "&7Du ignorierst &b{target.name} &7nicht mehr.",
+      "spy": "&8[{player.name} > {target.name}] {message}"
+    },
+    "es": {
+      "none": "&cNo hay nadie a quien responder.",
+      "gone": "&cEl jugador ya no está conectado.",
+      "self": "&cNo puedes escribirte a ti mismo.",
+      "ignored": "&c{target.name} no acepta mensajes tuyos.",
+      "ignore": "&7Ahora ignoras a &b{target.name}&7.",
+      "unignore": "&7Ya no ignoras a &b{target.name}&7.",
+      "spy": "&8[{player.name} > {target.name}] {message}"
+    },
+    "fr": {
+      "none": "&cIl n'y a personne à qui répondre.",
+      "gone": "&cLe joueur n'est plus en ligne.",
+      "self": "&cVous ne pouvez pas vous écrire à vous-même.",
+      "ignored": "&c{target.name} n'accepte pas vos messages.",
+      "ignore": "&7Vous ignorez maintenant &b{target.name}&7.",
+      "unignore": "&7Vous n'ignorez plus &b{target.name}&7.",
+      "spy": "&8[{player.name} > {target.name}] {message}"
+    },
+    "it": {
+      "none": "&cNon c'è nessuno a cui rispondere.",
+      "gone": "&cIl giocatore non è più online.",
+      "self": "&cNon puoi scrivere a te stesso.",
+      "ignored": "&c{target.name} non accetta messaggi da te.",
+      "ignore": "&7Ora ignori &b{target.name}&7.",
+      "unignore": "&7Non ignori più &b{target.name}&7.",
+      "spy": "&8[{player.name} > {target.name}] {message}"
+    },
+    "ja": {
+      "none": "&c返信する相手がいません。",
+      "gone": "&cそのプレイヤーはもうオンラインではありません。",
+      "self": "&c自分には送れません。",
+      "ignored": "&c{target.name}はあなたからのメッセージを受け付けていません。",
+      "ignore": "&7&b{target.name}&7 を無視するようにしました。",
+      "unignore": "&7&b{target.name}&7 の無視を解除しました。",
+      "spy": "&8[{player.name} > {target.name}] {message}"
+    },
+    "ko": {
+      "none": "&c답장할 상대가 없습니다.",
+      "gone": "&c해당 플레이어는 더 이상 접속 중이 아닙니다.",
+      "self": "&c자신에게는 보낼 수 없습니다.",
+      "ignored": "&c{target.name} 님은 당신의 메시지를 받지 않습니다.",
+      "ignore": "&7이제 &b{target.name}&7 님을 차단합니다.",
+      "unignore": "&7&b{target.name}&7 님의 차단을 해제했습니다.",
+      "spy": "&8[{player.name} > {target.name}] {message}"
+    },
+    "nl": {
+      "none": "&cEr is niemand om te antwoorden.",
+      "gone": "&cDe speler is niet meer online.",
+      "self": "&cJe kunt niet naar jezelf schrijven.",
+      "ignored": "&c{target.name} accepteert geen berichten van jou.",
+      "ignore": "&7Je negeert nu &b{target.name}&7.",
+      "unignore": "&7Je negeert &b{target.name}&7 niet meer.",
+      "spy": "&8[{player.name} > {target.name}] {message}"
+    },
+    "pl": {
+      "none": "&cNie ma komu odpowiedzieć.",
+      "gone": "&cTego gracza nie ma już online.",
+      "self": "&cNie możesz pisać do siebie.",
+      "ignored": "&c{target.name} nie przyjmuje od ciebie wiadomości.",
+      "ignore": "&7Ignorujesz teraz gracza &b{target.name}&7.",
+      "unignore": "&7Nie ignorujesz już gracza &b{target.name}&7.",
+      "spy": "&8[{player.name} > {target.name}] {message}"
+    },
+    "pt": {
+      "none": "&cNão há ninguém para responder.",
+      "gone": "&cO jogador não está mais online.",
+      "self": "&cVocê não pode escrever para si.",
+      "ignored": "&c{target.name} não aceita mensagens suas.",
+      "ignore": "&7Agora você ignora &b{target.name}&7.",
+      "unignore": "&7Você não ignora mais &b{target.name}&7.",
+      "spy": "&8[{player.name} > {target.name}] {message}"
+    },
+    "ru": {
+      "none": "&cНекому отвечать.",
+      "gone": "&cИгрок уже не в сети.",
+      "self": "&cНельзя писать самому себе.",
+      "ignored": "&c{target.name} не принимает ваши сообщения.",
+      "ignore": "&7Теперь вы игнорируете &b{target.name}&7.",
+      "unignore": "&7Вы больше не игнорируете &b{target.name}&7.",
+      "spy": "&8[{player.name} > {target.name}] {message}"
+    },
+    "tr": {
+      "none": "&cYanıtlanacak kimse yok.",
+      "gone": "&cOyuncu artık çevrimiçi değil.",
+      "self": "&cKendine yazamazsın.",
+      "ignored": "&c{target.name} senden mesaj kabul etmiyor.",
+      "ignore": "&7Artık &b{target.name} &7adlı oyuncuyu engelliyorsun.",
+      "unignore": "&7Artık engellemiyorsun: &b{target.name}&7.",
+      "spy": "&8[{player.name} > {target.name}] {message}"
+    },
+    "zh-tw": {
+      "none": "&c沒有可回覆的對象。",
+      "gone": "&c該玩家已不在線上。",
+      "self": "&c你不能傳訊息給自己。",
+      "ignored": "&c{target.name} 不接收你的訊息。",
+      "ignore": "&7你已忽略 &b{target.name}&7。",
+      "unignore": "&7你已取消忽略 &b{target.name}&7。",
+      "spy": "&8[{player.name} > {target.name}] {message}"
+    },
+    "zh": {
+      "none": "&c没有可回复的人。",
+      "gone": "&c该玩家已不在线。",
+      "self": "&c你不能给自己发消息。",
+      "ignored": "&c{target.name} 不接收你的消息。",
+      "ignore": "&7你已屏蔽 &b{target.name}&7。",
+      "unignore": "&7你已取消屏蔽 &b{target.name}&7。",
+      "spy": "&8[{player.name} > {target.name}] {message}"
+    }
+  }
+}

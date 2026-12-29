@@ -9,6 +9,9 @@ import java.util.Map;
  * repeat or skip those checks. {@link #can(String)} is there for finer, per-field decisions inside a page.
  */
 public final class FeatureRequest {
+    /** Set by the host, never taken from the browser. */
+    static final String LANGUAGE = "x-dash-language";
+
     private final String method;
     private final String path;
     private final Map<String, String> query;
@@ -87,6 +90,11 @@ public final class FeatureRequest {
     /** A request header (case-insensitive); only a small allow-list is exposed (Accept, Content-Type, X-Requested-With, Referer). */
     public String header(String name) {
         return name == null ? null : headers.get(name.toLowerCase(Locale.ROOT));
+    }
+
+    /** The panel language of the user, for pages that bring their own translated text ({@code en} when unknown). */
+    public String language() {
+        return headers.getOrDefault(LANGUAGE, "en");
     }
 
     /** The signed-in panel user (never empty inside a handler). */

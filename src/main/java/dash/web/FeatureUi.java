@@ -29,6 +29,11 @@ public final class FeatureUi {
             out.add(new String[] { M3.esc(item.icon()), M3.esc(item.title()), M3.esc(item.path()), item.permission(),
                     item.group(), item.rail() ? "1" : "0" });
         }
+        if (HtmlTemplate.can(dash.modules.ModulesModule.READ)) {
+            for (String[] module : dash.modules.ModulesModule.sidebar()) {
+                out.add(new String[] { M3.esc(module[0]), "<span translate=\"no\" data-i18n-skip>" + M3.esc(module[1]) + "</span>", M3.esc(module[2]), dash.modules.ModulesModule.READ, "Modules", "0" });
+            }
+        }
         return out;
     }
 

@@ -126,6 +126,7 @@ public class Dash extends JavaPlugin {
         getServer().getServicesManager().register(DashReadApi.class, readApi, this,
                 org.bukkit.plugin.ServicePriority.Normal);
 
+        dash.modules.ModulesModule.platform(tick -> new PaperModulePlatform(this, tick));
         webServer = new AdminWebServer(this, webPort);
         webServer.start();
         // After the web server: a busy port must not stop the Autopilot, and the pages read its state lazily.
@@ -136,7 +137,7 @@ public class Dash extends JavaPlugin {
         startUpdaterSchedule();
 
         getServer().getPluginManager().registerEvents(new FreezeManager(), this);
-        getServer().getPluginManager().registerEvents(new DiscordWebhookChatListener(), this);
+        DiscordWebhookChatListener.register(this);
         getServer().getPluginManager().registerEvents(new GuardianBukkitListener(guardianDataManager), this);
         getServer().getPluginManager().registerEvents(new DashIngameUi(this), this);
 

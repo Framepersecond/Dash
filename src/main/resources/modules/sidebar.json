@@ -1,0 +1,150 @@
+{
+  "format": 1,
+  "id": "sidebar",
+  "name": "Sidebar",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "A board on the right side of the screen with your own lines.",
+  "icon": "view_sidebar",
+  "category": "Server",
+  "settings": [
+    {
+      "id": "title",
+      "type": "text",
+      "label": "Title",
+      "default": "&b&lMy Server"
+    },
+    {
+      "id": "lines",
+      "type": "lines",
+      "label": "Lines",
+      "help": "Up to 15 lines. You can use {player.name}, {player.world}, {player.level}, {player.health}, {player.ping}, {player.x}, {player.kills}, {player.deaths}, {time(player.playtime)}, {server.online}, {server.max}, {server.tps} and {server.time}.",
+      "default": [
+        "&7{date(now(),'dd.MM.yyyy')}",
+        "",
+        "&7Name &f{player.name}",
+        "&7Online &f{server.online}/{server.max}",
+        "&7World &f{player.world}",
+        "&7Ping &f{player.ping} ms"
+      ]
+    },
+    {
+      "id": "worlds",
+      "type": "words",
+      "label": "Worlds without the sidebar",
+      "default": [],
+      "pick": "worlds"
+    }
+  ],
+  "commands": [
+    {
+      "name": "sidebar",
+      "about": "Show or hide the sidebar",
+      "do": [
+        {
+          "if": "data.player.off",
+          "then": [
+            {
+              "remove": "data.player.off"
+            },
+            {
+              "tell": "{texts.on}"
+            }
+          ],
+          "else": [
+            {
+              "set": "data.player.off",
+              "to": "true"
+            },
+            {
+              "sidebar": false
+            },
+            {
+              "tell": "{texts.off}"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "timers": [
+    {
+      "seconds": 1,
+      "for": "players",
+      "do": [
+        {
+          "if": "data.player.off || has(settings.worlds, player.world)",
+          "then": [
+            {
+              "sidebar": false
+            }
+          ],
+          "else": [
+            {
+              "sidebar": "{settings.title}",
+              "lines": "settings.lines"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "on": "&7The sidebar is &aon&7.",
+    "off": "&7The sidebar is &coff&7."
+  },
+  "languages": {
+    "de": {
+      "on": "&7Die Sidebar ist &aan&7.",
+      "off": "&7Die Sidebar ist &caus&7."
+    },
+    "es": {
+      "on": "&7La barra lateral está &aactivada&7.",
+      "off": "&7La barra lateral está &cdesactivada&7."
+    },
+    "fr": {
+      "on": "&7La barre latérale est &aactivée&7.",
+      "off": "&7La barre latérale est &cdésactivée&7."
+    },
+    "it": {
+      "on": "&7La barra laterale è &aattiva&7.",
+      "off": "&7La barra laterale è &cdisattivata&7."
+    },
+    "ja": {
+      "on": "&7サイドバーを&a表示&7しました。",
+      "off": "&7サイドバーを&c非表示&7にしました。"
+    },
+    "ko": {
+      "on": "&7사이드바를 &a켰습니다&7.",
+      "off": "&7사이드바를 &c껐습니다&7."
+    },
+    "nl": {
+      "on": "&7De zijbalk staat &aaan&7.",
+      "off": "&7De zijbalk staat &cuit&7."
+    },
+    "pl": {
+      "on": "&7Panel boczny &awłączony&7.",
+      "off": "&7Panel boczny &cwyłączony&7."
+    },
+    "pt": {
+      "on": "&7A barra lateral está &aativada&7.",
+      "off": "&7A barra lateral está &cdesativada&7."
+    },
+    "ru": {
+      "on": "&7Боковая панель &aвключена&7.",
+      "off": "&7Боковая панель &cвыключена&7."
+    },
+    "tr": {
+      "on": "&7Yan panel &aaçık&7.",
+      "off": "&7Yan panel &ckapalı&7."
+    },
+    "zh-tw": {
+      "on": "&7側邊欄已&a開啟&7。",
+      "off": "&7側邊欄已&c關閉&7。"
+    },
+    "zh": {
+      "on": "&7侧边栏已&a开启&7。",
+      "off": "&7侧边栏已&c关闭&7。"
+    }
+  }
+}

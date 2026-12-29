@@ -87,6 +87,7 @@ GuideTest.run();
         UiPrefsModuleTest.run();
         SkinModuleTest.run();
         InGameCmdTest.run();
+        dash.modules.ModulesTest.run();
         System.out.println("Dash security utility tests passed.");
     }
 

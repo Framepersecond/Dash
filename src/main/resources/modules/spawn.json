@@ -1,0 +1,215 @@
+{
+  "format": 1,
+  "id": "spawn",
+  "name": "Spawn",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "A fixed place where players start and can always return to.",
+  "icon": "home_pin",
+  "category": "Teleport",
+  "settings": [
+    {
+      "id": "first",
+      "type": "toggle",
+      "label": "New players start at the spawn",
+      "default": true
+    },
+    {
+      "id": "every",
+      "type": "toggle",
+      "label": "Everyone starts at the spawn when joining",
+      "default": false
+    },
+    {
+      "id": "death",
+      "type": "toggle",
+      "label": "Return to the spawn after death",
+      "help": "Only for players without a bed.",
+      "default": true
+    },
+    {
+      "id": "warmup",
+      "type": "number",
+      "label": "Seconds to stand still before the teleport",
+      "min": 0,
+      "max": 60,
+      "default": 3
+    },
+    {
+      "id": "cooldown",
+      "type": "number",
+      "label": "Seconds until it can be used again",
+      "min": 0,
+      "max": 86400,
+      "default": 0
+    }
+  ],
+  "permissions": [
+    {
+      "id": "nowait",
+      "label": "No waiting time and no cooldown",
+      "who": "team"
+    }
+  ],
+  "commands": [
+    {
+      "name": "spawn",
+      "about": "Go to the spawn",
+      "cooldown": "settings.cooldown",
+      "do": [
+        {
+          "fail": "{texts.none}",
+          "when": "!data.server.spawn"
+        },
+        {
+          "teleport": "data.server.spawn",
+          "warmup": "settings.warmup",
+          "warmupText": "{texts.wait}",
+          "movedText": "{texts.moved}"
+        }
+      ]
+    },
+    {
+      "name": "setspawn",
+      "about": "Set the spawn to where you stand",
+      "who": "team",
+      "do": [
+        {
+          "set": "data.server.spawn",
+          "to": "player.place"
+        },
+        {
+          "tell": "{texts.set}"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "on": "join",
+      "do": [
+        {
+          "teleport": "data.server.spawn",
+          "when": "data.server.spawn && (settings.every || settings.first && event.first)"
+        }
+      ]
+    },
+    {
+      "on": "respawn",
+      "do": [
+        {
+          "teleport": "data.server.spawn",
+          "when": "data.server.spawn && settings.death && !event.bed"
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "title": "Place",
+      "icon": "home_pin",
+      "each": "data.server.spawn ? [data.server.spawn] : []",
+      "line": "{row.world}",
+      "sub": "{round(row.x)}, {round(row.y)}, {round(row.z)}",
+      "empty": "No spawn yet. Stand at the place and use /setspawn.",
+      "buttons": [
+        {
+          "label": "Delete",
+          "icon": "delete",
+          "danger": true,
+          "do": [
+            {
+              "remove": "data.server.spawn"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "wait": "&7Teleporting in &b{settings.warmup}s&7. Please stand still.",
+    "moved": "&cYou moved. The teleport was cancelled.",
+    "set": "&7The spawn is now &bhere&7.",
+    "none": "&cNo spawn has been set yet."
+  },
+  "languages": {
+    "de": {
+      "wait": "&7Teleport in &b{settings.warmup}s&7. Bitte stehen bleiben.",
+      "moved": "&cDu hast dich bewegt. Der Teleport wurde abgebrochen.",
+      "set": "&7Der Spawn ist jetzt &bhier&7.",
+      "none": "&cEs wurde noch kein Spawn gesetzt."
+    },
+    "es": {
+      "wait": "&7Teletransporte en &b{settings.warmup}s&7. No te muevas.",
+      "moved": "&cTe has movido. Se ha cancelado el teletransporte.",
+      "set": "&7El spawn ahora está &baquí&7.",
+      "none": "&cTodavía no se ha puesto el spawn."
+    },
+    "fr": {
+      "wait": "&7Téléportation dans &b{settings.warmup}s&7. Ne bougez pas.",
+      "moved": "&cVous avez bougé. La téléportation est annulée.",
+      "set": "&7Le spawn est maintenant &bici&7.",
+      "none": "&cAucun spawn n'a encore été défini."
+    },
+    "it": {
+      "wait": "&7Teletrasporto tra &b{settings.warmup}s&7. Resta fermo.",
+      "moved": "&cTi sei mosso. Teletrasporto annullato.",
+      "set": "&7Lo spawn ora è &bqui&7.",
+      "none": "&cNon è ancora stato impostato uno spawn."
+    },
+    "ja": {
+      "wait": "&7テレポートまで &b{settings.warmup}秒&7です。動かないでください。",
+      "moved": "&c移動したため、テレポートをキャンセルしました。",
+      "set": "&7スポーンを&bここ&7に設定しました。",
+      "none": "&cスポーンはまだ設定されていません。"
+    },
+    "ko": {
+      "wait": "&7순간이동까지 &b{settings.warmup}초&7 남았습니다. 움직이지 마세요.",
+      "moved": "&c움직여서 순간이동이 취소되었습니다.",
+      "set": "&7스폰이 &b여기&7로 설정되었습니다.",
+      "none": "&c아직 스폰이 설정되지 않았습니다."
+    },
+    "nl": {
+      "wait": "&7Teleporteren over &b{settings.warmup}s&7. Blijf stilstaan.",
+      "moved": "&cJe bewoog. Het teleporteren is geannuleerd.",
+      "set": "&7De spawn is nu &bhier&7.",
+      "none": "&cEr is nog geen spawn ingesteld."
+    },
+    "pl": {
+      "wait": "&7Teleport za &b{settings.warmup}s&7. Stój w miejscu.",
+      "moved": "&cRuch wykryty. Teleport anulowany.",
+      "set": "&7Spawn jest teraz &btutaj&7.",
+      "none": "&cSpawn nie został jeszcze ustawiony."
+    },
+    "pt": {
+      "wait": "&7Teleportando em &b{settings.warmup}s&7. Fique parado.",
+      "moved": "&cVocê se moveu. O teleporte foi cancelado.",
+      "set": "&7Agora o spawn é &baqui&7.",
+      "none": "&cNenhum spawn foi definido ainda."
+    },
+    "ru": {
+      "wait": "&7Телепортация через &b{settings.warmup} с&7. Стойте на месте.",
+      "moved": "&cВы сдвинулись. Телепортация отменена.",
+      "set": "&7Теперь спавн &bздесь&7.",
+      "none": "&cСпавн ещё не установлен."
+    },
+    "tr": {
+      "wait": "&7Işınlanmaya &b{settings.warmup}sn&7 kaldı. Lütfen kıpırdama.",
+      "moved": "&cKıpırdadın. Işınlanma iptal edildi.",
+      "set": "&7Spawn noktası artık &bburası&7.",
+      "none": "&cHenüz spawn noktası ayarlanmadı."
+    },
+    "zh-tw": {
+      "wait": "&7將在 &b{settings.warmup}秒&7 後傳送，請站著不要動。",
+      "moved": "&c你移動了，傳送已取消。",
+      "set": "&7重生點已設在&b這裡&7。",
+      "none": "&c尚未設定重生點。"
+    },
+    "zh": {
+      "wait": "&7将在 &b{settings.warmup}秒&7 后传送，请站着别动。",
+      "moved": "&c你移动了，传送已取消。",
+      "set": "&7出生点已设在&b这里&7。",
+      "none": "&c尚未设置出生点。"
+    }
+  }
+}

@@ -1,0 +1,138 @@
+{
+  "format": 1,
+  "id": "sleep",
+  "name": "Sleep Vote",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "The night passes when enough players sleep, not only when all of them do.",
+  "icon": "bed",
+  "category": "Server",
+  "settings": [
+    {
+      "id": "percent",
+      "type": "number",
+      "label": "Percent of players who must sleep",
+      "min": 1,
+      "max": 100,
+      "default": 50
+    },
+    {
+      "id": "tell",
+      "type": "toggle",
+      "label": "Show who is sleeping",
+      "default": true
+    }
+  ],
+  "events": [
+    {
+      "on": "bed",
+      "do": [
+        {
+          "let": "there",
+          "be": "where(where(online(),'world',player.world),'vanished',false)"
+        },
+        {
+          "let": "asleep",
+          "be": "count(where(there,'sleeping'))"
+        },
+        {
+          "let": "needed",
+          "be": "max(1, -floor(-(count(there) * settings.percent / 100)))"
+        },
+        {
+          "broadcast": "{texts.asleep}",
+          "when": "settings.tell"
+        },
+        {
+          "if": "asleep >= needed",
+          "then": [
+            {
+              "wait": "3"
+            },
+            {
+              "let": "there",
+              "be": "where(where(online(),'world',player.world),'vanished',false)"
+            },
+            {
+              "let": "asleep",
+              "be": "count(where(there,'sleeping'))"
+            },
+            {
+              "let": "needed",
+              "be": "max(1, -floor(-(count(there) * settings.percent / 100)))"
+            },
+            {
+              "if": "asleep >= needed",
+              "then": [
+                {
+                  "skipnight": true
+                },
+                {
+                  "broadcast": "{texts.morning}"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "asleep": "&7{player.name} is sleeping. &b{asleep}/{needed}",
+    "morning": "&eGood morning!"
+  },
+  "languages": {
+    "de": {
+      "asleep": "&7{player.name} schläft. &b{asleep}/{needed}",
+      "morning": "&eGuten Morgen!"
+    },
+    "es": {
+      "asleep": "&7{player.name} está durmiendo. &b{asleep}/{needed}",
+      "morning": "&e¡Buenos días!"
+    },
+    "fr": {
+      "asleep": "&7{player.name} dort. &b{asleep}/{needed}",
+      "morning": "&eBonjour !"
+    },
+    "it": {
+      "asleep": "&7{player.name} sta dormendo. &b{asleep}/{needed}",
+      "morning": "&eBuongiorno!"
+    },
+    "ja": {
+      "asleep": "&7{player.name}が寝ています。&b{asleep}/{needed}",
+      "morning": "&eおはようございます！"
+    },
+    "ko": {
+      "asleep": "&7{player.name} 님이 자고 있습니다. &b{asleep}/{needed}",
+      "morning": "&e좋은 아침입니다!"
+    },
+    "nl": {
+      "asleep": "&7{player.name} slaapt. &b{asleep}/{needed}",
+      "morning": "&eGoedemorgen!"
+    },
+    "pl": {
+      "asleep": "&7{player.name} śpi. &b{asleep}/{needed}",
+      "morning": "&eDzień dobry!"
+    },
+    "pt": {
+      "asleep": "&7{player.name} está dormindo. &b{asleep}/{needed}",
+      "morning": "&eBom dia!"
+    },
+    "ru": {
+      "asleep": "&7{player.name} спит. &b{asleep}/{needed}",
+      "morning": "&eДоброе утро!"
+    },
+    "tr": {
+      "asleep": "&7{player.name} uyuyor. &b{asleep}/{needed}",
+      "morning": "&eGünaydın!"
+    },
+    "zh-tw": {
+      "asleep": "&7{player.name} 正在睡覺。&b{asleep}/{needed}",
+      "morning": "&e早安！"
+    },
+    "zh": {
+      "asleep": "&7{player.name} 正在睡觉。&b{asleep}/{needed}",
+      "morning": "&e早上好！"
+    }
+  }
+}

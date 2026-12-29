@@ -1,0 +1,410 @@
+{
+  "format": 1,
+  "id": "shop",
+  "name": "Shop",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "A shop to click on: players buy and sell items with their money.",
+  "icon": "storefront",
+  "category": "Players",
+  "settings": [
+    {
+      "id": "title",
+      "type": "text",
+      "label": "Title",
+      "default": "&8Shop"
+    },
+    {
+      "id": "goods",
+      "type": "table",
+      "label": "Goods",
+      "help": "A price of 0 means: not possible.",
+      "columns": [
+        {
+          "id": "item",
+          "type": "text",
+          "label": "Item",
+          "pick": "item"
+        },
+        {
+          "id": "buy",
+          "type": "number",
+          "label": "Price to buy",
+          "min": 0,
+          "max": 1000000000,
+          "default": 10
+        },
+        {
+          "id": "sell",
+          "type": "number",
+          "label": "Money for selling",
+          "min": 0,
+          "max": 1000000000,
+          "default": 0
+        }
+      ],
+      "default": [
+        {
+          "item": "bread 8",
+          "buy": 16,
+          "sell": 0
+        },
+        {
+          "item": "cooked_beef 8",
+          "buy": 32,
+          "sell": 8
+        },
+        {
+          "item": "torch 16",
+          "buy": 16,
+          "sell": 0
+        },
+        {
+          "item": "oak_log 16",
+          "buy": 24,
+          "sell": 6
+        },
+        {
+          "item": "cobblestone 64",
+          "buy": 24,
+          "sell": 4
+        },
+        {
+          "item": "glass 16",
+          "buy": 24,
+          "sell": 0
+        },
+        {
+          "item": "white_wool 16",
+          "buy": 32,
+          "sell": 8
+        },
+        {
+          "item": "coal 16",
+          "buy": 40,
+          "sell": 12
+        },
+        {
+          "item": "iron_ingot 8",
+          "buy": 96,
+          "sell": 32
+        },
+        {
+          "item": "gold_ingot 8",
+          "buy": 128,
+          "sell": 40
+        },
+        {
+          "item": "diamond",
+          "buy": 150,
+          "sell": 50
+        },
+        {
+          "item": "emerald",
+          "buy": 80,
+          "sell": 20
+        },
+        {
+          "item": "wheat 16",
+          "buy": 0,
+          "sell": 8
+        },
+        {
+          "item": "carrot 16",
+          "buy": 0,
+          "sell": 8
+        },
+        {
+          "item": "potato 16",
+          "buy": 0,
+          "sell": 8
+        },
+        {
+          "item": "arrow 32",
+          "buy": 48,
+          "sell": 0
+        },
+        {
+          "item": "ender_pearl 4",
+          "buy": 80,
+          "sell": 16
+        },
+        {
+          "item": "golden_apple",
+          "buy": 120,
+          "sell": 0
+        },
+        {
+          "item": "experience_bottle 8",
+          "buy": 80,
+          "sell": 0
+        },
+        {
+          "item": "name_tag",
+          "buy": 200,
+          "sell": 0
+        },
+        {
+          "item": "saddle",
+          "buy": 200,
+          "sell": 0
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "name": "shop",
+      "about": "Open the shop",
+      "do": [
+        {
+          "fail": "{texts.empty}",
+          "when": "!settings.goods"
+        },
+        {
+          "menu": "{settings.title}",
+          "items": [
+            {
+              "each": "row",
+              "in": "settings.goods",
+              "when": "trim(row.item)",
+              "item": "row.item",
+              "lore": "{row.buy > 0 ? texts.buy : ''}{row.sell > 0 ? '\n' + texts.sell : ''}\n\n{texts.money}",
+              "do": [
+                {
+                  "let": "what",
+                  "be": "replace(replace(row.item, 'minecraft:', ''), '_', ' ')"
+                },
+                {
+                  "if": "click == 'right'",
+                  "then": [
+                    {
+                      "fail": "{texts.nosell}",
+                      "when": "row.sell <= 0"
+                    },
+                    {
+                      "take": "row.item",
+                      "else": [
+                        {
+                          "tell": "{texts.missing}"
+                        },
+                        {
+                          "sound": "entity.villager.no"
+                        }
+                      ]
+                    },
+                    {
+                      "earn": "row.sell"
+                    },
+                    {
+                      "tell": "{texts.sold}"
+                    },
+                    {
+                      "sound": "entity.experience_orb.pickup"
+                    }
+                  ],
+                  "else": [
+                    {
+                      "fail": "{texts.nobuy}",
+                      "when": "row.buy <= 0"
+                    },
+                    {
+                      "charge": "row.buy",
+                      "else": [
+                        {
+                          "tell": "{texts.poor}"
+                        },
+                        {
+                          "sound": "entity.villager.no"
+                        }
+                      ]
+                    },
+                    {
+                      "give": "row.item"
+                    },
+                    {
+                      "tell": "{texts.bought}"
+                    },
+                    {
+                      "sound": "entity.item.pickup"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "buy": "&aLeft click: buy for {price(row.buy)}",
+    "sell": "&6Right click: sell for {price(row.sell)}",
+    "money": "&7You have &f{price(money(player))}",
+    "bought": "&7Bought &f{what} &7for &a{price(row.buy)}&7.",
+    "sold": "&7Sold &f{what} &7for &a{price(row.sell)}&7.",
+    "poor": "&cYou do not have enough money.",
+    "missing": "&cYou do not have enough of this item.",
+    "nobuy": "&cYou can only sell this here.",
+    "nosell": "&cThe shop does not buy this.",
+    "empty": "&7The shop is empty."
+  },
+  "languages": {
+    "de": {
+      "buy": "&aLinksklick: kaufen für {price(row.buy)}",
+      "sell": "&6Rechtsklick: verkaufen für {price(row.sell)}",
+      "money": "&7Du hast &f{price(money(player))}",
+      "bought": "&7Gekauft: &f{what} &7für &a{price(row.buy)}&7.",
+      "sold": "&7Verkauft: &f{what} &7für &a{price(row.sell)}&7.",
+      "poor": "&cDu hast nicht genug Geld.",
+      "missing": "&cDu hast davon nicht genug.",
+      "nobuy": "&cDas kannst du hier nur verkaufen.",
+      "nosell": "&cDas kauft der Shop nicht an.",
+      "empty": "&7Der Shop ist leer."
+    },
+    "es": {
+      "buy": "&aClic izquierdo: comprar por {price(row.buy)}",
+      "sell": "&6Clic derecho: vender por {price(row.sell)}",
+      "money": "&7Tienes &f{price(money(player))}",
+      "bought": "&7Has comprado &f{what} &7por &a{price(row.buy)}&7.",
+      "sold": "&7Has vendido &f{what} &7por &a{price(row.sell)}&7.",
+      "poor": "&cNo tienes suficiente dinero.",
+      "missing": "&cNo tienes suficientes unidades de este objeto.",
+      "nobuy": "&cEsto aquí solo se puede vender.",
+      "nosell": "&cLa tienda no compra esto.",
+      "empty": "&7La tienda está vacía."
+    },
+    "fr": {
+      "buy": "&aClic gauche : acheter pour {price(row.buy)}",
+      "sell": "&6Clic droit : vendre pour {price(row.sell)}",
+      "money": "&7Vous avez &f{price(money(player))}",
+      "bought": "&7Acheté : &f{what} &7pour &a{price(row.buy)}&7.",
+      "sold": "&7Vendu : &f{what} &7pour &a{price(row.sell)}&7.",
+      "poor": "&cVous n'avez pas assez d'argent.",
+      "missing": "&cVous n'avez pas assez de cet objet.",
+      "nobuy": "&cIci, vous pouvez seulement le vendre.",
+      "nosell": "&cLa boutique n'achète pas cet objet.",
+      "empty": "&7La boutique est vide."
+    },
+    "it": {
+      "buy": "&aClic sinistro: compra per {price(row.buy)}",
+      "sell": "&6Clic destro: vendi per {price(row.sell)}",
+      "money": "&7Hai &f{price(money(player))}",
+      "bought": "&7Hai comprato &f{what} &7per &a{price(row.buy)}&7.",
+      "sold": "&7Hai venduto &f{what} &7per &a{price(row.sell)}&7.",
+      "poor": "&cNon hai abbastanza soldi.",
+      "missing": "&cNon hai abbastanza di questo oggetto.",
+      "nobuy": "&cQui puoi solo venderlo.",
+      "nosell": "&cIl negozio non compra questo.",
+      "empty": "&7Il negozio è vuoto."
+    },
+    "ja": {
+      "buy": "&a左クリック: {price(row.buy)} で購入",
+      "sell": "&6右クリック: {price(row.sell)} で売却",
+      "money": "&7所持金: &f{price(money(player))}",
+      "bought": "&f{what} &7を &a{price(row.buy)} &7で購入しました&7。",
+      "sold": "&f{what} &7を &a{price(row.sell)} &7で売却しました&7。",
+      "poor": "&cお金が足りません。",
+      "missing": "&cこのアイテムが足りません。",
+      "nobuy": "&cこれはここでは売ることしかできません。",
+      "nosell": "&cショップはこれを買い取りません。",
+      "empty": "&7ショップは空です。"
+    },
+    "ko": {
+      "buy": "&a좌클릭: {price(row.buy)}에 구매",
+      "sell": "&6우클릭: {price(row.sell)}에 판매",
+      "money": "&7보유 금액: &f{price(money(player))}",
+      "bought": "&7구매: &f{what} &7- &a{price(row.buy)}&7.",
+      "sold": "&7판매: &f{what} &7- &a{price(row.sell)}&7.",
+      "poor": "&c돈이 부족합니다.",
+      "missing": "&c이 아이템이 부족합니다.",
+      "nobuy": "&c이 물건은 여기서 팔기만 할 수 있습니다.",
+      "nosell": "&c상점에서 사지 않는 물건입니다.",
+      "empty": "&7상점이 비어 있습니다."
+    },
+    "nl": {
+      "buy": "&aLinksklik: koop voor {price(row.buy)}",
+      "sell": "&6Rechtsklik: verkoop voor {price(row.sell)}",
+      "money": "&7Je hebt &f{price(money(player))}",
+      "bought": "&7&f{what} &7gekocht voor &a{price(row.buy)}&7.",
+      "sold": "&7&f{what} &7verkocht voor &a{price(row.sell)}&7.",
+      "poor": "&cJe hebt niet genoeg geld.",
+      "missing": "&cJe hebt niet genoeg van dit item.",
+      "nobuy": "&cDit kun je hier alleen verkopen.",
+      "nosell": "&cDe winkel koopt dit niet.",
+      "empty": "&7De winkel is leeg."
+    },
+    "pl": {
+      "buy": "&aLewy przycisk: kup za {price(row.buy)}",
+      "sell": "&6Prawy przycisk: sprzedaj za {price(row.sell)}",
+      "money": "&7Masz &f{price(money(player))}",
+      "bought": "&7Kupiono &f{what} &7za &a{price(row.buy)}&7.",
+      "sold": "&7Sprzedano &f{what} &7za &a{price(row.sell)}&7.",
+      "poor": "&cNie masz wystarczająco pieniędzy.",
+      "missing": "&cNie masz wystarczająco tego przedmiotu.",
+      "nobuy": "&cTo można tutaj tylko sprzedać.",
+      "nosell": "&cSklep tego nie skupuje.",
+      "empty": "&7Sklep jest pusty."
+    },
+    "pt": {
+      "buy": "&aClique esquerdo: comprar por {price(row.buy)}",
+      "sell": "&6Clique direito: vender por {price(row.sell)}",
+      "money": "&7Você tem &f{price(money(player))}",
+      "bought": "&7Você comprou &f{what} &7por &a{price(row.buy)}&7.",
+      "sold": "&7Você vendeu &f{what} &7por &a{price(row.sell)}&7.",
+      "poor": "&cVocê não tem dinheiro suficiente.",
+      "missing": "&cVocê não tem o suficiente deste item.",
+      "nobuy": "&cAqui você só pode vender isto.",
+      "nosell": "&cA loja não compra isto.",
+      "empty": "&7A loja está vazia."
+    },
+    "ru": {
+      "buy": "&aЛКМ: купить за {price(row.buy)}",
+      "sell": "&6ПКМ: продать за {price(row.sell)}",
+      "money": "&7У вас &f{price(money(player))}",
+      "bought": "&7Куплено: &f{what} &7за &a{price(row.buy)}&7.",
+      "sold": "&7Продано: &f{what} &7за &a{price(row.sell)}&7.",
+      "poor": "&cУ вас недостаточно денег.",
+      "missing": "&cУ вас недостаточно этого предмета.",
+      "nobuy": "&cЗдесь это можно только продать.",
+      "nosell": "&cМагазин это не покупает.",
+      "empty": "&7В магазине пусто."
+    },
+    "tr": {
+      "buy": "&aSol tık: {price(row.buy)} ile satın al",
+      "sell": "&6Sağ tık: {price(row.sell)} karşılığında sat",
+      "money": "&7Paran: &f{price(money(player))}",
+      "bought": "&7Satın alındı: &f{what}&7, fiyat: &a{price(row.buy)}&7.",
+      "sold": "&7Satıldı: &f{what}&7, kazanç: &a{price(row.sell)}&7.",
+      "poor": "&cYeterli paran yok.",
+      "missing": "&cBu eşyadan yeterince yok.",
+      "nobuy": "&cBunu burada yalnızca satabilirsin.",
+      "nosell": "&cMağaza bunu satın almıyor.",
+      "empty": "&7Mağaza boş."
+    },
+    "zh": {
+      "buy": "&a左键：花 {price(row.buy)} 购买",
+      "sell": "&6右键：以 {price(row.sell)} 出售",
+      "money": "&7你有 &f{price(money(player))}",
+      "bought": "&7已花费 &a{price(row.buy)} &7购买 &f{what}&7。",
+      "sold": "&7已出售 &f{what}&7，获得 &a{price(row.sell)}&7。",
+      "poor": "&c你的钱不够。",
+      "missing": "&c你的这种物品不够。",
+      "nobuy": "&c此物品在这里只能出售。",
+      "nosell": "&c商店不收购此物品。",
+      "empty": "&7商店里什么都没有。"
+    },
+    "zh-tw": {
+      "buy": "&a左鍵：花 {price(row.buy)} 購買",
+      "sell": "&6右鍵：以 {price(row.sell)} 賣出",
+      "money": "&7你有 &f{price(money(player))}",
+      "bought": "&7你花了 &a{price(row.buy)} &7購買 &f{what}&7。",
+      "sold": "&7你賣出了 &f{what}&7，獲得 &a{price(row.sell)}&7。",
+      "poor": "&c你的錢不夠。",
+      "missing": "&c這個物品的數量不夠。",
+      "nobuy": "&c這個物品在這裡只能賣出。",
+      "nosell": "&c商店不收購這個物品。",
+      "empty": "&7商店裡沒有任何東西。"
+    }
+  }
+}

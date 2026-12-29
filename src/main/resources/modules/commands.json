@@ -1,0 +1,152 @@
+{
+  "format": 1,
+  "id": "commands",
+  "name": "Custom Commands",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Your own commands: show a text, run console commands, or both.",
+  "icon": "terminal",
+  "category": "Server",
+  "settings": [
+    {
+      "id": "commands",
+      "type": "table",
+      "label": "Your commands",
+      "help": "In texts and console commands, {player.name} is the player and {args} is what they typed after the command.",
+      "columns": [
+        {
+          "id": "name",
+          "type": "word",
+          "label": "Command",
+          "help": "Without /"
+        },
+        {
+          "id": "cooldown",
+          "type": "number",
+          "label": "Seconds until it can be used again",
+          "min": 0,
+          "max": 86400,
+          "default": 0
+        },
+        {
+          "id": "text",
+          "type": "lines",
+          "label": "Text for the player"
+        },
+        {
+          "id": "commands",
+          "type": "commands",
+          "label": "Console commands",
+          "help": "One per line, for example: give {player.name} bread 5"
+        },
+        {
+          "id": "team",
+          "type": "toggle",
+          "label": "Only for the team",
+          "default": false
+        }
+      ],
+      "default": [
+        {
+          "name": "rules",
+          "text": [
+            "&b&lRules",
+            "&71. Be kind to everyone",
+            "&72. No griefing",
+            "&73. No cheats"
+          ],
+          "commands": [],
+          "team": false,
+          "cooldown": 0
+        }
+      ]
+    }
+  ],
+  "permissions": [
+    {
+      "id": "team",
+      "label": "Commands that are only for the team",
+      "who": "team"
+    }
+  ],
+  "commands": [
+    {
+      "name": "{item.name}",
+      "about": "Your own commands",
+      "repeat": "settings.commands",
+      "permission": "use",
+      "who": "everyone",
+      "console": true,
+      "cooldown": "item.cooldown",
+      "args": [
+        {
+          "name": "args",
+          "type": "text",
+          "optional": true
+        }
+      ],
+      "do": [
+        {
+          "fail": "{texts.denied}",
+          "when": "player && item.team && !can(player,'team')"
+        },
+        {
+          "each": "line",
+          "in": "item.text",
+          "do": [
+            {
+              "tell": "{line}"
+            }
+          ]
+        },
+        {
+          "run": "item.commands"
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "denied": "&cYou may not use this command."
+  },
+  "languages": {
+    "de": {
+      "denied": "&cDu darfst diesen Befehl nicht benutzen."
+    },
+    "es": {
+      "denied": "&cNo puedes usar este comando."
+    },
+    "fr": {
+      "denied": "&cVous ne pouvez pas utiliser cette commande."
+    },
+    "it": {
+      "denied": "&cNon puoi usare questo comando."
+    },
+    "ja": {
+      "denied": "&cこのコマンドは使えません。"
+    },
+    "ko": {
+      "denied": "&c이 명령어를 사용할 수 없습니다."
+    },
+    "nl": {
+      "denied": "&cJe mag dit commando niet gebruiken."
+    },
+    "pl": {
+      "denied": "&cNie możesz użyć tej komendy."
+    },
+    "pt": {
+      "denied": "&cVocê não pode usar este comando."
+    },
+    "ru": {
+      "denied": "&cВам нельзя использовать эту команду."
+    },
+    "tr": {
+      "denied": "&cBu komutu kullanamazsın."
+    },
+    "zh-tw": {
+      "denied": "&c你無法使用此指令。"
+    },
+    "zh": {
+      "denied": "&c你无权使用此命令。"
+    }
+  }
+}

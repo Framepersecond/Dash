@@ -559,6 +559,10 @@ public final class Compat {
         return PAPER ? Bukkit.createInventory(null, size, Component.text(title)) : Bukkit.createInventory(null, size, title);
     }
 
+    static Inventory inventory(org.bukkit.inventory.InventoryHolder holder, int size, Component title) {
+        return PAPER ? Bukkit.createInventory(holder, size, title) : Bukkit.createInventory(holder, size, legacy(title));
+    }
+
     static String title(InventoryView view) {
         return PAPER ? view.title().toString() : view.getTitle();
     }

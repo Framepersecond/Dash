@@ -103,7 +103,9 @@ public class PermissionsPage {
             "dash.web.chatmod.read",
             "dash.web.chatmod.write",
             "dash.web.switches.toggle",
-            "dash.web.switches.manage");
+            "dash.web.switches.manage",
+            "dash.web.modules.read",
+            "dash.web.modules.manage");
 
     /** Rights that are always granted and revoked together with the key (the extra nodes mean the same thing). */
     private static final Map<String, List<String>> LINKED = Map.of(
@@ -118,7 +120,7 @@ public class PermissionsPage {
             Map.entry("guardian", "Guardian"), Map.entry("pluginsettings", HtmlTemplate.PLUGIN_WORD + " settings"), Map.entry("tasks", "Scheduled tasks"),
             Map.entry("api", "API access"), Map.entry("mcp", "AI access"),
             Map.entry("restart", "Restarts"), Map.entry("maintenance", "Maintenance mode"), Map.entry("lag", "Lag detective"),
-            Map.entry("chatmod", "Chat moderation"), Map.entry("switches", "Custom switches"), Map.entry("entities", "Entities"));
+            Map.entry("chatmod", "Chat moderation"), Map.entry("switches", "Custom switches"), Map.entry("modules", "Modules"), Map.entry("entities", "Entities"));
 
     private static final Map<String, String> LABELS = Map.ofEntries(
             Map.entry("dash.web.*", "Full access to everything"),
@@ -200,7 +202,9 @@ public class PermissionsPage {
             Map.entry("dash.web.chatmod.read", "See chat moderation, the log and suspicious players"),
             Map.entry("dash.web.chatmod.write", "Change chat rules and settings, warn and mute players"),
             Map.entry("dash.web.switches.toggle", "Use custom switches"),
-            Map.entry("dash.web.switches.manage", "Create and edit custom switches (needs the console right)"));
+            Map.entry("dash.web.switches.manage", "Create and edit custom switches (needs the console right)"),
+            Map.entry("dash.web.modules.read", "See the modules"),
+            Map.entry("dash.web.modules.manage", "Install, test and set up modules"));
 
     /** Role by area overview: every cell says whether the role has all, some or none of the rights of that area (wildcards count). */
     private static String matrix(Map<String, List<String>> rolePermissions, Map<String, Integer> roleValues, List<String> roles, String selectedRole) {

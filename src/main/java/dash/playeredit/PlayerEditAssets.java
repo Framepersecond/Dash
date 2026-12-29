@@ -17,6 +17,8 @@ public final class PlayerEditAssets {
     public static final java.util.List<String> SCRIPTS = java.util.List.of("pe-core.js", "pe-picker.js", "pe-slots.js", "pe-vitals.js", "pe-skin.js");
     public static final String BUNDLE = "pe.js";
     public static final String STYLE = "pe.css";
+    /** The first script alone: other pages use it for the item pictures. */
+    public static final String CORE = "pe-core.js";
     /** The files the {@code asset} endpoint serves. */
     public static final java.util.List<String> FILES = java.util.List.of(STYLE, BUNDLE);
 
@@ -31,7 +33,7 @@ public final class PlayerEditAssets {
 
     /** The file called {@code name}, or null when it is not one of {@link #FILES}. */
     public static synchronized Asset get(String name) {
-        if (name == null || !FILES.contains(name)) {
+        if (name == null || !FILES.contains(name) && !CORE.equals(name)) {
             return null;
         }
         Asset a = LOADED.get(name);

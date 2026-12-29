@@ -1,0 +1,310 @@
+{
+  "format": 1,
+  "id": "vanish",
+  "name": "Vanish",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Become invisible: other players do not see you in the world, in the tab list or in the player count.",
+  "icon": "visibility_off",
+  "category": "Team",
+  "share": true,
+  "settings": [
+    {
+      "id": "silent",
+      "type": "toggle",
+      "label": "Join and leave without a message",
+      "help": "Only while invisible.",
+      "default": true
+    },
+    {
+      "id": "keep",
+      "type": "toggle",
+      "label": "Stay invisible after joining again",
+      "default": true
+    },
+    {
+      "id": "fake",
+      "type": "toggle",
+      "label": "Pretend to leave and join",
+      "help": "Shows a leave message when someone becomes invisible and a join message when they come back.",
+      "default": false
+    },
+    {
+      "id": "reminder",
+      "type": "toggle",
+      "label": "Show a reminder above the hotbar",
+      "default": true
+    }
+  ],
+  "permissions": [
+    {
+      "id": "see",
+      "label": "See invisible players",
+      "who": "team"
+    }
+  ],
+  "commands": [
+    {
+      "name": "vanish",
+      "about": "Become invisible or visible again",
+      "who": "team",
+      "aliases": [
+        "v"
+      ],
+      "do": [
+        {
+          "if": "player.vanished",
+          "then": [
+            {
+              "vanish": "false"
+            },
+            {
+              "remove": "data.player.hidden"
+            },
+            {
+              "tell": "{texts.off}"
+            },
+            {
+              "broadcast": "{texts.fakeJoin}",
+              "when": "settings.fake"
+            }
+          ],
+          "else": [
+            {
+              "broadcast": "{texts.fakeQuit}",
+              "when": "settings.fake"
+            },
+            {
+              "vanish": "true"
+            },
+            {
+              "set": "data.player.hidden",
+              "to": "true"
+            },
+            {
+              "tell": "{texts.on}"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "on": "join",
+      "do": [
+        {
+          "if": "data.player.hidden && settings.keep",
+          "then": [
+            {
+              "vanish": "true"
+            },
+            {
+              "if": "settings.silent",
+              "then": [
+                {
+                  "message": ""
+                },
+                {
+                  "broadcast": "{texts.staffJoin}",
+                  "node": "see"
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "remove": "data.player.hidden"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "on": "quit",
+      "do": [
+        {
+          "if": "data.player.hidden && settings.silent",
+          "then": [
+            {
+              "message": ""
+            },
+            {
+              "broadcast": "{texts.staffQuit}",
+              "node": "see"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "timers": [
+    {
+      "seconds": 2,
+      "for": "players",
+      "do": [
+        {
+          "actionbar": "{texts.reminder}",
+          "when": "player.vanished && settings.reminder"
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "title": "Invisible players",
+      "icon": "visibility_off",
+      "each": "where(online(),'vanished')",
+      "line": "{row.name}",
+      "sub": "{row.world}",
+      "empty": "Nobody is invisible.",
+      "buttons": [
+        {
+          "label": "Make visible",
+          "icon": "visibility",
+          "do": [
+            {
+              "vanish": "false",
+              "for": "row"
+            },
+            {
+              "remove": "dataof(row).hidden"
+            },
+            {
+              "tell": "{texts.off}",
+              "for": "row"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "on": "&7You are now &binvisible&7.",
+    "off": "&7You are &bvisible &7again.",
+    "reminder": "&7You are &binvisible",
+    "staffJoin": "&8[&bVanish&8] &7{player.name} joined invisibly.",
+    "staffQuit": "&8[&bVanish&8] &7{player.name} left invisibly.",
+    "fakeQuit": "&e{player.name} left the game",
+    "fakeJoin": "&e{player.name} joined the game"
+  },
+  "languages": {
+    "de": {
+      "on": "&7Du bist jetzt &bunsichtbar&7.",
+      "off": "&7Du bist wieder &bsichtbar&7.",
+      "reminder": "&7Du bist &bunsichtbar",
+      "staffJoin": "&8[&bVanish&8] &7{player.name} ist unsichtbar beigetreten.",
+      "staffQuit": "&8[&bVanish&8] &7{player.name} hat unsichtbar verlassen.",
+      "fakeQuit": "&e{player.name} hat das Spiel verlassen",
+      "fakeJoin": "&e{player.name} hat das Spiel betreten"
+    },
+    "es": {
+      "on": "&7Ahora eres &binvisible&7.",
+      "off": "&7Vuelves a ser &bvisible&7.",
+      "reminder": "&7Eres &binvisible",
+      "staffJoin": "&8[&bVanish&8] &7{player.name} ha entrado invisible.",
+      "staffQuit": "&8[&bVanish&8] &7{player.name} ha salido invisible.",
+      "fakeQuit": "&e{player.name} ha salido del juego",
+      "fakeJoin": "&e{player.name} se ha unido al juego"
+    },
+    "fr": {
+      "on": "&7Vous êtes maintenant &binvisible&7.",
+      "off": "&7Vous êtes de nouveau &bvisible&7.",
+      "reminder": "&7Vous êtes &binvisible",
+      "staffJoin": "&8[&bVanish&8] &7{player.name} a rejoint en invisible.",
+      "staffQuit": "&8[&bVanish&8] &7{player.name} est parti en invisible.",
+      "fakeQuit": "&e{player.name} a quitté la partie",
+      "fakeJoin": "&e{player.name} a rejoint la partie"
+    },
+    "it": {
+      "on": "&7Ora sei &binvisibile&7.",
+      "off": "&7Sei di nuovo &bvisibile&7.",
+      "reminder": "&7Sei &binvisibile",
+      "staffJoin": "&8[&bVanish&8] &7{player.name} è entrato invisibile.",
+      "staffQuit": "&8[&bVanish&8] &7{player.name} è uscito invisibile.",
+      "fakeQuit": "&e{player.name} è uscito dal gioco",
+      "fakeJoin": "&e{player.name} è entrato nel gioco"
+    },
+    "ja": {
+      "on": "&7&b透明&7になりました。",
+      "off": "&7再び&b見える&7ようになりました。",
+      "reminder": "&7あなたは&b透明です",
+      "staffJoin": "&8[&bVanish&8] &7{player.name}が透明のまま参加しました。",
+      "staffQuit": "&8[&bVanish&8] &7{player.name}が透明のまま退出しました。",
+      "fakeQuit": "&e{player.name}がゲームから退出しました",
+      "fakeJoin": "&e{player.name}がゲームに参加しました"
+    },
+    "ko": {
+      "on": "&7이제 &b투명&7 상태입니다.",
+      "off": "&7다시 &b보이는&7 상태입니다.",
+      "reminder": "&7현재 &b투명 상태입니다",
+      "staffJoin": "&8[&bVanish&8] &7{player.name} 님이 투명 상태로 접속했습니다.",
+      "staffQuit": "&8[&bVanish&8] &7{player.name} 님이 투명 상태로 나갔습니다.",
+      "fakeQuit": "&e{player.name} 님이 게임을 나갔습니다",
+      "fakeJoin": "&e{player.name} 님이 게임에 참여했습니다"
+    },
+    "nl": {
+      "on": "&7Je bent nu &bonzichtbaar&7.",
+      "off": "&7Je bent weer &bzichtbaar&7.",
+      "reminder": "&7Je bent &bonzichtbaar",
+      "staffJoin": "&8[&bVanish&8] &7{player.name} is onzichtbaar gejoind.",
+      "staffQuit": "&8[&bVanish&8] &7{player.name} is onzichtbaar weggegaan.",
+      "fakeQuit": "&e{player.name} heeft het spel verlaten",
+      "fakeJoin": "&e{player.name} doet nu mee"
+    },
+    "pl": {
+      "on": "&7Od teraz &bnikt cię nie widzi&7.",
+      "off": "&7Znów &bwszyscy cię widzą&7.",
+      "reminder": "&7Tryb: &bniewidzialność",
+      "staffJoin": "&8[&bVanish&8] &7{player.name} wchodzi po cichu (niewidzialność).",
+      "staffQuit": "&8[&bVanish&8] &7{player.name} wychodzi po cichu (niewidzialność).",
+      "fakeQuit": "&e{player.name} opuszcza grę",
+      "fakeJoin": "&e{player.name} dołącza do gry"
+    },
+    "pt": {
+      "on": "&7Agora você está &binvisível&7.",
+      "off": "&7Você está &bvisível &7de novo.",
+      "reminder": "&7Você está &binvisível",
+      "staffJoin": "&8[&bVanish&8] &7{player.name} entrou invisível.",
+      "staffQuit": "&8[&bVanish&8] &7{player.name} saiu invisível.",
+      "fakeQuit": "&e{player.name} saiu do jogo",
+      "fakeJoin": "&e{player.name} entrou no jogo"
+    },
+    "ru": {
+      "on": "&7Теперь вы &bневидимы&7.",
+      "off": "&7Вы снова &bвидимы&7.",
+      "reminder": "&7Вы &bневидимы",
+      "staffJoin": "&8[&bVanish&8] &7{player.name} заходит невидимо.",
+      "staffQuit": "&8[&bVanish&8] &7{player.name} выходит невидимо.",
+      "fakeQuit": "&e{player.name} покидает игру",
+      "fakeJoin": "&e{player.name} присоединяется к игре"
+    },
+    "tr": {
+      "on": "&7Artık &bgörünmezsin&7.",
+      "off": "&7Tekrar &bgörünürsün&7.",
+      "reminder": "&7Durumun: &bgörünmez",
+      "staffJoin": "&8[&bVanish&8] &7{player.name} görünmez olarak girdi.",
+      "staffQuit": "&8[&bVanish&8] &7{player.name} görünmez olarak çıktı.",
+      "fakeQuit": "&e{player.name} oyundan ayrıldı",
+      "fakeJoin": "&e{player.name} oyuna katıldı"
+    },
+    "zh-tw": {
+      "on": "&7你現在&b隱形&7了。",
+      "off": "&7你重新&b現身&7了。",
+      "reminder": "&7你目前為&b隱形狀態",
+      "staffJoin": "&8[&bVanish&8] &7{player.name} 已隱形加入。",
+      "staffQuit": "&8[&bVanish&8] &7{player.name} 已隱形離開。",
+      "fakeQuit": "&e{player.name} 離開了遊戲",
+      "fakeJoin": "&e{player.name} 加入了遊戲"
+    },
+    "zh": {
+      "on": "&7你现在&b隐身&7了。",
+      "off": "&7你重新&b可见&7了。",
+      "reminder": "&7你正处于&b隐身状态",
+      "staffJoin": "&8[&bVanish&8] &7{player.name} 已隐身加入。",
+      "staffQuit": "&8[&bVanish&8] &7{player.name} 已隐身退出。",
+      "fakeQuit": "&e{player.name} 退出了游戏",
+      "fakeJoin": "&e{player.name} 加入了游戏"
+    }
+  }
+}

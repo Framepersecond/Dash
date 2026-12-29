@@ -1,0 +1,346 @@
+{
+  "format": 1,
+  "id": "freeze",
+  "name": "Freeze",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Stop a player from moving, for example to talk about a rule.",
+  "icon": "ac_unit",
+  "category": "Team",
+  "settings": [
+    {
+      "id": "keep",
+      "type": "toggle",
+      "label": "Stay frozen after joining again",
+      "default": true
+    },
+    {
+      "id": "screen",
+      "type": "toggle",
+      "label": "Show a title on the screen",
+      "default": true
+    },
+    {
+      "id": "commands",
+      "type": "commands",
+      "label": "Console commands when a frozen player leaves",
+      "help": "For example: tempban {player.name} 1d Left while frozen",
+      "default": []
+    }
+  ],
+  "permissions": [
+    {
+      "id": "exempt",
+      "label": "Cannot be frozen",
+      "who": "nobody"
+    }
+  ],
+  "commands": [
+    {
+      "name": "freeze",
+      "about": "Freeze a player or let them move again",
+      "args": [
+        {
+          "name": "target",
+          "type": "player"
+        }
+      ],
+      "who": "team",
+      "console": true,
+      "do": [
+        {
+          "fail": "{texts.self}",
+          "when": "player && player.id == target.id"
+        },
+        {
+          "fail": "{texts.exempt}",
+          "when": "can(target,'exempt')"
+        },
+        {
+          "if": "target.frozen",
+          "then": [
+            {
+              "freeze": "false",
+              "for": "target"
+            },
+            {
+              "remove": "dataof(target).frozen"
+            },
+            {
+              "tell": "{texts.free}",
+              "for": "target"
+            },
+            {
+              "tell": "{texts.undone}"
+            }
+          ],
+          "else": [
+            {
+              "freeze": "true",
+              "for": "target"
+            },
+            {
+              "set": "dataof(target).frozen",
+              "to": "true"
+            },
+            {
+              "tell": "{texts.frozen}",
+              "for": "target"
+            },
+            {
+              "title": "{texts.title}",
+              "subtitle": "{texts.subtitle}",
+              "for": "target",
+              "seconds": "5",
+              "when": "settings.screen"
+            },
+            {
+              "tell": "{texts.done}"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "on": "join",
+      "do": [
+        {
+          "if": "data.player.frozen",
+          "then": [
+            {
+              "freeze": "true"
+            },
+            {
+              "tell": "{texts.frozen}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "on": "quit",
+      "do": [
+        {
+          "if": "data.player.frozen",
+          "then": [
+            {
+              "broadcast": "{texts.left}",
+              "node": "freeze"
+            },
+            {
+              "run": "settings.commands"
+            },
+            {
+              "remove": "data.player.frozen",
+              "when": "!settings.keep"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "timers": [
+    {
+      "seconds": 2,
+      "for": "players",
+      "do": [
+        {
+          "actionbar": "{texts.title}&8: {texts.subtitle}",
+          "when": "player.frozen"
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "title": "Frozen players",
+      "icon": "ac_unit",
+      "each": "where(data.all,'data.frozen')",
+      "line": "{row.name}",
+      "sub": "{player(row.name) ? player(row.name).world : \"offline\"}",
+      "empty": "Nobody is frozen.",
+      "buttons": [
+        {
+          "label": "Let them move",
+          "icon": "directions_walk",
+          "do": [
+            {
+              "remove": "dataof(row.id).frozen"
+            },
+            {
+              "if": "player(row.name)",
+              "then": [
+                {
+                  "freeze": "false",
+                  "for": "player(row.name)"
+                },
+                {
+                  "tell": "{texts.free}",
+                  "for": "player(row.name)"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "frozen": "&bYou were frozen by the team. &7Please stay and read the chat.",
+    "title": "&bFrozen",
+    "subtitle": "&7Please read the chat",
+    "free": "&aYou can move again.",
+    "done": "&b{target.name} &7is frozen.",
+    "undone": "&b{target.name} &7can move again.",
+    "self": "&cYou cannot freeze yourself.",
+    "exempt": "&c{target.name} cannot be frozen.",
+    "left": "&c{player.name} left while frozen."
+  },
+  "languages": {
+    "de": {
+      "frozen": "&bDas Team hat dich eingefroren. &7Bitte bleib da und lies den Chat.",
+      "title": "&bEingefroren",
+      "subtitle": "&7Bitte lies den Chat",
+      "free": "&aDu kannst dich wieder bewegen.",
+      "done": "&b{target.name} &7ist eingefroren.",
+      "undone": "&b{target.name} &7kann sich wieder bewegen.",
+      "self": "&cDu kannst dich nicht selbst einfrieren.",
+      "exempt": "&c{target.name} kann nicht eingefroren werden.",
+      "left": "&c{player.name} hat den Server eingefroren verlassen."
+    },
+    "es": {
+      "frozen": "&bEl Team te ha congelado. &7Quédate y lee el chat.",
+      "title": "&bCongelado",
+      "subtitle": "&7Lee el chat, por favor",
+      "free": "&aYa puedes moverte.",
+      "done": "&b{target.name} &7está congelado.",
+      "undone": "&b{target.name} &7puede moverse de nuevo.",
+      "self": "&cNo puedes congelarte a ti mismo.",
+      "exempt": "&cNo se puede congelar a {target.name}.",
+      "left": "&c{player.name} ha salido estando congelado."
+    },
+    "fr": {
+      "frozen": "&bLa Team vous a gelé. &7Restez là et lisez le chat.",
+      "title": "&bGelé",
+      "subtitle": "&7Veuillez lire le chat",
+      "free": "&aVous pouvez de nouveau bouger.",
+      "done": "&b{target.name} &7est gelé.",
+      "undone": "&b{target.name} &7peut de nouveau bouger.",
+      "self": "&cVous ne pouvez pas vous geler vous-même.",
+      "exempt": "&c{target.name} ne peut pas être gelé.",
+      "left": "&c{player.name} est parti en étant gelé."
+    },
+    "it": {
+      "frozen": "&bLo staff ti ha congelato. &7Resta qui e leggi la chat.",
+      "title": "&bCongelato",
+      "subtitle": "&7Leggi la chat",
+      "free": "&aPuoi di nuovo muoverti.",
+      "done": "&b{target.name} &7è congelato.",
+      "undone": "&b{target.name} &7può di nuovo muoversi.",
+      "self": "&cNon puoi congelare te stesso.",
+      "exempt": "&c{target.name} non può essere congelato.",
+      "left": "&c{player.name} è uscito mentre era congelato."
+    },
+    "ja": {
+      "frozen": "&bチームによって固定されました。&7そのままチャットを読んでください。",
+      "title": "&b固定中",
+      "subtitle": "&7チャットを読んでください",
+      "free": "&aまた動けるようになりました。",
+      "done": "&b{target.name} &7を固定しました。",
+      "undone": "&b{target.name} &7はまた動けるようになりました。",
+      "self": "&c自分を固定することはできません。",
+      "exempt": "&c{target.name}は固定できません。",
+      "left": "&c{player.name}が固定中に退出しました。"
+    },
+    "ko": {
+      "frozen": "&b팀이 당신을 얼렸습니다. &7나가지 말고 채팅을 읽어 주세요.",
+      "title": "&b얼림",
+      "subtitle": "&7채팅을 읽어 주세요",
+      "free": "&a다시 움직일 수 있습니다.",
+      "done": "&b{target.name} &7님을 얼렸습니다.",
+      "undone": "&b{target.name} &7님이 다시 움직일 수 있습니다.",
+      "self": "&c자신은 얼릴 수 없습니다.",
+      "exempt": "&c{target.name} 님은 얼릴 수 없습니다.",
+      "left": "&c{player.name} 님이 얼린 상태에서 나갔습니다."
+    },
+    "nl": {
+      "frozen": "&bJe bent bevroren door de staff. &7Blijf hier en lees de chat.",
+      "title": "&bBevroren",
+      "subtitle": "&7Lees de chat",
+      "free": "&aJe kunt weer bewegen.",
+      "done": "&b{target.name} &7is bevroren.",
+      "undone": "&b{target.name} &7kan weer bewegen.",
+      "self": "&cJe kunt jezelf niet bevriezen.",
+      "exempt": "&c{target.name} kan niet bevroren worden.",
+      "left": "&c{player.name} ging weg terwijl die bevroren was."
+    },
+    "pl": {
+      "frozen": "&bAdministracja cię zamroziła. &7Zostań i czytaj czat.",
+      "title": "&bZamrożenie",
+      "subtitle": "&7Przeczytaj czat",
+      "free": "&aMożesz się znów ruszać.",
+      "done": "&b{target.name}&7: zamrożono.",
+      "undone": "&b{target.name} &7może się znów ruszać.",
+      "self": "&cNie możesz zamrozić siebie.",
+      "exempt": "&cNie można zamrozić gracza {target.name}.",
+      "left": "&c{player.name} wychodzi podczas zamrożenia."
+    },
+    "pt": {
+      "frozen": "&bA equipe congelou você. &7Fique no servidor e leia o chat.",
+      "title": "&bCongelamento",
+      "subtitle": "&7Leia o chat",
+      "free": "&aVocê pode se mover de novo.",
+      "done": "&7Congelamento ativado para &b{target.name}",
+      "undone": "&b{target.name} &7pode se mover de novo.",
+      "self": "&cVocê não pode congelar a si.",
+      "exempt": "&cNão é possível congelar {target.name}.",
+      "left": "&c{player.name} saiu durante o congelamento."
+    },
+    "ru": {
+      "frozen": "&bКоманда сервера заморозила вас. &7Не выходите и читайте чат.",
+      "title": "&bЗаморозка",
+      "subtitle": "&7Прочитайте чат",
+      "free": "&aВы снова можете двигаться.",
+      "done": "&7Заморозка включена для &b{target.name}",
+      "undone": "&b{target.name} &7снова может двигаться.",
+      "self": "&cНельзя заморозить себя.",
+      "exempt": "&cИгрока {target.name} нельзя заморозить.",
+      "left": "&c{player.name} покидает игру во время заморозки."
+    },
+    "tr": {
+      "frozen": "&bEkip seni dondurdu. &7Lütfen çıkma ve sohbeti oku.",
+      "title": "&bDonduruldun",
+      "subtitle": "&7Lütfen sohbeti oku",
+      "free": "&aTekrar hareket edebilirsin.",
+      "done": "&b{target.name} &7donduruldu.",
+      "undone": "&b{target.name} &7tekrar hareket edebilir.",
+      "self": "&cKendini donduramazsın.",
+      "exempt": "&c{target.name} dondurulamaz.",
+      "left": "&c{player.name} donmuşken çıktı."
+    },
+    "zh-tw": {
+      "frozen": "&b你已被團隊凍結。&7請留在遊戲中並查看聊天。",
+      "title": "&b已凍結",
+      "subtitle": "&7請查看聊天",
+      "free": "&a你可以再次移動了。",
+      "done": "&b{target.name} &7已被凍結。",
+      "undone": "&b{target.name} &7可以再次移動了。",
+      "self": "&c你不能凍結自己。",
+      "exempt": "&c{target.name} 無法被凍結。",
+      "left": "&c{player.name} 在凍結期間離開了。"
+    },
+    "zh": {
+      "frozen": "&b你已被团队冻结。&7请留在游戏中并查看聊天。",
+      "title": "&b已冻结",
+      "subtitle": "&7请查看聊天",
+      "free": "&a你又可以移动了。",
+      "done": "&b{target.name} &7已被冻结。",
+      "undone": "&b{target.name} &7又可以移动了。",
+      "self": "&c你不能冻结自己。",
+      "exempt": "&c{target.name} 无法被冻结。",
+      "left": "&c{player.name} 在冻结期间退出了。"
+    }
+  }
+}

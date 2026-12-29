@@ -19,7 +19,7 @@ public final class ApiCommandDenyList {
     private static final Set<String> DENIED_ROOTS = Set.of(
             "stop", "restart", "end", "shutdown", "reload", "rl", "save-off", "op", "deop",
             "ban-ip", "banip", "pardon-ip", "unbanip", "ipban",
-            "plugman", "plugmanx", "lp", "luckperms", "perms", "pex", "permissions", "groupmanager", "manuadd", "manudel",
+            "plugman", "plugmanx", "lp", "luckperms", "perm", "permission", "perms", "pex", "permissions", "groupmanager", "manuadd", "manudel",
             "dash", "rcon", "function", "attachdebugger");
 
     private ApiCommandDenyList() {

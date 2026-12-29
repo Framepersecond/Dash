@@ -1,0 +1,135 @@
+{
+  "format": 1,
+  "id": "menu",
+  "name": "Server Menu",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "One menu for everything: players click on a picture instead of learning commands.",
+  "icon": "grid_view",
+  "category": "Server",
+  "settings": [
+    {
+      "id": "title",
+      "type": "text",
+      "label": "Title",
+      "default": "&8Menu"
+    },
+    {
+      "id": "buttons",
+      "type": "table",
+      "label": "Buttons",
+      "help": "A button is hidden while its command does not exist.",
+      "columns": [
+        {
+          "id": "item",
+          "type": "text",
+          "label": "Picture",
+          "pick": "item"
+        },
+        {
+          "id": "name",
+          "type": "text",
+          "label": "Name"
+        },
+        {
+          "id": "lines",
+          "type": "lines",
+          "label": "Text below"
+        },
+        {
+          "id": "command",
+          "type": "text",
+          "label": "Command the player runs",
+          "help": "For example: spawn",
+          "pick": "command"
+        }
+      ],
+      "default": [
+        {
+          "item": "compass",
+          "name": "&a&lSpawn",
+          "lines": [
+            "&7/spawn"
+          ],
+          "command": "spawn"
+        },
+        {
+          "item": "red_bed",
+          "name": "&c&lHomes",
+          "lines": [
+            "&7/homes"
+          ],
+          "command": "homes"
+        },
+        {
+          "item": "ender_pearl",
+          "name": "&5&lWarps",
+          "lines": [
+            "&7/warps"
+          ],
+          "command": "warps"
+        },
+        {
+          "item": "emerald",
+          "name": "&2&lShop",
+          "lines": [
+            "&7/shop"
+          ],
+          "command": "shop"
+        },
+        {
+          "item": "chest",
+          "name": "&6&lKits",
+          "lines": [
+            "&7/kits"
+          ],
+          "command": "kits"
+        },
+        {
+          "item": "clock",
+          "name": "&e&lDaily",
+          "lines": [
+            "&7/daily"
+          ],
+          "command": "daily"
+        },
+        {
+          "item": "gold_ingot",
+          "name": "&6&lMoney",
+          "lines": [
+            "&7{player.balance}"
+          ],
+          "command": "balance"
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "name": "menu",
+      "about": "Open the menu",
+      "do": [
+        {
+          "menu": "{settings.title}",
+          "items": [
+            {
+              "each": "row",
+              "in": "settings.buttons",
+              "when": "trim(row.item) && (!row.command || command(row.command))",
+              "item": "row.item",
+              "name": "{row.name}",
+              "lore": "{join(row.lines, '\n')}",
+              "close": true,
+              "do": [
+                {
+                  "perform": "{row.command}",
+                  "when": "row.command"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

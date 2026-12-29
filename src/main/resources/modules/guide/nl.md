@@ -1,0 +1,121 @@
+# Dash-modules bouwen
+
+Een module is één JSON-bestand. Er zit geen programmacode in: je zet kant-en-klare stappen bij elkaar en Dash voert ze uit. Hetzelfde bestand werkt op Paper, NeoForge en Fabric.
+
+1. Open in Dash **Modules** en download het voorbeeldbestand.
+2. Pas het aan met een willekeurige teksteditor.
+3. Voeg het toe onder **Je eigen modules**. Dash controleert het bestand en vertelt je wat er mis is en waar.
+4. Druk op **Eerst alleen uitproberen** en voer je eigen spelersnaam in. Alleen jij merkt de module, hij gebruikt aparte gegevens en consolecommando's worden alleen in het logboek geschreven. Werkt alles, druk dan op **Voor iedereen aanzetten**.
+
+Voeg het nieuwe bestand opnieuw toe om een module te wijzigen. Instellingen en gegevens blijven.
+
+## Het bestand
+
+| Sleutel | Betekenis |
+| --- | --- |
+| `format` | Altijd `1`. |
+| `id` | Korte naam, bijvoorbeeld `lucky-coin`: a-z, 0-9 en `-`. Hij verandert nooit. |
+| `name`, `version`, `author`, `about` | Wordt in Dash getoond. |
+| `icon` | Een naam uit Material Symbols van Google, bijvoorbeeld `redeem`. |
+| `category` | `Team`, `Teleport`, `Players`, `Server`, `Fun` of `Other`. |
+| `settings` | Wat beheerders in Dash kunnen wijzigen. |
+| `permissions` | Extra rechten: `{"id": "others", "label": "Use it for others", "who": "team"}`. |
+| `commands`, `events`, `timers` | Wanneer er iets gebeurt. |
+| `lists` | Lijsten op de pagina van de module, met knoppen. |
+| `texts`, `languages` | Teksten voor spelers en hun vertalingen. |
+| `page` | Optioneel: je eigen HTML-pagina. |
+| `share` | `true`: admins kunnen `data.player` op alle servers van één NeoDash gelijk houden. |
+
+De sleutel `"//"` kan overal een opmerking bevatten.
+
+## Instellingen
+
+`{"id": "max", "type": "number", "label": "Homes per player", "help": "...", "default": 3, "min": 1, "max": 100}`
+
+Soorten: `text` (één regel met kleuren en waarden), `lines` (meerdere), `number`, `toggle`, `choice` (met `options`), `word`, `words` (gewone tekst zonder waarden), `commands` (consolecommando's, alleen voor de stap `run`) en `table` (rijen, met `columns`). Met `"pick": "items"` (of `item`, `sound`, `worlds`) kiezen admins uit plaatjes of namen in plaats van te typen.
+
+## Commando's, gebeurtenissen en timers
+
+```json
+{ "name": "heal", "aliases": ["h"], "about": "Fill up all hearts", "who": "team", "cooldown": "60",
+  "args": [{ "name": "target", "type": "player", "optional": true }],
+  "do": [{ "heal": true, "for": "either(target, player)" }] }
+```
+
+* `who`: `everyone`, `team` (operators) of `nobody`. Beheerders kunnen het wijzigen. Rechtenplugins kunnen `dash.module.<id>.<command>` gebruiken.
+* Soorten van `args`: `word`, `number`, `player`, `account` (een speler met geld, online of niet) en `text` voor alles wat volgt. `suggest` is een formule met een lijst.
+* `console: true` staat het commando toe in de console. Daar is `player` leeg.
+* `cooldown` is een formule met seconden. Het recht `nowait` slaat het wachten over.
+
+`{"on": "join", "do": [...]}`. Gebeurtenissen en hun waarden:
+
+| Gebeurtenis | Waarden |
+| --- | --- |
+| `start`, `stop` | De module wordt in- of uitgeschakeld. |
+| `join` | `event.first`. De stap `message` wijzigt het bericht bij binnenkomst. |
+| `quit`, `death` | `event.place`, `event.killer` en `event.text` bij een dood. `message` wijzigt het bericht. |
+| `chat` | `event.message`. Gebruik `format` voor het uiterlijk of `cancel` om het te stoppen. |
+| `respawn` | `event.bed` |
+| `teleport` | `event.from`, `event.to` |
+| `bed`, `sneak` | `event.sneaking` |
+
+`{"seconds": 10, "for": "players", "do": [...]}` draait voor elke speler, met `"for": "server"` één keer.
+
+## Stappen
+
+Elke stap kan `"when": "formula"` hebben. Stappen voor spelers werken op de speler die ze startte, of op `"for": "formula"`.
+
+| Stap | Wat hij doet |
+| --- | --- |
+| `{"tell": "text"}` | Bericht aan de speler. |
+| `{"fail": "text"}` | Bericht, daarna het einde. |
+| `{"broadcast": "text", "node": "use"}` | Bericht aan iedereen, of alleen aan wie een recht heeft. |
+| `{"if": "formula", "then": [...], "else": [...]}` | Een beslissing. |
+| `{"each": "name", "in": "list", "do": [...]}` | Herhalen voor elke waarde. |
+| `{"let": "name", "be": "formula"}` | Een waarde onthouden voor deze uitvoering. |
+| `{"set": "data.player.points", "to": "5"}` | Een waarde opslaan. `add` (met `by`) telt op, `remove` verwijdert. |
+| `{"wait": "3"}`, `{"stop": true}` | Een paar seconden wachten, of hier stoppen. |
+| `{"command": "give {player.name} bread"}` | Consolecommando. Het eerste woord staat vast; commando's zoals `op` of `stop` zijn niet toegestaan. |
+| `{"run": "settings.commands"}` | Consolecommando's uit een instelling. |
+| `{"teleport": "place", "who": "player", "warmup": "3", "warmupText": "...", "movedText": "..."}` | Teleporteren naar een plek of een speler. |
+| `{"spread": "5000", "min": "500", "world": "'world'"}` | Teleporteren naar een willekeurige veilige plek. |
+| `heal`, `feed`, `fly`, `god`, `freeze`, `vanish` | Aan of uit met een formule: `{"fly": "true"}`. |
+| `{"speed": "3"}`, `{"mode": "adventure"}` | Snelheid van 1 tot 10, spelmodus. |
+| `{"give": "'diamond_sword 1 sharpness:2 name:My_Sword'"}` | Eén voorwerp of een lijst. |
+| `{"effect": "minecraft:speed", "seconds": "30", "level": "2"}` | Drankeffect. |
+| `{"title": "text", "subtitle": "text", "seconds": "3"}`, `{"actionbar": "text"}` | Tekst op het scherm. |
+| `{"sound": "entity.player.levelup", "volume": "1", "pitch": "1"}` | Geluid. |
+| `{"sidebar": "title", "lines": "settings.lines"}`, `{"sidebar": false}` | Bord aan de rechterkant. |
+| `{"tablist": "text above", "footer": "text below"}`, `{"tabname": "text"}` | Spelerslijst. |
+| `{"open": "workbench"}` | Ook `enderchest` en `trash`. |
+| `{"menu": "title", "items": [{"item": "'diamond'", "name": "text", "lore": "text", "do": [...]}]}` | Een menu om op te klikken. Een knop kan ook `"each": "row", "in": "settings.goods"` (één knop per item), `"slot": "5"`, `"when"` en `"close": true` hebben. `click` is left, right of shift. |
+| `{"earn": "100"}`, `{"charge": "50", "else": [...]}` | Geld. Is er niet genoeg, dan wordt `else` uitgevoerd en stopt de uitvoering. |
+| `{"take": "'diamond 3'", "else": [...]}` | Neemt items af, op dezelfde manier. |
+| `{"perform": "spawn"}` | De speler voert een commando uit, met zijn eigen rechten. |
+| `{"kick": "text"}`, `{"skipnight": true}`, `{"log": "text"}` | Kicken, de nacht overslaan, in het logboek van de module schrijven. |
+
+## Teksten en formules
+
+Teksten kunnen kleuren (`&a`, `&#ff8800`), waarden (`{player.name}`) en links bevatten: `[[Click me|/spawn]]`. Schrijf `{{` voor een accolade. Wat spelers typen wordt altijd als gewone tekst ingevoegd.
+
+Formules kennen `+ - * / %`, `== != < <= > >=`, `&& || !`, `a ? b : c`, `'text'`, `[lists]`, `a.b` en `a[b]`.
+
+| Naam | Bevat |
+| --- | --- |
+| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance` |
+| `settings`, `texts` | Je instellingen en teksten. |
+| `data.player`, `data.server`, `data.all` | Opgeslagen waarden: van de speler, van de server en van iedereen (rijen met `id`, `name` en `data`). |
+| `session.player`, `session.server` | Waarden tot de speler vertrekt of de module stopt. |
+| `server` | `online max tps world worlds time night bank` |
+
+Functies: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command`
+
+Voorbeelden: `where(online(), 'sleeping')`, `can(player, 'others')`, `dataof(target).points`, `time(90)` geeft `1m 30s`, `top(data.all, 'data.points', 10)`.
+
+## Je eigen pagina
+
+`page` is een volledige HTML-pagina met een eigen uiterlijk. Hij draait in een afgesloten frame: geen toegang tot Dash, geen cookies en geen netwerk. Het object `dashModule` bevat `name`, `version`, `state`, `settings` en `data` (de waarden in `data.server`).
+
+## Grenzen
+
+Een uitvoering eindigt na 10.000 stappen of 100 ms (wachten telt niet mee). Na 20 fouten in een minuut schakelt Dash de module uit en toont waarom.

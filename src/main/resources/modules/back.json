@@ -1,0 +1,308 @@
+{
+  "format": 1,
+  "id": "back",
+  "name": "Back & Random Teleport",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Return to the last place, or explore a random one.",
+  "icon": "undo",
+  "category": "Teleport",
+  "settings": [
+    {
+      "id": "radius",
+      "type": "number",
+      "label": "Farthest random place in blocks",
+      "help": "Counted from the middle of the world border.",
+      "min": 100,
+      "max": 1000000,
+      "default": 5000
+    },
+    {
+      "id": "min",
+      "type": "number",
+      "label": "Closest random place in blocks",
+      "min": 0,
+      "max": 1000000,
+      "default": 500
+    },
+    {
+      "id": "worlds",
+      "type": "words",
+      "label": "Worlds with random teleport",
+      "default": [
+        "world"
+      ],
+      "pick": "worlds",
+      "help": "Nothing selected: all worlds except the Nether."
+    },
+    {
+      "id": "death",
+      "type": "toggle",
+      "label": "/back returns to the place of death",
+      "default": true
+    },
+    {
+      "id": "warmup",
+      "type": "number",
+      "label": "Seconds to stand still before the teleport",
+      "min": 0,
+      "max": 60,
+      "default": 3
+    },
+    {
+      "id": "cooldown",
+      "type": "number",
+      "label": "Seconds between two /back",
+      "min": 0,
+      "max": 86400,
+      "default": 0
+    },
+    {
+      "id": "rtpCooldown",
+      "type": "number",
+      "label": "Seconds between two /rtp",
+      "min": 0,
+      "max": 86400,
+      "default": 300
+    }
+  ],
+  "permissions": [
+    {
+      "id": "nowait",
+      "label": "No waiting time and no cooldown",
+      "who": "team"
+    }
+  ],
+  "commands": [
+    {
+      "name": "back",
+      "about": "Return to the last place",
+      "cooldown": "settings.cooldown",
+      "do": [
+        {
+          "fail": "{texts.none}",
+          "when": "!data.player.last"
+        },
+        {
+          "teleport": "data.player.last",
+          "warmup": "settings.warmup",
+          "warmupText": "{texts.wait}",
+          "movedText": "{texts.moved}"
+        }
+      ]
+    },
+    {
+      "name": "rtp",
+      "about": "Go to a random place",
+      "aliases": [
+        "wild"
+      ],
+      "do": [
+        {
+          "fail": "{texts.world}",
+          "when": "count(settings.worlds) && !has(settings.worlds, player.world)"
+        },
+        {
+          "let": "free",
+          "be": "can(player,'nowait')"
+        },
+        {
+          "fail": "{texts.later}",
+          "when": "session.player.rtp > now() && !free"
+        },
+        {
+          "if": "settings.warmup && !free",
+          "then": [
+            {
+              "let": "from",
+              "be": "player.place"
+            },
+            {
+              "tell": "{texts.wait}"
+            },
+            {
+              "wait": "settings.warmup"
+            },
+            {
+              "fail": "{texts.moved}",
+              "when": "distance(from, player.place) > 1"
+            }
+          ]
+        },
+        {
+          "set": "session.player.rtp",
+          "to": "now() + settings.rtpCooldown"
+        },
+        {
+          "tell": "{texts.search}"
+        },
+        {
+          "spread": "settings.radius",
+          "min": "min(settings.min, settings.radius)"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "on": "death",
+      "do": [
+        {
+          "if": "settings.death",
+          "then": [
+            {
+              "set": "data.player.last",
+              "to": "event.place"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "on": "respawn",
+      "do": [
+        {
+          "tell": "{texts.death}",
+          "when": "settings.death && can(player,'back')"
+        }
+      ]
+    },
+    {
+      "on": "teleport",
+      "do": [
+        {
+          "set": "data.player.last",
+          "to": "event.from"
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "wait": "&7Teleporting in &b{settings.warmup}s&7. Please stand still.",
+    "moved": "&cYou moved. The teleport was cancelled.",
+    "none": "&cThere is no place to return to.",
+    "death": "&7Use [[&b/back|/back]] &7to return to where you died.",
+    "search": "&7Looking for a random place...",
+    "world": "&cRandom teleport is off in this world.",
+    "later": "&cPlease wait {time(session.player.rtp - now())} more."
+  },
+  "languages": {
+    "de": {
+      "wait": "&7Teleport in &b{settings.warmup}s&7. Bitte stehen bleiben.",
+      "moved": "&cDu hast dich bewegt. Der Teleport wurde abgebrochen.",
+      "none": "&cEs gibt keinen Ort, zu dem du zurück kannst.",
+      "death": "&7Mit [[&b/back|/back]] &7kommst du dorthin zurück, wo du gestorben bist.",
+      "search": "&7Ein zufälliger Ort wird gesucht ...",
+      "world": "&cZufälliger Teleport ist in dieser Welt aus.",
+      "later": "&cBitte warte noch {time(session.player.rtp - now())}."
+    },
+    "es": {
+      "wait": "&7Teletransporte en &b{settings.warmup}s&7. No te muevas.",
+      "moved": "&cTe has movido. Se ha cancelado el teletransporte.",
+      "none": "&cNo hay ningún lugar al que volver.",
+      "death": "&7Usa [[&b/back|/back]] &7para volver a donde moriste.",
+      "search": "&7Buscando un lugar al azar...",
+      "world": "&cEl teletransporte aleatorio está desactivado en este mundo.",
+      "later": "&cEspera {time(session.player.rtp - now())} más."
+    },
+    "fr": {
+      "wait": "&7Téléportation dans &b{settings.warmup}s&7. Ne bougez pas.",
+      "moved": "&cVous avez bougé. La téléportation est annulée.",
+      "none": "&cIl n'y a aucun lieu où retourner.",
+      "death": "&7Utilisez [[&b/back|/back]] &7pour retourner où vous êtes mort.",
+      "search": "&7Recherche d'un lieu au hasard...",
+      "world": "&cLa téléportation aléatoire est désactivée dans ce monde.",
+      "later": "&cVeuillez attendre encore {time(session.player.rtp - now())}."
+    },
+    "it": {
+      "wait": "&7Teletrasporto tra &b{settings.warmup}s&7. Resta fermo.",
+      "moved": "&cTi sei mosso. Teletrasporto annullato.",
+      "none": "&cNon c'è nessun posto a cui tornare.",
+      "death": "&7Usa [[&b/back|/back]] &7per tornare dove sei morto.",
+      "search": "&7Cerco un luogo casuale...",
+      "world": "&cIl teletrasporto casuale è disattivato in questo mondo.",
+      "later": "&cAspetta ancora {time(session.player.rtp - now())}."
+    },
+    "ja": {
+      "wait": "&7テレポートまで &b{settings.warmup}秒&7です。動かないでください。",
+      "moved": "&c移動したため、テレポートをキャンセルしました。",
+      "none": "&c戻れる場所がありません。",
+      "death": "&7[[&b/back|/back]] &7で死亡した場所に戻れます。",
+      "search": "&7ランダムな場所を探しています...",
+      "world": "&cこのワールドではランダムテレポートは使えません。",
+      "later": "&cあと {time(session.player.rtp - now())} お待ちください。"
+    },
+    "ko": {
+      "wait": "&7순간이동까지 &b{settings.warmup}초&7 남았습니다. 움직이지 마세요.",
+      "moved": "&c움직여서 순간이동이 취소되었습니다.",
+      "none": "&c돌아갈 곳이 없습니다.",
+      "death": "&7[[&b/back|/back]] &7명령어로 사망한 곳에 돌아갈 수 있습니다.",
+      "search": "&7무작위 장소를 찾는 중...",
+      "world": "&c이 월드에서는 무작위 순간이동을 사용할 수 없습니다.",
+      "later": "&c{time(session.player.rtp - now())} 더 기다려 주세요."
+    },
+    "nl": {
+      "wait": "&7Teleporteren over &b{settings.warmup}s&7. Blijf stilstaan.",
+      "moved": "&cJe bewoog. Het teleporteren is geannuleerd.",
+      "none": "&cEr is geen plek om naar terug te gaan.",
+      "death": "&7Gebruik [[&b/back|/back]] &7om terug te gaan naar waar je doodging.",
+      "search": "&7Een willekeurige plek zoeken...",
+      "world": "&cWillekeurig teleporteren staat uit in deze wereld.",
+      "later": "&cWacht nog {time(session.player.rtp - now())}."
+    },
+    "pl": {
+      "wait": "&7Teleport za &b{settings.warmup}s&7. Stój w miejscu.",
+      "moved": "&cRuch wykryty. Teleport anulowany.",
+      "none": "&cNie ma miejsca, do którego można wrócić.",
+      "death": "&7Użyj [[&b/back|/back]]&7, aby wrócić tam, gdzie nastąpiła śmierć.",
+      "search": "&7Szukanie losowego miejsca...",
+      "world": "&cLosowy teleport jest wyłączony w tym świecie.",
+      "later": "&cPoczekaj jeszcze {time(session.player.rtp - now())}."
+    },
+    "pt": {
+      "wait": "&7Teleportando em &b{settings.warmup}s&7. Fique parado.",
+      "moved": "&cVocê se moveu. O teleporte foi cancelado.",
+      "none": "&cNão há lugar para voltar.",
+      "death": "&7Use [[&b/back|/back]] &7para voltar ao local onde você morreu.",
+      "search": "&7Procurando um lugar aleatório...",
+      "world": "&cO teleporte aleatório está desativado neste mundo.",
+      "later": "&cAguarde mais {time(session.player.rtp - now())}."
+    },
+    "ru": {
+      "wait": "&7Телепортация через &b{settings.warmup} с&7. Стойте на месте.",
+      "moved": "&cВы сдвинулись. Телепортация отменена.",
+      "none": "&cНекуда возвращаться.",
+      "death": "&7Введите [[&b/back|/back]]&7, чтобы вернуться на место смерти.",
+      "search": "&7Ищем случайное место...",
+      "world": "&cСлучайная телепортация в этом мире выключена.",
+      "later": "&cПодождите ещё {time(session.player.rtp - now())}."
+    },
+    "tr": {
+      "wait": "&7Işınlanmaya &b{settings.warmup}sn&7 kaldı. Lütfen kıpırdama.",
+      "moved": "&cKıpırdadın. Işınlanma iptal edildi.",
+      "none": "&cDönülecek bir yer yok.",
+      "death": "&7Öldüğün yere dönmek için [[&b/back|/back]] &7kullan.",
+      "search": "&7Rastgele bir yer aranıyor...",
+      "world": "&cBu dünyada rastgele ışınlanma kapalı.",
+      "later": "&cLütfen {time(session.player.rtp - now())} daha bekle."
+    },
+    "zh-tw": {
+      "wait": "&7將在 &b{settings.warmup}秒&7 後傳送，請站著不要動。",
+      "moved": "&c你移動了，傳送已取消。",
+      "none": "&c沒有可返回的位置。",
+      "death": "&7使用 [[&b/back|/back]] &7返回死亡地點。",
+      "search": "&7正在尋找隨機地點...",
+      "world": "&c此世界已停用隨機傳送。",
+      "later": "&c請再等待 {time(session.player.rtp - now())}。"
+    },
+    "zh": {
+      "wait": "&7将在 &b{settings.warmup}秒&7 后传送，请站着别动。",
+      "moved": "&c你移动了，传送已取消。",
+      "none": "&c没有可返回的位置。",
+      "death": "&7使用 [[&b/back|/back]] &7返回死亡地点。",
+      "search": "&7正在寻找随机地点...",
+      "world": "&c此世界已禁用随机传送。",
+      "later": "&c请再等待 {time(session.player.rtp - now())}。"
+    }
+  }
+}

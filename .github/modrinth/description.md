@@ -1,62 +1,67 @@
 <div align="center">
 
-# Your Minecraft server, in your browser
+![Dash. A calm place to run your Minecraft server. A quiet landscape of blocks with a sun, water, a tree and raked sand.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/banner-dark.png)
 
-**Console, players, files, backups and plugins in one self-hosted panel.**
-For Paper, Purpur, Spigot, CraftBukkit, Fabric and NeoForge. Minecraft 1.21 to 26.4.1.
+**Console, players, files, backups and 23 modules, in your browser.**
 
-<picture>
-  <source media="(max-width: 560px)" srcset="https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/dashboard-phone.png">
-  <img src="https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/dashboard.png" alt="Dash 5.1 on a Paper 26.4.1 server with four players online, tick health, memory and the live console.">
-</picture>
-
-[**Paper / Spigot / Purpur / Bukkit**](https://modrinth.com/plugin/dash-dashboard/versions?l=paper) · [**Fabric**](https://modrinth.com/plugin/dash-dashboard/versions?l=fabric) · [**NeoForge**](https://modrinth.com/plugin/dash-dashboard/versions?l=neoforge) · [**Documentation**](https://github.com/Framepersecond/Dash/tree/main/docs)
+[**Paper, Spigot, Purpur, Bukkit**](https://modrinth.com/plugin/dash-dashboard/versions?l=paper) · [**Fabric**](https://modrinth.com/plugin/dash-dashboard/versions?l=fabric) · [**NeoForge**](https://modrinth.com/plugin/dash-dashboard/versions?l=neoforge) · [**Guides**](https://github.com/Framepersecond/Dash/tree/main/docs)
 
 </div>
 
-Drop one file into your server, run `/dash register` in the game and open the link. There is no account with us and no extra program to install. Dash runs inside your server and works on desktop and phone, in 14 languages.
+Drop one file into your server, run `/dash register` in the game and open the link. Dash lives inside your server and works on desktop and phone, in 14 languages. There is no account with us and no extra program to install.
 
-## New in 5.1
+![The Dash 5.3 dashboard: server online, 20 ticks per second, memory, Autopilot, four players and the live console.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/dashboard.png)
 
-- **Minecraft 26.4 and 26.4.1** on every supported platform
-- **Spigot and CraftBukkit** run every Dash module, not only the basics
-- **Set up buttons** walk you through a page step by step, as often as you like
-- **Player and entity tools**: edit single slots, attributes, health and hunger, see every entity on a map
+<div align="center">
 
-## See who is on, and help them
+*Five elements. Each has its place, and nothing is in the way.*
 
-Open a player to see their sessions, notes and punishments. Edit a single inventory slot with name, lore and enchantments, or change health, hunger and attributes.
+</div>
 
-![The inventory editor for a player with hotbar, armor slots, health and hunger controls.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/inventory.png)
+![A small tree on raked sand.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/wood.png)
 
-## Find what fills your world
+## Wood: let it grow
 
-The entity page shows animals, monsters, items and vehicles on a map of your world. It suggests a cleanup only when something stands out and leaves named and protected entities alone.
+**New in 5.3.** Vanish, homes, warps, kits, money, a shop, private messages, a sidebar: **23 modules are inside Dash**, all off until you want them. One click switches one on, without a restart.
+
+- **Try it alone first**: test a module with a few players before everyone gets it
+- **Build your own** with clicks instead of code, and share it as a small file
+- **Works with others**: on Paper with Vault and EssentialsX money, and with the same balance on all servers through NeoDash
+
+![Module cards with switches: Vanish, Freeze, Fly and Speed, Staff Chat, Spawn, Homes and Warps.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/modules.png)
+
+![A stone lantern glowing at dusk.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/fire.png)
+
+## Fire: keep people warm
+
+Open a player to see their sessions, notes and punishments. Edit a single inventory slot with name, lore and enchantments, or change health, hunger and attributes. Chat moderation brings word lists in ten languages and recognizes common spelling tricks. Your players get a public status page, whitelist applications, support tickets and ban appeals.
+
+![The inventory editor of a player with hotbar, armor slots, health and hunger controls.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/inventory.png)
+
+![Stones stacked with care.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/earth.png)
+
+## Earth: ground to stand on
+
+Backups you can browse and compare, encrypted offsite copies with a restore test, and a maintenance mode. The entity page shows every animal, monster, item and vehicle on a map. It suggests a cleanup only when something stands out, and leaves named and protected entities alone.
 
 ![The entity map of a coastal world with animals, monsters, vehicles and four players.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/entities.png)
 
-## Keep the chat friendly
+![A bell hanging in a wooden gate.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/metal.png)
 
-Pick your languages and the age of your players, and Dash brings the word lists. It checks messages before anyone sees them and recognizes common spelling tricks. You can add your own rules at any time.
+## Metal: a quiet guard
 
-![Chat moderation presets with ten languages and age levels.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/chat-moderation.png)
+Roles and permissions, two-factor login, passkeys, a session overview and a signed audit log.
 
-## Restart without surprises
+![Rings spreading over still water.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/water.png)
 
-Plan restarts by day and time. Players get warnings in chat and as titles, and an optional quiet window waits until nobody is online. Your start script or host has to start the server again after it stops.
+## Water: let it flow
+
+- **Autopilot** explains errors with evidence and suggests a fix. It changes nothing unless you allow it.
+- **Planned restarts** warn your players, and an optional quiet window waits until nobody is online. Your start script or host has to start the server again after it stops.
+- **Updates**: search Modrinth from the panel, check updates and roll back. On Paper you can test an update on a copy of your server first.
+- **Lag detective** looks for the cause of low TPS.
 
 ![The restart planner with a weekly timeline and the next planned restart.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/restarts.png)
-
-## Everything else you would expect
-
-| | |
-| --- | --- |
-| **Problems** | Autopilot explains errors with evidence and suggests a fix. It changes nothing unless you allow it. The lag detective looks for the cause of low TPS. |
-| **Safety** | Backups you can browse and compare, encrypted offsite copies with a restore test, maintenance mode. |
-| **Plugins and mods** | Search Modrinth from the panel, check updates and roll back. On Paper you can test an update on a copy of your server first. |
-| **Your team** | Roles and permissions, two-factor login, passkeys, session overview and a signed audit log. |
-| **Your players** | Public status page, whitelist applications, support tickets and ban appeals. |
-| **Your style** | Dark and light themes, accent colors and a navigation you can rearrange. |
 
 <details>
 <summary><b>More pictures</b></summary>
@@ -91,15 +96,15 @@ Dash has no built-in AI and sends nothing to an AI service. If you want to, you 
 
 ![FabricDash listing the installed mods of a Fabric 26.4.1 server.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/fabric-mods.png)
 
-## More than one server? NeoDash
+## More than one server?
 
 **NeoDash** is an optional, separate program for your Linux host or Docker. It installs Paper, Purpur, Fabric, Quilt, NeoForge, Vanilla, Spigot and CraftBukkit servers, picks the right Java and opens each server's panel with one sign-in.
 
 ![NeoDash with four Minecraft servers online in one overview.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/neodash-fleet.png)
 
-[Get NeoDash 3.1.1](https://github.com/Framepersecond/NeoDash/releases/tag/v3.1.1)
+[Get NeoDash 3.2.0](https://github.com/Framepersecond/NeoDash/releases/tag/v3.2.0)
 
-## Install
+## Plant it
 
 | Your server | File | Folder |
 | --- | --- | --- |
@@ -115,7 +120,7 @@ Limits to know: Paper and NeoForge only offer beta builds for Minecraft 26.4.x s
 
 <div align="center">
 
-[Release notes](https://github.com/Framepersecond/Dash/releases/tag/v5.2.4) · [FabricDash](https://github.com/Framepersecond/FabricDash) · [ForgeDash](https://github.com/Framepersecond/ForgeDash) · [Report an issue](https://github.com/Framepersecond/Dash/issues) · [Support development](https://buymeacoffee.com/frxme)
+[Release notes](https://github.com/Framepersecond/Dash/releases/tag/v5.3.0) · [FabricDash](https://github.com/Framepersecond/FabricDash) · [ForgeDash](https://github.com/Framepersecond/ForgeDash) · [Report an issue](https://github.com/Framepersecond/Dash/issues) · [Support development](https://buymeacoffee.com/frxme)
 
 **Partnered with EmeraldHost. Use code Frxme10 for 10% off!**
 

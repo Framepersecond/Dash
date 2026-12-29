@@ -1,0 +1,369 @@
+{
+  "format": 1,
+  "id": "afk",
+  "name": "AFK",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Shows who is away from the keyboard, and can kick them after a while.",
+  "icon": "bedtime",
+  "category": "Players",
+  "settings": [
+    {
+      "id": "minutes",
+      "type": "number",
+      "label": "Minutes without moving until away",
+      "help": "0 for never.",
+      "min": 0,
+      "max": 1440,
+      "default": 5
+    },
+    {
+      "id": "kick",
+      "type": "number",
+      "label": "Kick after this many minutes",
+      "help": "0 for never.",
+      "min": 0,
+      "max": 1440,
+      "default": 0
+    },
+    {
+      "id": "broadcast",
+      "type": "toggle",
+      "label": "Tell everyone",
+      "default": true
+    },
+    {
+      "id": "tab",
+      "type": "toggle",
+      "label": "Mark in the tab list",
+      "default": true
+    }
+  ],
+  "permissions": [
+    {
+      "id": "stay",
+      "label": "Is never kicked",
+      "who": "team"
+    }
+  ],
+  "commands": [
+    {
+      "name": "afk",
+      "about": "Mark yourself as away",
+      "do": [
+        {
+          "if": "session.server.afk[player.id]",
+          "then": [
+            {
+              "remove": "session.server.afk[player.id]"
+            },
+            {
+              "tabname": "",
+              "when": "settings.tab"
+            },
+            {
+              "if": "!player.vanished",
+              "then": [
+                {
+                  "if": "settings.broadcast",
+                  "then": [
+                    {
+                      "broadcast": "{texts.back}"
+                    }
+                  ],
+                  "else": [
+                    {
+                      "tell": "{texts.back}"
+                    }
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "tell": "{texts.back}"
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "set": "session.server.afk[player.id].name",
+              "to": "player.name"
+            },
+            {
+              "set": "session.server.afk[player.id].since",
+              "to": "now()"
+            },
+            {
+              "tabname": "{texts.tab}",
+              "when": "settings.tab"
+            },
+            {
+              "if": "!player.vanished",
+              "then": [
+                {
+                  "if": "settings.broadcast",
+                  "then": [
+                    {
+                      "broadcast": "{texts.away}"
+                    }
+                  ],
+                  "else": [
+                    {
+                      "tell": "{texts.away}"
+                    }
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "tell": "{texts.away}"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "on": "chat",
+      "do": [
+        {
+          "if": "session.server.afk[player.id]",
+          "then": [
+            {
+              "remove": "session.server.afk[player.id]"
+            },
+            {
+              "tabname": "",
+              "when": "settings.tab"
+            },
+            {
+              "if": "!player.vanished",
+              "then": [
+                {
+                  "if": "settings.broadcast",
+                  "then": [
+                    {
+                      "broadcast": "{texts.back}"
+                    }
+                  ],
+                  "else": [
+                    {
+                      "tell": "{texts.back}"
+                    }
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "tell": "{texts.back}"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "on": "quit",
+      "do": [
+        {
+          "remove": "session.server.afk[player.id]"
+        }
+      ]
+    }
+  ],
+  "timers": [
+    {
+      "seconds": 2,
+      "for": "players",
+      "do": [
+        {
+          "if": "session.server.afk[player.id]",
+          "then": [
+            {
+              "if": "now() - player.idle > session.server.afk[player.id].since + 2",
+              "then": [
+                {
+                  "remove": "session.server.afk[player.id]"
+                },
+                {
+                  "tabname": "",
+                  "when": "settings.tab"
+                },
+                {
+                  "if": "!player.vanished",
+                  "then": [
+                    {
+                      "if": "settings.broadcast",
+                      "then": [
+                        {
+                          "broadcast": "{texts.back}"
+                        }
+                      ],
+                      "else": [
+                        {
+                          "tell": "{texts.back}"
+                        }
+                      ]
+                    }
+                  ],
+                  "else": [
+                    {
+                      "tell": "{texts.back}"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "if": "settings.minutes && player.idle >= settings.minutes * 60",
+              "then": [
+                {
+                  "set": "session.server.afk[player.id].name",
+                  "to": "player.name"
+                },
+                {
+                  "set": "session.server.afk[player.id].since",
+                  "to": "now()"
+                },
+                {
+                  "tabname": "{texts.tab}",
+                  "when": "settings.tab"
+                },
+                {
+                  "if": "!player.vanished",
+                  "then": [
+                    {
+                      "if": "settings.broadcast",
+                      "then": [
+                        {
+                          "broadcast": "{texts.away}"
+                        }
+                      ],
+                      "else": [
+                        {
+                          "tell": "{texts.away}"
+                        }
+                      ]
+                    }
+                  ],
+                  "else": [
+                    {
+                      "tell": "{texts.away}"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kick": "{texts.kick}",
+          "when": "settings.kick && player.idle >= settings.kick * 60 && !can(player,'stay')"
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "title": "Away right now",
+      "icon": "bedtime",
+      "each": "entries(session.server.afk)",
+      "line": "{row.value.name}",
+      "sub": "{time(now() - row.value.since)}",
+      "empty": "Nobody is away."
+    }
+  ],
+  "texts": {
+    "away": "&7{player.name} is away.",
+    "back": "&7{player.name} is back.",
+    "tab": "&7{player.name} (AFK)",
+    "kick": "&7You were away for too long."
+  },
+  "languages": {
+    "de": {
+      "away": "&7{player.name} ist abwesend.",
+      "back": "&7{player.name} ist wieder da.",
+      "tab": "&7{player.name} (AFK)",
+      "kick": "&7Du warst zu lange abwesend."
+    },
+    "es": {
+      "away": "&7{player.name} está AFK.",
+      "back": "&7{player.name} ha vuelto.",
+      "tab": "&7{player.name} (AFK)",
+      "kick": "&7Has estado AFK demasiado tiempo."
+    },
+    "fr": {
+      "away": "&7{player.name} est AFK.",
+      "back": "&7{player.name} est de retour.",
+      "tab": "&7{player.name} (AFK)",
+      "kick": "&7Vous avez été absent trop longtemps."
+    },
+    "it": {
+      "away": "&7{player.name} è AFK.",
+      "back": "&7{player.name} è tornato.",
+      "tab": "&7{player.name} (AFK)",
+      "kick": "&7Sei stato AFK troppo a lungo."
+    },
+    "ja": {
+      "away": "&7{player.name}が離席しました。",
+      "back": "&7{player.name}が戻りました。",
+      "tab": "&7{player.name} (AFK)",
+      "kick": "&7離席時間が長すぎました。"
+    },
+    "ko": {
+      "away": "&7{player.name} 님이 자리를 비웠습니다.",
+      "back": "&7{player.name} 님이 돌아왔습니다.",
+      "tab": "&7{player.name} (AFK)",
+      "kick": "&7자리를 너무 오래 비웠습니다."
+    },
+    "nl": {
+      "away": "&7{player.name} is AFK.",
+      "back": "&7{player.name} is terug.",
+      "tab": "&7{player.name} (AFK)",
+      "kick": "&7Je was te lang AFK."
+    },
+    "pl": {
+      "away": "&7{player.name} jest AFK.",
+      "back": "&7{player.name} wraca.",
+      "tab": "&7{player.name} (AFK)",
+      "kick": "&7Zbyt długi czas AFK."
+    },
+    "pt": {
+      "away": "&7{player.name} está AFK.",
+      "back": "&7{player.name} voltou.",
+      "tab": "&7{player.name} (AFK)",
+      "kick": "&7Você ficou AFK por tempo demais."
+    },
+    "ru": {
+      "away": "&7{player.name} сейчас AFK.",
+      "back": "&7{player.name} снова здесь.",
+      "tab": "&7{player.name} (AFK)",
+      "kick": "&7Вы слишком долго были AFK."
+    },
+    "tr": {
+      "away": "&7{player.name} şu anda AFK.",
+      "back": "&7{player.name} geri döndü.",
+      "tab": "&7{player.name} (AFK)",
+      "kick": "&7Çok uzun süre AFK kaldın."
+    },
+    "zh-tw": {
+      "away": "&7{player.name} 暫時離開了。",
+      "back": "&7{player.name} 回來了。",
+      "tab": "&7{player.name} (AFK)",
+      "kick": "&7你離開太久了。"
+    },
+    "zh": {
+      "away": "&7{player.name} 暂时离开了。",
+      "back": "&7{player.name} 回来了。",
+      "tab": "&7{player.name} (AFK)",
+      "kick": "&7你离开太久了。"
+    }
+  }
+}

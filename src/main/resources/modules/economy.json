@@ -1,0 +1,463 @@
+{
+  "format": 1,
+  "id": "economy",
+  "name": "Economy",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Money for your players: earn it by playing, send it to friends and see who is the richest.",
+  "icon": "payments",
+  "category": "Players",
+  "share": true,
+  "settings": [
+    {
+      "id": "currency",
+      "type": "word",
+      "label": "Sign of the currency",
+      "help": "For example $, € or Coins.",
+      "default": "$"
+    },
+    {
+      "id": "start",
+      "type": "number",
+      "label": "Money for new players",
+      "min": 0,
+      "max": 1000000,
+      "default": 100
+    },
+    {
+      "id": "hourly",
+      "type": "number",
+      "label": "Money for each hour played",
+      "help": "Paid every ten minutes. 0 switches it off.",
+      "min": 0,
+      "max": 1000000,
+      "default": 60
+    }
+  ],
+  "commands": [
+    {
+      "name": "balance",
+      "aliases": [
+        "bal",
+        "money"
+      ],
+      "about": "See how much money you have",
+      "args": [
+        {
+          "name": "target",
+          "type": "account",
+          "optional": true
+        }
+      ],
+      "do": [
+        {
+          "if": "target",
+          "then": [
+            {
+              "tell": "{texts.other}"
+            }
+          ],
+          "else": [
+            {
+              "tell": "{texts.own}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "pay",
+      "about": "Send money to a player",
+      "args": [
+        {
+          "name": "target",
+          "type": "account"
+        },
+        {
+          "name": "amount",
+          "type": "number"
+        }
+      ],
+      "do": [
+        {
+          "let": "sum",
+          "be": "floor(amount * 100) / 100"
+        },
+        {
+          "fail": "{texts.small}",
+          "when": "sum < 0.01"
+        },
+        {
+          "fail": "{texts.self}",
+          "when": "target.id == player.id"
+        },
+        {
+          "charge": "sum",
+          "else": [
+            {
+              "tell": "{texts.poor}"
+            }
+          ]
+        },
+        {
+          "earn": "sum",
+          "for": "target"
+        },
+        {
+          "tell": "{texts.sent}"
+        },
+        {
+          "tell": "{texts.got}",
+          "for": "target"
+        },
+        {
+          "sound": "entity.experience_orb.pickup",
+          "for": "target"
+        }
+      ]
+    },
+    {
+      "name": "baltop",
+      "about": "See the richest players",
+      "do": [
+        {
+          "let": "list",
+          "be": "richest(10)"
+        },
+        {
+          "fail": "{texts.nobody}",
+          "when": "!list"
+        },
+        {
+          "tell": "{texts.top}"
+        },
+        {
+          "let": "place",
+          "be": "0"
+        },
+        {
+          "each": "row",
+          "in": "list",
+          "do": [
+            {
+              "let": "place",
+              "be": "place + 1"
+            },
+            {
+              "tell": "{texts.line}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "eco",
+      "about": "Give, take or set the money of a player",
+      "who": "team",
+      "console": true,
+      "args": [
+        {
+          "name": "action",
+          "type": "word",
+          "suggest": "['give', 'take', 'set']"
+        },
+        {
+          "name": "target",
+          "type": "account"
+        },
+        {
+          "name": "amount",
+          "type": "number"
+        }
+      ],
+      "do": [
+        {
+          "fail": "{texts.action}",
+          "when": "!has(['give', 'take', 'set'], lower(action))"
+        },
+        {
+          "fail": "{texts.small}",
+          "when": "amount < 0"
+        },
+        {
+          "earn": "lower(action) == 'give' ? amount : lower(action) == 'take' ? 0 - amount : amount - money(target)",
+          "for": "target"
+        },
+        {
+          "tell": "{texts.other}"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "on": "join",
+      "do": [
+        {
+          "if": "!data.player.started && server.bank == 'Dash'",
+          "then": [
+            {
+              "set": "data.player.started",
+              "to": "true"
+            },
+            {
+              "earn": "settings.start"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "timers": [
+    {
+      "seconds": 600,
+      "for": "players",
+      "do": [
+        {
+          "stop": true,
+          "when": "settings.hourly <= 0"
+        },
+        {
+          "let": "sum",
+          "be": "round(settings.hourly / 6, 2)"
+        },
+        {
+          "earn": "sum"
+        },
+        {
+          "actionbar": "{texts.earned}"
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "title": "The richest players",
+      "icon": "trophy",
+      "each": "richest(100)",
+      "line": "{row.name}",
+      "sub": "{price(row.money)}",
+      "empty": "Nobody has money yet.",
+      "buttons": [
+        {
+          "label": "Give 100",
+          "icon": "add",
+          "do": [
+            {
+              "earn": "100",
+              "for": "row.id"
+            }
+          ]
+        },
+        {
+          "label": "Take 100",
+          "icon": "remove",
+          "do": [
+            {
+              "earn": "0 - 100",
+              "for": "row.id"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "own": "&7You have &a{price(money(player))}&7.",
+    "other": "&f{target.name} &7has &a{price(money(target))}&7.",
+    "sent": "&7You sent &a{price(sum)} &7to &f{target.name}&7.",
+    "got": "&f{player.name} &7sent you &a{price(sum)}&7.",
+    "earned": "&a+{price(sum)}",
+    "poor": "&cYou do not have enough money.",
+    "small": "&cThis amount does not work.",
+    "self": "&cYou cannot send money to yourself.",
+    "action": "&cUse give, take or set.",
+    "nobody": "&7Nobody has money yet.",
+    "top": "&6&lThe richest players",
+    "line": "&e{place}. &f{row.name} &8- &a{price(row.money)}"
+  },
+  "languages": {
+    "de": {
+      "own": "&7Du hast &a{price(money(player))}&7.",
+      "other": "&f{target.name} &7hat &a{price(money(target))}&7.",
+      "sent": "&7Du hast &a{price(sum)} &7an &f{target.name} &7geschickt.",
+      "got": "&f{player.name} &7hat dir &a{price(sum)} &7geschickt.",
+      "earned": "&a+{price(sum)}",
+      "poor": "&cDu hast nicht genug Geld.",
+      "small": "&cDieser Betrag geht nicht.",
+      "self": "&cDu kannst dir nicht selbst Geld schicken.",
+      "action": "&cNimm give, take oder set.",
+      "nobody": "&7Noch hat niemand Geld.",
+      "top": "&6&lDie reichsten Spieler",
+      "line": "&e{place}. &f{row.name} &8- &a{price(row.money)}"
+    },
+    "es": {
+      "own": "&7Tienes &a{price(money(player))}&7.",
+      "other": "&f{target.name} &7tiene &a{price(money(target))}&7.",
+      "sent": "&7Has enviado &a{price(sum)} &7a &f{target.name}&7.",
+      "got": "&f{player.name} &7te ha enviado &a{price(sum)}&7.",
+      "earned": "&a+{price(sum)}",
+      "poor": "&cNo tienes suficiente dinero.",
+      "small": "&cEsta cantidad no sirve.",
+      "self": "&cNo puedes enviarte dinero.",
+      "action": "&cUsa give, take o set.",
+      "nobody": "&7Nadie tiene dinero todavía.",
+      "top": "&6&lLos jugadores más ricos",
+      "line": "&e{place}. &f{row.name} &8- &a{price(row.money)}"
+    },
+    "fr": {
+      "own": "&7Vous avez &a{price(money(player))}&7.",
+      "other": "&f{target.name} &7a &a{price(money(target))}&7.",
+      "sent": "&7Vous avez envoyé &a{price(sum)} &7à &f{target.name}&7.",
+      "got": "&f{player.name} &7vous a envoyé &a{price(sum)}&7.",
+      "earned": "&a+{price(sum)}",
+      "poor": "&cVous n'avez pas assez d'argent.",
+      "small": "&cCe montant ne convient pas.",
+      "self": "&cImpossible de vous envoyer de l'argent.",
+      "action": "&cUtilisez give, take ou set.",
+      "nobody": "&7Personne n'a encore d'argent.",
+      "top": "&6&lLes joueurs les plus riches",
+      "line": "&e{place}. &f{row.name} &8- &a{price(row.money)}"
+    },
+    "it": {
+      "own": "&7Hai &a{price(money(player))}&7.",
+      "other": "&f{target.name} &7ha &a{price(money(target))}&7.",
+      "sent": "&7Hai inviato &a{price(sum)} &7a &f{target.name}&7.",
+      "got": "&f{player.name} &7ti ha inviato &a{price(sum)}&7.",
+      "earned": "&a+{price(sum)}",
+      "poor": "&cNon hai abbastanza soldi.",
+      "small": "&cQuesto importo non va bene.",
+      "self": "&cNon puoi inviarti soldi.",
+      "action": "&cUsa give, take o set.",
+      "nobody": "&7Nessuno ha ancora soldi.",
+      "top": "&6&lI giocatori più ricchi",
+      "line": "&e{place}. &f{row.name} &8- &a{price(row.money)}"
+    },
+    "ja": {
+      "own": "&7所持金は &a{price(money(player))}&7 です。",
+      "other": "&f{target.name} &7の所持金は &a{price(money(target))}&7 です。",
+      "sent": "&f{target.name} &7に &a{price(sum)} &7を送りました&7。",
+      "got": "&f{player.name} &7から &a{price(sum)}&7 が届きました。",
+      "earned": "&a+{price(sum)}",
+      "poor": "&cお金が足りません。",
+      "small": "&cその金額は使えません。",
+      "self": "&c自分にお金は送れません。",
+      "action": "&cgive、take、set のいずれかを使ってください。",
+      "nobody": "&7まだ誰もお金を持っていません。",
+      "top": "&6&lお金持ちランキング",
+      "line": "&e{place}. &f{row.name} &8- &a{price(row.money)}"
+    },
+    "ko": {
+      "own": "&7보유 금액: &a{price(money(player))}&7.",
+      "other": "&f{target.name} &7님의 보유 금액: &a{price(money(target))}&7.",
+      "sent": "&7받는 사람: &f{target.name}&7, 보낸 금액: &a{price(sum)}&7.",
+      "got": "&f{player.name} &7님이 &a{price(sum)}&7 보냈습니다.",
+      "earned": "&a+{price(sum)}",
+      "poor": "&c돈이 부족합니다.",
+      "small": "&c사용할 수 없는 금액입니다.",
+      "self": "&c자신에게는 돈을 보낼 수 없습니다.",
+      "action": "&cgive, take, set 중 하나를 사용하세요.",
+      "nobody": "&7아직 돈을 가진 사람이 없습니다.",
+      "top": "&6&l부자 순위",
+      "line": "&e{place}. &f{row.name} &8- &a{price(row.money)}"
+    },
+    "nl": {
+      "own": "&7Je hebt &a{price(money(player))}&7.",
+      "other": "&f{target.name} &7heeft &a{price(money(target))}&7.",
+      "sent": "&7Je hebt &a{price(sum)} &7naar &f{target.name} &7gestuurd.",
+      "got": "&f{player.name} &7heeft je &a{price(sum)} &7gestuurd.",
+      "earned": "&a+{price(sum)}",
+      "poor": "&cJe hebt niet genoeg geld.",
+      "small": "&cDit bedrag werkt niet.",
+      "self": "&cJe kunt geen geld naar jezelf sturen.",
+      "action": "&cGebruik give, take of set.",
+      "nobody": "&7Nog niemand heeft geld.",
+      "top": "&6&lDe rijkste spelers",
+      "line": "&e{place}. &f{row.name} &8- &a{price(row.money)}"
+    },
+    "pl": {
+      "own": "&7Masz &a{price(money(player))}&7.",
+      "other": "&f{target.name} &7ma &a{price(money(target))}&7.",
+      "sent": "&7Wysłano &a{price(sum)} &7do &f{target.name}&7.",
+      "got": "&f{player.name} &7przesyła ci &a{price(sum)}&7.",
+      "earned": "&a+{price(sum)}",
+      "poor": "&cNie masz wystarczająco pieniędzy.",
+      "small": "&cTa kwota jest nieprawidłowa.",
+      "self": "&cNie możesz wysłać pieniędzy sobie.",
+      "action": "&cUżyj give, take lub set.",
+      "nobody": "&7Nikt nie ma jeszcze pieniędzy.",
+      "top": "&6&lNajbogatsi gracze",
+      "line": "&e{place}. &f{row.name} &8- &a{price(row.money)}"
+    },
+    "pt": {
+      "own": "&7Você tem &a{price(money(player))}&7.",
+      "other": "&f{target.name} &7tem &a{price(money(target))}&7.",
+      "sent": "&7Você enviou &a{price(sum)} &7para &f{target.name}&7.",
+      "got": "&f{player.name} &7enviou &a{price(sum)} &7para você.",
+      "earned": "&a+{price(sum)}",
+      "poor": "&cVocê não tem dinheiro suficiente.",
+      "small": "&cEste valor não funciona.",
+      "self": "&cVocê não pode enviar dinheiro para si mesmo.",
+      "action": "&cUse give, take ou set.",
+      "nobody": "&7Ninguém tem dinheiro ainda.",
+      "top": "&6&lOs jogadores mais ricos",
+      "line": "&e{place}. &f{row.name} &8- &a{price(row.money)}"
+    },
+    "ru": {
+      "own": "&7У вас &a{price(money(player))}&7.",
+      "other": "&f{target.name}&7, баланс: &a{price(money(target))}&7.",
+      "sent": "&7Вы отправили &a{price(sum)} &7игроку &f{target.name}&7.",
+      "got": "&f{player.name} &7переводит вам &a{price(sum)}&7.",
+      "earned": "&a+{price(sum)}",
+      "poor": "&cУ вас недостаточно денег.",
+      "small": "&cТакая сумма не подходит.",
+      "self": "&cНельзя отправить деньги самому себе.",
+      "action": "&cИспользуйте give, take или set.",
+      "nobody": "&7Денег пока ни у кого нет.",
+      "top": "&6&lСамые богатые игроки",
+      "line": "&e{place}. &f{row.name} &8- &a{price(row.money)}"
+    },
+    "tr": {
+      "own": "&7Paran: &a{price(money(player))}&7.",
+      "other": "&f{target.name} &7adlı oyuncunun parası: &a{price(money(target))}&7.",
+      "sent": "&7Gönderdiğin miktar: &a{price(sum)} &7Alıcı: &f{target.name}&7.",
+      "got": "&f{player.name} &7sana para gönderdi: &a{price(sum)}&7.",
+      "earned": "&a+{price(sum)}",
+      "poor": "&cYeterli paran yok.",
+      "small": "&cBu miktar geçerli değil.",
+      "self": "&cKendine para gönderemezsin.",
+      "action": "&cgive, take veya set kullan.",
+      "nobody": "&7Henüz kimsenin parası yok.",
+      "top": "&6&lEn zengin oyuncular",
+      "line": "&e{place}. &f{row.name} &8- &a{price(row.money)}"
+    },
+    "zh": {
+      "own": "&7你有 &a{price(money(player))}&7。",
+      "other": "&f{target.name} &7有 &a{price(money(target))}&7。",
+      "sent": "&7你向 &f{target.name} &7转账了 &a{price(sum)}&7。",
+      "got": "&f{player.name} &7向你转账了 &a{price(sum)}&7。",
+      "earned": "&a+{price(sum)}",
+      "poor": "&c你的钱不够。",
+      "small": "&c这个金额无效。",
+      "self": "&c你不能给自己转账。",
+      "action": "&c请使用 give、take 或 set。",
+      "nobody": "&7还没有人有钱。",
+      "top": "&6&l富豪榜",
+      "line": "&e{place}. &f{row.name} &8- &a{price(row.money)}"
+    },
+    "zh-tw": {
+      "own": "&7你有 &a{price(money(player))}&7。",
+      "other": "&f{target.name} &7有 &a{price(money(target))}&7。",
+      "sent": "&7你轉了 &a{price(sum)} &7給 &f{target.name}&7。",
+      "got": "&f{player.name} &7轉了 &a{price(sum)} &7給你。",
+      "earned": "&a+{price(sum)}",
+      "poor": "&c你的錢不夠。",
+      "small": "&c這個金額無效。",
+      "self": "&c你不能轉帳給自己。",
+      "action": "&c請使用 give、take 或 set。",
+      "nobody": "&7目前還沒有人有錢。",
+      "top": "&6&l富豪榜",
+      "line": "&e{place}. &f{row.name} &8- &a{price(row.money)}"
+    }
+  }
+}

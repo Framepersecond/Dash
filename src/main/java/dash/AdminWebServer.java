@@ -4965,6 +4965,12 @@ public class AdminWebServer {
         }
 
         @Override
+        public String language(HttpExchange exchange, String user) {
+            return dash.web.I18n.resolve(auth.getUserLanguage(user), exchange.getRequestHeaders().getFirst("Cookie"),
+                    exchange.getRequestHeaders().getFirst("Accept-Language"));
+        }
+
+        @Override
         public String renderPage(HttpExchange exchange, String user, String title, String crumb, String path, String bodyHtml) {
             // Same thread-local context as PageHandler; cleared again so nothing leaks to the next pooled request.
             try {

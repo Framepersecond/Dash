@@ -1,0 +1,1059 @@
+package dash.modules;
+
+import dash.mcp.McpJson;
+import dash.modules.ModuleExpr.Problem;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+
+/**
+ * Keeps the installed modules and runs them. Everything here happens on the server thread; the panel goes through
+ * {@link ModulesModule}, which switches threads.
+ */
+public final class ModuleEngine implements ModulePlatform.Listener {
+    public enum State {
+        OFF,
+        /** Only the testers notice the module. Its data is separate and console commands are only written to the log. */
+        TEST,
+        ON
+    }
+
+    public record Note(long time, String level, String text) {
+    }
+
+    static final int MAX_NOTES = 200;
+    /** This many mistakes within a minute switch a module off. */
+    static final int MAX_ERRORS = 20;
+
+    /** One installed module with everything that belongs to it. */
+    public final class Installed {
+        public ModuleDef def;
+        public final boolean official;
+        public State state = State.OFF;
+        public List<String> testers = new ArrayList<>();
+        public Map<String, Object> settings = new LinkedHashMap<>();
+        public Map<String, String> texts = new LinkedHashMap<>();
+        /** permission id → everyone, team or nobody */
+        public Map<String, String> access = new LinkedHashMap<>();
+        /** Why Dash switched it off, or empty. */
+        public String problem = "";
+        /** Its commands go before those of other plugins with the same name. */
+        public boolean first;
+        /** Time its runs took in the current second. */
+        long spent;
+        private long spentSince;
+        ModuleData data;
+        final Deque<Note> notes = new ArrayDeque<>();
+        final Map<String, Object> serverSession = new LinkedHashMap<>();
+        private final Map<UUID, Map<String, Object>> sessions = new HashMap<>();
+        private final Map<String, Long> cooldowns = new HashMap<>();
+        private final Map<String, ModuleText> compiled = new HashMap<>();
+        private final long[] timerDue;
+        private long errorsSince;
+        private int errors;
+
+        private Installed(ModuleDef def, boolean official) {
+            this.def = def;
+            this.official = official;
+            this.timerDue = new long[10];
+        }
+
+        Map<String, Object> session(UUID id) {
+            return sessions.computeIfAbsent(id, k -> new LinkedHashMap<>());
+        }
+
+        ModuleText compiled(String source) {
+            if (compiled.size() > 2000) {
+                compiled.clear();
+            }
+            return compiled.computeIfAbsent(source, ModuleText::parse);
+        }
+
+        /** What the admin wrote, else the text in the reader's language, else the standard text. */
+        String textFor(String key, String language) {
+            String own = texts.get(key);
+            if (own != null) {
+                return own;
+            }
+            String l = language == null ? "" : language.toLowerCase(Locale.ROOT);
+            Map<String, String> translated = def.languages.get(l);
+            if (translated == null && l.length() > 2) {
+                translated = def.languages.get(l.substring(0, 2));
+            }
+            String text = translated == null ? null : translated.get(key);
+            text = text == null ? def.texts.get(key) : text;
+            if (text == null) {
+                throw new Problem("the text '" + key + "' does not exist");
+            }
+            return text;
+        }
+
+        public List<Note> notes() {
+            return new ArrayList<>(notes);
+        }
+
+        public String accessOf(ModuleDef.Permission p) {
+            return access.getOrDefault(p.node(), p.who());
+        }
+
+        /** Effects the module uses that this server does not offer. */
+        public List<String> missing() {
+            return def.effects.stream().filter(e -> !platform.supports(e)).toList();
+        }
+    }
+
+    /** What the list in the panel needs to know about a command name that is taken. */
+    private final Map<String, List<String>> taken = new HashMap<>();
+    /** "module:command" → name of the module that already has this command */
+    private final Map<String, String> doubled = new HashMap<>();
+
+    final ModulePlatform platform;
+    private final Path folder;
+    private final Consumer<String> warn;
+    private final LongSupplier clock;
+    private final Map<String, Installed> modules = new LinkedHashMap<>();
+    private final Map<String, ModuleDef> bundled;
+    private final List<ModuleRun> parked = new ArrayList<>();
+    /** command name → row of the table setting it came from */
+    private final Map<String, Integer> rows = new HashMap<>();
+    private long savedAt;
+    private final ModuleBank bank;
+    /** Null when this server cannot belong to a NeoDash. */
+    private ModuleShare share;
+    /** Money of the test mode: never saved, never mixed with the real one. */
+    private ModuleBank testBank;
+    private final Map<UUID, ModuleMenu> menus = new HashMap<>();
+
+    public ModuleEngine(ModulePlatform platform, Path folder, Map<String, ModuleDef> bundled, Consumer<String> warn, LongSupplier clock) {
+        this.platform = platform;
+        this.folder = folder;
+        this.bundled = bundled;
+        this.warn = warn;
+        this.clock = clock;
+        this.bank = new ModuleBank(folder.resolve("money.json"), platform::money, warn);
+        this.testBank = new ModuleBank(null, () -> null, warn);
+    }
+
+    long now() {
+        return clock.getAsLong();
+    }
+
+    /** What is saved about one player: module id (or "money") and the values. */
+    Map<String, String> personal(UUID id, boolean erase) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (Installed m : modules.values()) {
+            String json = m.data.json(id);
+            if (!json.equals("{}")) {
+                out.put(m.def.id, json);
+            }
+            if (erase) {
+                m.data.forget(id);
+            }
+        }
+        String money = bank.personal(id, erase);
+        if (money != null) {
+            out.put("money", money);
+        }
+        if (erase) {
+            if (share != null) {
+                share.forget(id);
+            }
+            save(true);
+        }
+        return out;
+    }
+
+    /** Call before {@link #start}: how to reach NeoDash (the supplier answers null while there is none). */
+    void share(java.util.function.Supplier<ModuleShare.Link> link) {
+        share = new ModuleShare(this, folder.resolve("share.json"), link, warn);
+        bank.listen(share::money);
+        bank.block(share::unsure);
+    }
+
+    ModuleShare share() {
+        return share;
+    }
+
+    // ------------------------------------------------------------------ money and menus
+
+    static final String ECONOMY = "economy";
+
+    @Override
+    public ModuleBank bank() {
+        return bank;
+    }
+
+    ModuleBank bank(Installed m) {
+        return m.state == State.TEST ? testBank : bank;
+    }
+
+    @Override
+    public boolean economy() {
+        Installed m = modules.get(ECONOMY);
+        return m != null && m.official && m.state == State.ON;
+    }
+
+    /** An amount with the currency from the settings of the module Economy. */
+    @Override
+    public String price(double amount) {
+        Installed m = modules.get(ECONOMY);
+        Object sign = m == null ? null : m.settings.get("currency");
+        return (ModuleBank.amount(amount) + " " + (sign == null ? "$" : ModuleText.strip(ModuleExpr.text(sign)))).trim();
+    }
+
+    void open(UUID player, ModuleMenu menu) {
+        menus.put(player, menu);
+        menu.show();
+    }
+
+    @Override
+    public void click(UUID player, int slot, String kind) {
+        ModuleMenu menu = menus.get(player);
+        if (menu == null || !reaches(menu.module, player)) {
+            platform.menu(player, "", null);
+            return;
+        }
+        try {
+            if (menu.click(slot, kind) && menus.get(player) == menu) {
+                menu.show();
+            }
+        } catch (Problem ex) {
+            platform.menu(player, "", null);
+            failed(menu.module, ex.getMessage());
+        }
+    }
+
+    @Override
+    public void closed(UUID player) {
+        menus.remove(player);
+    }
+
+    // ------------------------------------------------------------------ start and stop
+
+    public void start() {
+        Map<String, Object> saved = Map.of();
+        Path file = folder.resolve("state.json");
+        if (Files.exists(file)) {
+            try {
+                saved = McpJson.parseObject(Files.readString(file, StandardCharsets.UTF_8));
+            } catch (IOException | RuntimeException ex) {
+                warn.accept("The list of installed modules could not be read; all modules stay off: " + ex.getMessage());
+                try {
+                    Files.move(file, folder.resolve("state.json.damaged-" + now()));
+                } catch (IOException ignored) {
+                    // reported above
+                }
+            }
+        }
+        saved.forEach((id, value) -> {
+            try {
+                restore(id, ModuleDef.object(value, id));
+            } catch (Problem | IOException ex) {
+                warn.accept("The module " + id + " could not be loaded: " + ex.getMessage());
+            }
+        });
+        if (share != null) {
+            share.start();
+        }
+        platform.start(this);
+        refresh();
+        for (Installed m : new ArrayList<>(modules.values())) {
+            if (m.state != State.OFF) {
+                fire(m, "start", null, new LinkedHashMap<>());
+            }
+        }
+    }
+
+    private void restore(String id, Map<String, Object> s) throws IOException {
+        boolean official = Boolean.TRUE.equals(s.get("official"));
+        ModuleDef def = official ? bundled.get(id) : ModuleDef.parse(Files.readString(definition(id), StandardCharsets.UTF_8));
+        if (def == null) {
+            throw new Problem("it is no longer part of Dash");
+        }
+        Installed m = new Installed(def, official);
+        try {
+            m.state = State.valueOf(String.valueOf(s.get("state")));
+        } catch (IllegalArgumentException ex) {
+            m.state = State.OFF;
+        }
+        m.first = Boolean.TRUE.equals(s.get("first"));
+        m.problem = s.get("problem") instanceof String p ? p : "";
+        if (McpJson.asArray(s.get("testers")) != null) {
+            McpJson.asArray(s.get("testers")).forEach(t -> m.testers.add(String.valueOf(t)));
+        }
+        if (McpJson.asObject(s.get("settings")) != null) {
+            Map<String, Object> values = McpJson.asObject(s.get("settings"));
+            for (ModuleDef.Setting setting : def.settings) {
+                if (values.containsKey(setting.id())) {
+                    try {
+                        m.settings.put(setting.id(), ModuleDef.clean(setting, values.get(setting.id())));
+                    } catch (Problem ex) {
+                        warn.accept(def.name + ": " + ex.getMessage() + " The standard value is used.");
+                    }
+                }
+            }
+        }
+        strings(s.get("texts")).forEach((k, v) -> {
+            if (def.texts.containsKey(k)) {
+                m.texts.put(k, v);
+            }
+        });
+        m.access.putAll(strings(s.get("access")));
+        open(m);
+        modules.put(id, m);
+    }
+
+    private static Map<String, String> strings(Object value) {
+        Map<String, String> out = new LinkedHashMap<>();
+        Map<String, Object> map = McpJson.asObject(value);
+        if (map != null) {
+            map.forEach((k, v) -> out.put(k, String.valueOf(v)));
+        }
+        return out;
+    }
+
+    private void open(Installed m) {
+        m.data = m.state == State.TEST ? ModuleData.memory() : ModuleData.load(folder.resolve("data").resolve(m.def.id + ".json"), warn);
+    }
+
+    public void stop() {
+        for (Installed m : new ArrayList<>(modules.values())) {
+            if (m.state != State.OFF) {
+                fire(m, "stop", null, new LinkedHashMap<>());
+            }
+        }
+        parked.clear();
+        platform.stop();
+        if (share != null) {
+            share.stop();
+        }
+        save(true);
+    }
+
+    private Path definition(String id) {
+        return folder.resolve("installed").resolve(id + ".json");
+    }
+
+    // ------------------------------------------------------------------ managing (panel)
+
+    public Collection<Installed> all() {
+        return modules.values();
+    }
+
+    public Installed get(String id) {
+        return modules.get(id);
+    }
+
+    public Map<String, ModuleDef> bundled() {
+        return bundled;
+    }
+
+    /** Commands of this module whose name another plugin has too. */
+    public List<String> taken(Installed m) {
+        return taken.getOrDefault(m.def.id, List.of());
+    }
+
+    /** A test must not take a command away from players who do not take part. */
+    private static boolean first(Installed m) {
+        return m.first && m.state == State.ON;
+    }
+
+    /** Whether the commands of this module go before those of other plugins with the same name. */
+    public void first(Installed m, boolean first) {
+        m.first = first;
+        changed();
+    }
+
+    /** The commands of a module that another module already has, with the name of that module. */
+    public Map<String, String> doubled(String module) {
+        Map<String, String> out = new java.util.TreeMap<>();
+        doubled.forEach((k, v) -> {
+            if (k.startsWith(module + ":")) {
+                out.put(k.substring(module.length() + 1), v);
+            }
+        });
+        return out;
+    }
+
+    /** Adds a module (switched off) or replaces the definition of the installed one. Settings and data stay. */
+    public Installed install(ModuleDef def, boolean official) throws IOException {
+        return install(def, official, true);
+    }
+
+    /** {@code trusted} false: a version of somebody else. It is switched off when it can do more than the one before. */
+    public Installed install(ModuleDef def, boolean official, boolean trusted) throws IOException {
+        Installed known = modules.get(def.id);
+        if (!official && (bundled.containsKey(def.id) || known != null && known.official)) {
+            throw new Problem("The id '" + def.id + "' belongs to an official Dash module.");
+        }
+        if (!official) {
+            ModuleData.write(definition(def.id), def.json);
+        }
+        if (known != null) {
+            boolean more = !trusted && known.state != State.OFF && !known.def.abilities().containsAll(def.abilities());
+            if (more) {
+                state(known, State.OFF, null);
+            }
+            leave(known);
+            known.def = def;
+            known.settings.keySet().removeIf(k -> def.settings.stream().noneMatch(s -> s.id().equals(k)));
+            known.settings.entrySet().removeIf(e -> {
+                try {
+                    e.setValue(ModuleDef.clean(def.settings.stream().filter(s -> s.id().equals(e.getKey())).findFirst().orElseThrow(), e.getValue()));
+                    return false;
+                } catch (Problem ex) {
+                    return true;
+                }
+            });
+            known.texts.keySet().retainAll(def.texts.keySet());
+            known.compiled.clear();
+            known.problem = more ? "This version can do more than the one before. Please look at what it can do and switch it on again." : "";
+            java.util.Arrays.fill(known.timerDue, 0);
+            if (known.state != State.OFF) {
+                fire(known, "start", null, new LinkedHashMap<>());
+            }
+        } else {
+            known = new Installed(def, official);
+            open(known);
+            modules.put(def.id, known);
+        }
+        changed();
+        return known;
+    }
+
+    /** Switches a module to off, test or on. */
+    public void state(Installed m, State state, List<String> testers) {
+        if (m.state == state && (testers == null || testers.equals(m.testers))) {
+            return;
+        }
+        if (state != State.OFF && !m.missing().isEmpty()) {
+            throw new Problem("This module does not work on this server. Missing: " + String.join(", ", m.missing()));
+        }
+        if (m.state != State.OFF) {
+            fire(m, "stop", null, new LinkedHashMap<>());
+            leave(m);
+        }
+        writeData(m);
+        boolean data = m.state == State.TEST || state == State.TEST;
+        m.state = state;
+        m.problem = "";
+        m.errors = 0;
+        if (testers != null) {
+            m.testers = new ArrayList<>(testers);
+        }
+        if (data) {
+            open(m); // test data never mixes with the real one
+        }
+        m.serverSession.clear();
+        m.sessions.clear();
+        m.cooldowns.clear();
+        java.util.Arrays.fill(m.timerDue, 0);
+        changed();
+        if (state != State.OFF) {
+            fire(m, "start", null, new LinkedHashMap<>());
+        }
+        if (state == State.TEST && m.def.id.equals(ECONOMY)) {
+            testBank = new ModuleBank(null, () -> null, warn);
+        }
+        // a module that asks for money is no use when nobody can see or earn it
+        ModuleDef economy = bundled.get(ECONOMY);
+        if (state == State.ON && m.def.effects.contains("money") && economy != null && m.def != economy && !economy() && bank.other() == null) {
+            try {
+                Installed known = modules.get(ECONOMY);
+                state(known == null ? install(economy, true) : known, State.ON, null);
+            } catch (IOException ex) {
+                throw new Problem("the module " + economy.name + " could not be switched on: " + ex.getMessage());
+            }
+        }
+    }
+
+    /** Takes back what the module changed on players and forgets waiting runs. */
+    private void leave(Installed m) {
+        parked.removeIf(r -> r.module == m);
+        for (Map.Entry<UUID, ModuleMenu> open : new ArrayList<>(menus.entrySet())) {
+            if (open.getValue().module == m) {
+                platform.menu(open.getKey(), "", null);
+                menus.remove(open.getKey());
+            }
+        }
+        for (String effect : List.of("vanish", "freeze", "god", "fly", "sidebar", "tablist", "tabname", "speed")) {
+            if (m.def.effects.contains(effect) && platform.supports(effect)) {
+                for (UUID id : platform.online()) {
+                    try {
+                        platform.effect(id, effect, Map.of("reset", m.def.id));
+                    } catch (Problem ignored) {
+                        // nothing to take back
+                    }
+                }
+            }
+        }
+    }
+
+    public void remove(Installed m, boolean withData) throws IOException {
+        state(m, State.OFF, null);
+        if (share != null) {
+            share.turn(m, false);
+        }
+        modules.remove(m.def.id);
+        if (!m.official) {
+            Files.deleteIfExists(definition(m.def.id));
+        }
+        if (withData) {
+            Files.deleteIfExists(folder.resolve("data").resolve(m.def.id + ".json"));
+        }
+        changed();
+    }
+
+    /** Applies new settings, texts and access rules; everything was checked before. */
+    public void configure(Installed m, Map<String, Object> settings, Map<String, String> texts, Map<String, String> access) {
+        m.settings = new LinkedHashMap<>(settings);
+        m.texts = new LinkedHashMap<>(texts);
+        m.access = new LinkedHashMap<>(access);
+        m.compiled.clear();
+        changed();
+    }
+
+    private void changed() {
+        refresh();
+        save(false);
+    }
+
+    /** Tells the platform all commands of the running modules. */
+    private void refresh() {
+        List<ModulePlatform.Command> commands = new ArrayList<>();
+        rows.clear();
+        doubled.clear();
+        Map<String, String> used = new HashMap<>();
+        used.put("dash", "Dash"); // its own command stays its own
+        for (Installed m : modules.values()) {
+            if (m.state == State.OFF) {
+                continue;
+            }
+            for (ModuleDef.Command c : m.def.commands) {
+                if (c.repeat() == null) {
+                    if (claim(used, m, c.name())) {
+                        commands.add(new ModulePlatform.Command(m.def.id, c.name(), c.aliases().stream().filter(a -> used.putIfAbsent(a, m.def.name) == null).toList(), c.about(), first(m), m.state == State.TEST));
+                    }
+                    continue;
+                }
+                try {
+                    int row = 0;
+                    ModuleRun scope = new ModuleRun(this, m, null, null);
+                    for (Object item : ModuleFunctions.items(c.repeat().eval(scope))) {
+                        scope.local("item", item);
+                        String name = ModuleText.strip(c.nameText().render(scope)).trim().toLowerCase(Locale.ROOT).replaceFirst("^/+", "");
+                        if (ModuleDef.COMMAND.matcher(name).matches() && claim(used, m, name)) {
+                            rows.put(m.def.id + ":" + name, row);
+                            commands.add(new ModulePlatform.Command(m.def.id, name, List.of(), c.about(), first(m), m.state == State.TEST));
+                        }
+                        row++;
+                    }
+                } catch (Problem ex) {
+                    failed(m, ex.getMessage());
+                }
+            }
+        }
+        List<String> names = platform.commands(commands);
+        taken.clear();
+        for (ModulePlatform.Command c : commands) {
+            if (names.contains(c.name())) {
+                taken.computeIfAbsent(c.module(), k -> new ArrayList<>()).add(c.name());
+            }
+        }
+    }
+
+    private boolean claim(Map<String, String> used, Installed m, String name) {
+        String owner = used.putIfAbsent(name, m.def.name);
+        if (owner != null) {
+            doubled.put(m.def.id + ":" + name, owner);
+        }
+        return owner == null;
+    }
+
+    // ------------------------------------------------------------------ saving
+
+    private void save(boolean now) {
+        Map<String, Object> all = new LinkedHashMap<>();
+        for (Installed m : modules.values()) {
+            all.put(m.def.id, McpJson.obj("official", m.official, "state", m.state.name(), "problem", m.problem, "testers", m.testers,
+                    "settings", m.settings, "texts", m.texts, "access", m.access, "first", m.first));
+        }
+        try {
+            ModuleData.write(folder.resolve("state.json"), McpJson.write(all));
+        } catch (IOException ex) {
+            warn.accept("The list of installed modules could not be saved: " + ex.getMessage());
+        }
+        if (now) {
+            bank.save(warn);
+            modules.values().forEach(this::writeData);
+        }
+    }
+
+    /** Players who were already online when the module started have no name in its data yet. */
+    private void names(Installed m) {
+        if (m.data != null) {
+            for (UUID id : platform.online()) {
+                if (m.data.knows(id)) {
+                    m.data.name(id, String.valueOf(platform.property(id, "name")));
+                }
+            }
+        }
+    }
+
+    private void writeData(Installed m) {
+        names(m);
+        String json = m.data == null ? null : m.data.pending();
+        if (json != null) {
+            try {
+                ModuleData.write(m.data.file(), json);
+            } catch (IOException ex) {
+                m.data.changed();
+                failed(m, "the data could not be saved: " + ex.getMessage());
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ who
+
+    ModuleExpr.View view(UUID id) {
+        return new PlayerView(id, this);
+    }
+
+    record PlayerView(UUID id, ModuleEngine engine) implements ModuleExpr.View {
+        @Override
+        public Object get(String key) {
+            if (key.equals("id")) {
+                return id.toString();
+            }
+            if (key.equals("money")) {
+                return engine.bank.get(id);
+            }
+            if (key.equals("balance")) {
+                return engine.price(engine.bank.get(id));
+            }
+            Object value = engine.platform.property(id, key);
+            if (value == null && key.equals("name")) {
+                value = engine.bank.nameOf(id); // somebody who is not online
+            }
+            return value instanceof String s ? ModuleText.strip(s) : value;
+        }
+
+        @Override
+        public String toString() {
+            return ModuleExpr.text(get("name"));
+        }
+    }
+
+    /** The players a module may notice: everybody, or only the testers. */
+    List<UUID> audience(Installed m) {
+        List<UUID> online = platform.online();
+        return m.state != State.TEST ? online : online.stream().filter(id -> tester(m, id)).toList();
+    }
+
+    private boolean tester(Installed m, UUID id) {
+        String name = String.valueOf(platform.property(id, "name"));
+        return m.testers.stream().anyMatch(name::equalsIgnoreCase);
+    }
+
+    private boolean reaches(Installed m, UUID id) {
+        return m.state == State.ON || m.state == State.TEST && (id == null || tester(m, id));
+    }
+
+    UUID find(Installed m, String name) {
+        UUID id = name.isEmpty() ? null : platform.find(name);
+        return id != null && reaches(m, id) ? id : null;
+    }
+
+    /** A permission plugin decides first, then the choice in the panel. */
+    boolean can(Installed m, UUID id, String node) {
+        Boolean set = platform.permission(id, "dash.module." + m.def.id + "." + node);
+        if (set != null) {
+            return set;
+        }
+        for (ModuleDef.Permission p : m.def.permissions) {
+            if (p.node().equals(node)) {
+                String who = m.accessOf(p);
+                return who.equals("everyone") || who.equals("team") && Boolean.TRUE.equals(platform.property(id, "op"));
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean can(String module, UUID player, String node) {
+        Installed m = modules.get(module);
+        return m != null && can(m, player, node);
+    }
+
+    Object server(Installed m, String key) {
+        if (key.equals("bank")) { // "Dash" or the plugin that keeps the money
+            ModuleBank.Outside other = bank(m).other();
+            return other == null ? "Dash" : other.name();
+        }
+        return key.equals("online") ? (Object) (double) audience(m).stream().filter(id -> !Boolean.TRUE.equals(platform.property(id, "vanished"))).count() : platform.server(key);
+    }
+
+    // ------------------------------------------------------------------ problems
+
+    void note(Installed m, String level, String text) {
+        m.notes.addFirst(new Note(now(), level, text.length() > 500 ? text.substring(0, 500) : text));
+        while (m.notes.size() > MAX_NOTES) {
+            m.notes.removeLast();
+        }
+    }
+
+    void failed(Installed m, String text) {
+        note(m, "error", text);
+        if (now() - m.errorsSince > 60_000) {
+            m.errorsSince = now();
+            m.errors = 0;
+        }
+        if (++m.errors == MAX_ERRORS && m.state != State.OFF) {
+            m.problem = "Switched off after " + MAX_ERRORS + " errors in a minute: " + text;
+            warn.accept("The module " + m.def.name + " was switched off after " + MAX_ERRORS + " errors in a minute. Last one: " + text);
+            State before = m.state;
+            m.state = State.OFF;
+            leave(m);
+            if (before == State.ON) {
+                writeData(m);
+            } else {
+                open(m);
+            }
+            changed();
+        }
+    }
+
+    // ------------------------------------------------------------------ running
+
+    void park(ModuleRun run) {
+        if (parked.size() >= 2000) {
+            failed(run.module, "too many waiting steps");
+            return;
+        }
+        parked.add(run);
+    }
+
+    private void fire(Installed m, String type, UUID player, Map<String, Object> values) {
+        for (ModuleDef.Trigger t : m.def.triggers) {
+            if (t.on().equals(type) && m.state != State.OFF) {
+                if (m.state == State.TEST) {
+                    note(m, "info", "Event " + type + (player == null ? "" : ": " + platform.property(player, "name")));
+                }
+                new ModuleRun(this, m, player, values).begin(t.steps());
+            }
+        }
+    }
+
+    @Override
+    public void event(String type, UUID player, Map<String, Object> values) {
+        if (type.equals("join") && player != null && economy()) {
+            bank.name(player, String.valueOf(platform.property(player, "name")));
+        }
+        if (type.equals("quit")) {
+            menus.remove(player);
+        }
+        if (share != null && (type.equals("quit") || type.equals("join"))) {
+            share.hurry();
+            if (type.equals("join") && player != null) {
+                share.arrives(player, now());
+            }
+        }
+        for (Installed m : new ArrayList<>(modules.values())) {
+            if (!reaches(m, player)) {
+                continue;
+            }
+            if (type.equals("join") && player != null && m.data != null) {
+                m.data.name(player, String.valueOf(platform.property(player, "name")));
+            }
+            Object format = values.get("format");
+            fire(m, type, player, values);
+            if (m.state == State.TEST && values.get("format") != format) {
+                values.put("audience", audience(m)); // others keep the normal chat
+            }
+            if (type.equals("quit")) {
+                m.sessions.remove(player);
+            }
+        }
+    }
+
+    /** True when some running module listens to this event; lets the platform skip work. */
+    @Override
+    public boolean listens(String type) {
+        for (Installed m : new ArrayList<>(modules.values())) {
+            if (m.state != State.OFF && m.def.triggers.stream().anyMatch(t -> t.on().equals(type))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Call several times a second. */
+    public void tick() {
+        long now = now();
+        if (share != null) {
+            share.tick(now);
+        }
+        for (ModuleRun run : new ArrayList<>(parked)) {
+            if (run.broken()) {
+                parked.remove(run);
+            } else if (run.dueAt <= now && parked.remove(run)) {
+                run.resume();
+            }
+        }
+        for (Installed m : new ArrayList<>(modules.values())) {
+            if (now - m.spentSince >= 1000) {
+                m.spentSince = now;
+                m.spent = 0;
+            }
+            for (int i = 0; i < m.def.timers.size() && m.state != State.OFF; i++) {
+                ModuleDef.Timer t = m.def.timers.get(i);
+                if (m.timerDue[i] == 0) {
+                    m.timerDue[i] = now + (long) (t.seconds() * 1000);
+                } else if (now >= m.timerDue[i]) {
+                    m.timerDue[i] = now + (long) (t.seconds() * 1000);
+                    if (t.perPlayer()) {
+                        for (UUID id : audience(m)) {
+                            if (m.spent > 2 * ModuleExpr.MAX_NANOS) {
+                                failed(m, "the timer took too long for all players");
+                                break;
+                            }
+                            new ModuleRun(this, m, id, null).begin(t.steps());
+                        }
+                    } else {
+                        new ModuleRun(this, m, null, null).begin(t.steps());
+                    }
+                }
+            }
+        }
+        if (now - savedAt > 30_000) {
+            savedAt = now;
+            bank.save(warn);
+            modules.values().forEach(this::writeData);
+            if (share != null) {
+                share.save();
+            }
+        }
+    }
+
+    private ModuleDef.Command command(Installed m, String name) {
+        if (m == null || m.state == State.OFF) {
+            return null;
+        }
+        boolean row = rows.containsKey(m.def.id + ":" + name);
+        for (ModuleDef.Command c : m.def.commands) {
+            if (c.repeat() == null ? c.name().equals(name) : row) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public boolean mayUse(String module, String command, UUID player) {
+        Installed m = modules.get(module);
+        ModuleDef.Command c = command(m, command);
+        return c != null && (player == null ? c.console() : reaches(m, player) && can(m, player, c.node()));
+    }
+
+    @Override
+    public void run(String module, String command, UUID player, List<String> arguments) {
+        Installed m = modules.get(module);
+        ModuleDef.Command c = command(m, command);
+        if (c == null) {
+            return;
+        }
+        String language = player == null ? "" : ModuleExpr.text(platform.property(player, "language"));
+        if (player == null && !c.console()) {
+            platform.tell(null, ModuleWords.get(language, "players"));
+            return;
+        }
+        if (!mayUse(module, command, player)) {
+            platform.tell(player, ModuleWords.get(language, "denied"));
+            return;
+        }
+        if (m.state == State.TEST) {
+            note(m, "info", (player == null ? "Console" : platform.property(player, "name")) + ": /" + command + " " + String.join(" ", arguments));
+        }
+        ModuleRun run = new ModuleRun(this, m, player, null);
+        run.direct = true;
+        try {
+            Integer row = rows.get(m.def.id + ":" + command);
+            if (c.repeat() != null) {
+                run.local("item", row == null ? null : ModuleExpr.member(c.repeat().eval(run), (double) row));
+            }
+            for (int i = 0; i < c.arguments().size(); i++) {
+                ModuleDef.Argument a = c.arguments().get(i);
+                String text = i < arguments.size() ? a.type().equals("text") ? String.join(" ", arguments.subList(i, arguments.size())) : arguments.get(i) : "";
+                text = ModuleText.strip(text);
+                if (text.isEmpty()) {
+                    if (!a.optional()) {
+                        platform.tell(player, ModuleWords.get(language, "usage").replace("%", "/" + command + usage(c)));
+                        return;
+                    }
+                    run.local(a.name(), null);
+                    continue;
+                }
+                Object value = text;
+                if (a.type().equals("number")) {
+                    try {
+                        value = ModuleExpr.number(text);
+                    } catch (Problem ex) {
+                        platform.tell(player, ModuleWords.get(language, "number").replace("%", text));
+                        return;
+                    }
+                } else if (a.type().equals("player") || a.type().equals("account")) {
+                    UUID id = find(m, text);
+                    if (id == null && a.type().equals("account")) { // not online, but known to the bank; money can still arrive
+                        id = bank(m).byName(text);
+                        if (id != null) {
+                            run.local(a.name(), view(id));
+                            continue;
+                        }
+                    }
+                    boolean hidden = id != null && !id.equals(player) && Boolean.TRUE.equals(platform.property(id, "vanished"))
+                            && player != null && !Boolean.TRUE.equals(platform.property(player, "op"));
+                    if (id == null || hidden) {
+                        platform.tell(player, ModuleWords.get(language, "offline").replace("%", text));
+                        return;
+                    }
+                    value = view(id);
+                }
+                run.local(a.name(), value);
+            }
+            if (c.cooldown() != null && player != null && !can(m, player, "nowait")) {
+                double seconds = ModuleExpr.number(c.cooldown().eval(run));
+                String key = player + "/" + command;
+                Long until = m.cooldowns.get(key);
+                if (until != null && until > now()) {
+                    platform.tell(player, ModuleWords.get(language, "cooldown").replace("%", ModuleFunctions.time(Math.ceil((until - now()) / 1000.0))));
+                    return;
+                }
+                if (m.cooldowns.size() > 5000) {
+                    m.cooldowns.values().removeIf(t -> t <= now());
+                }
+                if (seconds > 0) {
+                    m.cooldowns.put(key, now() + (long) (seconds * 1000));
+                }
+            }
+        } catch (Problem ex) {
+            failed(m, "/" + command + ": " + ex.getMessage());
+            return;
+        }
+        run.begin(c.steps());
+    }
+
+    private static String usage(ModuleDef.Command c) {
+        StringBuilder out = new StringBuilder();
+        for (ModuleDef.Argument a : c.arguments()) {
+            out.append(a.optional() ? " [" : " <").append(a.name()).append(a.optional() ? "]" : ">");
+        }
+        return out.toString();
+    }
+
+    @Override
+    public List<String> complete(String module, String command, UUID player, List<String> arguments) {
+        if (player == null || !mayUse(module, command, player) || arguments.isEmpty()) {
+            return List.of();
+        }
+        Installed m = modules.get(module);
+        ModuleDef.Command c = command(m, command);
+        int at = arguments.size() - 1;
+        if (at >= c.arguments().size()) {
+            return List.of();
+        }
+        ModuleDef.Argument a = c.arguments().get(at);
+        List<String> out = new ArrayList<>();
+        if (a.suggest() != null) {
+            try {
+                Object values = a.suggest().eval(new ModuleRun(this, m, player, null));
+                for (Object v : ModuleFunctions.items(values)) {
+                    out.add(ModuleExpr.text(v));
+                }
+            } catch (Problem ex) {
+                return List.of();
+            }
+        } else if (a.type().equals("player") || a.type().equals("account")) {
+            boolean op = Boolean.TRUE.equals(platform.property(player, "op"));
+            for (UUID id : audience(m)) {
+                if (op || !Boolean.TRUE.equals(platform.property(id, "vanished"))) {
+                    out.add(String.valueOf(platform.property(id, "name")));
+                }
+            }
+        }
+        String typed = arguments.get(at).toLowerCase(Locale.ROOT);
+        return out.stream().filter(s -> s.toLowerCase(Locale.ROOT).startsWith(typed)).limit(100).toList();
+    }
+
+    // ------------------------------------------------------------------ lists of the panel
+
+    public record Row(String key, String line, String sub) {
+    }
+
+    public record Shown(String title, String icon, String empty, List<Row> rows, List<ModuleDef.Button> buttons, int more) {
+    }
+
+    /** The lists a module shows on its page. */
+    public List<Shown> lists(Installed m) {
+        List<Shown> out = new ArrayList<>();
+        names(m);
+        for (ModuleDef.ListView v : m.def.lists) {
+            List<Row> rows = new ArrayList<>();
+            int more = 0;
+            try {
+                ModuleRun run = new ModuleRun(this, m, null, null);
+                for (Object item : items(v, run)) {
+                    if (rows.size() >= 200) {
+                        more++;
+                        continue;
+                    }
+                    run.local(v.as(), item);
+                    String line = ModuleText.strip(v.line().render(run));
+                    rows.add(new Row(key(rows.size() + more, line), line, ModuleText.strip(v.sub().render(run))));
+                }
+            } catch (Problem ex) {
+                failed(m, v.title() + ": " + ex.getMessage());
+            }
+            out.add(new Shown(v.title(), v.icon(), v.empty(), rows, v.buttons(), more));
+        }
+        return out;
+    }
+
+    private static List<Object> items(ModuleDef.ListView v, ModuleRun run) {
+        return new ArrayList<>(ModuleFunctions.items(v.each().eval(run)));
+    }
+
+    private static String key(int index, String line) {
+        return index + "-" + Integer.toHexString(line.hashCode());
+    }
+
+    /** Presses a button of a row. Returns what the steps said; {@link Problem} when the row is gone. */
+    public String press(Installed m, int list, String key, int button) {
+        ModuleDef.ListView v = m.def.lists.get(list);
+        ModuleRun run = new ModuleRun(this, m, null, null);
+        run.panel = true;
+        int index = 0;
+        for (Object item : items(v, run)) {
+            run.local(v.as(), item);
+            if (key(index, ModuleText.strip(v.line().render(run))).equals(key)) {
+                run.begin(v.buttons().get(button).steps());
+                return String.join(" ", run.output);
+            }
+            index++;
+        }
+        throw new Problem("The list has changed. Please try again.");
+    }
+}

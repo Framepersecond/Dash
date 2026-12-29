@@ -29,6 +29,12 @@ public final class News {
     }
 
     static final List<Release> RELEASES = List.of(
+            new Release("5.3.0", "Your server, your modules", List.of(
+                    change("extension", "23 modules, ready to use", "Vanish, homes, warps, kits, a sidebar and more. Switch them on with one click, without a restart.", "/modules", "dash.web.modules.read"),
+                    change("science", "Try it alone first", "Test a module with a few players before everyone gets it.", "/modules", "dash.web.modules.read"),
+                    change("payments", "Money and a shop", "Players earn, send and spend money. It works together with Vault and EssentialsX.", "/modules/economy", "dash.web.modules.read"),
+                    change("construction", "Build your own module", "With clicks instead of code. Share it as a small file.", "/modules/build", "dash.web.modules.manage"),
+                    change("hub", "The same on all servers", "Share money, daily rewards and more through NeoDash 3.2.0 or newer.", "/modules", "dash.web.modules.read"))),
             new Release("5.2.4", "Less noise, more order", List.of(
                     change("auto_awesome", "Set up only what is missing", "The setup assistant remembers what is done. The setup of one page only asks about that page.", "/setup-guide?run=all", GuideModule.READ),
                     change("terminal", "A quiet console", "The main admin chooses which actions Dash writes to the server console.", "/plugin-settings#feature-console-log-messages", "dash.web.pluginsettings.write"),

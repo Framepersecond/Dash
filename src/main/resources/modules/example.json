@@ -1,0 +1,105 @@
+{
+  "format": 1,
+  "id": "lucky-coin",
+  "name": "Lucky Coin",
+  "version": "1.0.0",
+  "author": "Your name",
+  "about": "Players toss a coin and can win an item.",
+  "icon": "paid",
+  "category": "Fun",
+  "settings": [
+    {
+      "id": "chance",
+      "type": "number",
+      "label": "Chance to win in percent",
+      "default": 50,
+      "min": 1,
+      "max": 100
+    },
+    {
+      "id": "prizes",
+      "type": "lines",
+      "label": "Prizes",
+      "default": [
+        "diamond 1",
+        "golden_apple 1",
+        "bread 5"
+      ],
+      "pick": "items"
+    },
+    {
+      "id": "cooldown",
+      "type": "number",
+      "label": "Seconds between two tosses",
+      "default": 60,
+      "min": 0,
+      "max": 86400
+    }
+  ],
+  "commands": [
+    {
+      "name": "coin",
+      "about": "Toss a coin",
+      "cooldown": "settings.cooldown",
+      "do": [
+        {
+          "add": "data.player.tosses"
+        },
+        {
+          "tell": "{texts.toss}"
+        },
+        {
+          "wait": 1
+        },
+        {
+          "if": "random(1, 100) <= settings.chance",
+          "then": [
+            {
+              "let": "prize",
+              "be": "pick(settings.prizes)"
+            },
+            {
+              "give": "prize"
+            },
+            {
+              "add": "data.player.wins"
+            },
+            {
+              "tell": "{texts.won}"
+            },
+            {
+              "sound": "entity.player.levelup"
+            }
+          ],
+          "else": [
+            {
+              "tell": "{texts.lost}"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "title": "Luckiest players",
+      "icon": "trophy",
+      "each": "top(data.all, 'data.wins', 10)",
+      "line": "{row.entry.name}: {row.value}",
+      "sub": "{row.entry.data.tosses} tosses",
+      "empty": "Nobody has won yet."
+    }
+  ],
+  "texts": {
+    "toss": "&7The coin is in the air ...",
+    "won": "&aYou won: &f{prize}",
+    "lost": "&cNo luck this time."
+  },
+  "languages": {
+    "de": {
+      "toss": "&7Die Münze fliegt ...",
+      "won": "&aGewonnen: &f{prize}",
+      "lost": "&cDiesmal kein Glück."
+    }
+  }
+}

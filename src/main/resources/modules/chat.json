@@ -1,0 +1,177 @@
+{
+  "format": 1,
+  "id": "chat",
+  "name": "Chat Format",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Your own chat look, prefixes for groups, and a sound when someone writes @Name.",
+  "icon": "format_color_text",
+  "category": "Server",
+  "settings": [
+    {
+      "id": "format",
+      "type": "text",
+      "label": "Appearance of a chat message",
+      "help": "You can use {prefix}, {player.name}, {player.world}, {player.level} and {message}.",
+      "default": "{prefix}&7{player.name} &8» &f{message}"
+    },
+    {
+      "id": "team",
+      "type": "text",
+      "label": "Prefix for the team",
+      "default": "&c[Team] "
+    },
+    {
+      "id": "groups",
+      "type": "table",
+      "label": "Prefixes for groups",
+      "help": "A player gets the first prefix they have the permission for: dash.module.chat.<group>. This needs a permission tool such as LuckPerms.",
+      "columns": [
+        {
+          "id": "group",
+          "type": "word",
+          "label": "Group",
+          "help": "For example vip"
+        },
+        {
+          "id": "prefix",
+          "type": "text",
+          "label": "Prefix",
+          "default": "&6[VIP] "
+        }
+      ],
+      "default": []
+    },
+    {
+      "id": "mentions",
+      "type": "toggle",
+      "label": "Highlight @Name and play a sound",
+      "default": true
+    },
+    {
+      "id": "sound",
+      "type": "word",
+      "label": "Sound",
+      "default": "block.note_block.bell",
+      "pick": "sound"
+    }
+  ],
+  "permissions": [
+    {
+      "id": "color",
+      "label": "Use colours in the chat",
+      "who": "team"
+    },
+    {
+      "id": "prefix",
+      "label": "Has the prefix of the team",
+      "who": "team"
+    }
+  ],
+  "events": [
+    {
+      "on": "chat",
+      "do": [
+        {
+          "stop": true,
+          "when": "event.cancelled"
+        },
+        {
+          "let": "message",
+          "be": "can(player,'color') ? color(event.message) : event.message"
+        },
+        {
+          "let": "prefix",
+          "be": "can(player,'prefix') ? settings.team : ''"
+        },
+        {
+          "each": "one",
+          "in": "settings.groups",
+          "do": [
+            {
+              "let": "prefix",
+              "be": "one.prefix",
+              "when": "!prefix && one.group && can(player, lower(one.group))"
+            }
+          ]
+        },
+        {
+          "if": "settings.mentions && contains(event.message,'@')",
+          "then": [
+            {
+              "each": "other",
+              "in": "online()",
+              "do": [
+                {
+                  "if": "contains(event.message,'@' + other.name) && !other.vanished",
+                  "then": [
+                    {
+                      "let": "message",
+                      "be": "replace(message, '@' + other.name, '&b@' + other.name + '&f')"
+                    },
+                    {
+                      "actionbar": "{texts.mentioned}",
+                      "for": "other"
+                    },
+                    {
+                      "sound": "{settings.sound}",
+                      "for": "other",
+                      "when": "settings.sound"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "format": "{settings.format}"
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "mentioned": "&b{player.name} &7mentioned you"
+  },
+  "languages": {
+    "de": {
+      "mentioned": "&b{player.name} &7hat dich erwähnt"
+    },
+    "es": {
+      "mentioned": "&b{player.name} &7te ha mencionado"
+    },
+    "fr": {
+      "mentioned": "&b{player.name} &7vous a mentionné"
+    },
+    "it": {
+      "mentioned": "&b{player.name} &7ti ha menzionato"
+    },
+    "ja": {
+      "mentioned": "&b{player.name} &7があなたをメンションしました"
+    },
+    "ko": {
+      "mentioned": "&b{player.name} &7님이 당신을 언급했습니다"
+    },
+    "nl": {
+      "mentioned": "&b{player.name} &7heeft je genoemd"
+    },
+    "pl": {
+      "mentioned": "&b{player.name} &7wspomina o tobie"
+    },
+    "pt": {
+      "mentioned": "&b{player.name} &7mencionou você"
+    },
+    "ru": {
+      "mentioned": "&7Вас упоминает &b{player.name}"
+    },
+    "tr": {
+      "mentioned": "&b{player.name} &7senden bahsetti"
+    },
+    "zh-tw": {
+      "mentioned": "&b{player.name} &7提到了你"
+    },
+    "zh": {
+      "mentioned": "&b{player.name} &7提到了你"
+    }
+  }
+}
