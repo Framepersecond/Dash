@@ -89,6 +89,8 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
     /** vanished player → module that hides them */
     private final Map<UUID, String> vanished = new HashMap<>();
     private final Map<UUID, Board> boards = new HashMap<>();
+    /** "module/player" → bar at the top */
+    private final Map<String, org.bukkit.boss.BossBar> bars = new HashMap<>();
     private final Map<UUID, Seen> seen = new HashMap<>();
 
     /** player → the menu of a module they look at */
@@ -146,7 +148,7 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
             vanish(id, null);
         }
         for (Player p : Bukkit.getOnlinePlayers()) {
-            for (String effect : List.of("god", "freeze", "fly", "speed", "sidebar", "tablist", "tabname")) {
+            for (String effect : List.of("god", "freeze", "fly", "speed", "sidebar", "tablist", "tabname", "bossbar")) {
                 effect(p.getUniqueId(), effect, Map.of("reset", ""));
             }
         }
@@ -360,6 +362,36 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
             case "frozen" -> FreezeManager.isFrozen(player);
             case "god" -> has("god", player);
             case "idle" -> (double) (seen.containsKey(player) ? (System.currentTimeMillis() - seen.get(player).since()) / 1000 : 0);
+            case "biome" -> bare(at.getBlock().getBiome().getKey());
+            case "item" -> item(p.getInventory().getItemInMainHand());
+            case "itemname" -> itemName(p.getInventory().getItemInMainHand());
+            case "itemamount" -> (double) p.getInventory().getItemInMainHand().getAmount();
+            case "offhand" -> item(p.getInventory().getItemInOffHand());
+            case "below" -> bare(at.getBlock().getRelative(0, at.getY() % 1 == 0 ? -1 : 0, 0).getType().getKey());
+            case "target" -> {
+                Block b = p.getTargetBlockExact(6);
+                yield b == null ? "" : bare(b.getType().getKey());
+            }
+            case "targetplace" -> {
+                Block b = p.getTargetBlockExact(64);
+                yield b == null ? null : place(b.getLocation());
+            }
+            case "sprinting" -> p.isSprinting();
+            case "swimming" -> p.isSwimming();
+            case "gliding" -> p.isGliding();
+            case "burning" -> p.getFireTicks() > 0;
+            case "wet" -> p.isInWater();
+            case "ground" -> ((org.bukkit.entity.Entity) p).isOnGround();
+            case "riding" -> p.isInsideVehicle();
+            case "exp" -> (double) Math.round(p.getExp() * 100);
+            case "freeslots" -> {
+                int free = 0;
+                for (ItemStack i : p.getInventory().getStorageContents()) {
+                    free += i == null || i.getType().isAir() ? 1 : 0;
+                }
+                yield (double) free;
+            }
+            case "mobkills" -> (double) p.getStatistic(org.bukkit.Statistic.MOB_KILLS);
             case "language" -> Compat.locale(p);
             case "playtime" -> p.getStatistic(org.bukkit.Statistic.PLAY_ONE_MINUTE) / 20.0;
             case "kills" -> (double) p.getStatistic(org.bukkit.Statistic.PLAYER_KILLS);
@@ -384,6 +416,7 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
                 yield String.format(Locale.ROOT, "%02d:%02d", (t / 1000 + 6) % 24, t % 1000 * 60 / 1000);
             }
             case "night" -> !day(Bukkit.getWorlds().get(0));
+            case "weather" -> Bukkit.getWorlds().get(0).isThundering() ? "thunder" : Bukkit.getWorlds().get(0).hasStorm() ? "rain" : "clear";
             default -> null;
         };
     }
@@ -456,6 +489,10 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
                     w.setThundering(false);
                 }
             }
+            return;
+        }
+        if (id == null) {
+            world(effect, v);
             return;
         }
         Player p = Bukkit.getPlayer(id);
@@ -559,6 +596,35 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
             case "title" -> Compat.title(p, Title.title(component(String.valueOf(v.get("title"))), component(String.valueOf(v.getOrDefault("subtitle", ""))),
                     Title.Times.times(Duration.ofMillis(300), Duration.ofMillis((long) (number(v, "seconds", 3, 0.5, 60) * 1000)), Duration.ofMillis(600))));
             case "actionbar" -> actionbar(p, component(String.valueOf(v.get("text"))));
+            case "xp" -> p.giveExp((int) number(v, "value", 0, -1_000_000, 1_000_000));
+            case "levels" -> p.setLevel((int) number(v, "value", 0, 0, 100_000));
+            case "health" -> {
+                if (!p.isDead()) {
+                    p.setHealth(number(v, "value", 20, 0, maxHealth(p)));
+                }
+            }
+            case "food" -> p.setFoodLevel((int) number(v, "value", 20, 0, 20));
+            case "hurt" -> {
+                if (!p.isDead()) {
+                    p.damage(number(v, "value", 0, 0, 10_000));
+                }
+            }
+            case "burn" -> p.setFireTicks((int) (number(v, "value", 0, 0, 3600) * 20));
+            case "push" -> {
+                double forward = number(v, "forward", 0, -10, 10);
+                double yaw = Math.toRadians(p.getLocation().getYaw());
+                p.setVelocity(new org.bukkit.util.Vector(-Math.sin(yaw) * forward, number(v, "value", 0, -10, 10), Math.cos(yaw) * forward));
+                p.setFallDistance(0);
+            }
+            case "clearitems" -> {
+                if (on) {
+                    p.getInventory().clear();
+                }
+            }
+            case "respawnpoint" -> Compat.respawnPoint(p, location(v.get("value")));
+            case "equip" -> equip(p, v);
+            case "particle" -> particle(p, v);
+            case "bossbar" -> bar(p, v);
             case "sidebar" -> sidebar(p, v);
             case "tablist" -> {
                 if (reset && !has("tablist", id)) {
@@ -588,6 +654,222 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
             case "open" -> open(p, ModuleText.plain(v.get("what")));
             default -> throw new Problem("'" + effect + "' does not work on this server");
         }
+    }
+
+    // ------------------------------------------------------------------ the world
+
+    private static String bare(NamespacedKey key) {
+        return key.getNamespace().equals("minecraft") ? key.getKey() : key.toString();
+    }
+
+    private static String item(ItemStack item) {
+        return item == null || item.getType().isAir() ? "" : bare(item.getType().getKey());
+    }
+
+    private static String itemName(ItemStack item) {
+        if (item == null || item.getType().isAir()) {
+            return "";
+        }
+        ItemMeta meta = item.getItemMeta();
+        String own = meta != null && meta.hasDisplayName() ? ModuleText.plain(ModuleText.strip(Compat.legacy(Compat.displayName(meta)))) : "";
+        return own.isEmpty() ? item(item).replace('_', ' ') : own;
+    }
+
+    @Override
+    public Object look(String what, Map<String, Object> place, double radius, String type) {
+        Location at = location(place);
+        if (at.getY() < at.getWorld().getMinHeight() - 64 || !at.getWorld().isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4)) {
+            return null;
+        }
+        return switch (what) {
+            case "block" -> bare(at.getBlock().getType().getKey());
+            case "biome" -> bare(at.getBlock().getBiome().getKey());
+            case "surface" -> {
+                Map<String, Object> out = new LinkedHashMap<>(place);
+                out.put("y", at.getWorld().getHighestBlockYAt(at, HeightMap.MOTION_BLOCKING) + 1.0);
+                yield out;
+            }
+            case "mobs" -> (double) at.getWorld().getNearbyEntities(at, radius, radius, radius, e -> !(e instanceof Player)
+                    && (type.isEmpty() ? e instanceof org.bukkit.entity.LivingEntity : bare(e.getType().getKey()).equals(type))).stream()
+                    .filter(e -> e.getLocation().distanceSquared(at) <= radius * radius).count();
+            default -> null;
+        };
+    }
+
+    @Override
+    public int count(UUID player, String item) {
+        Player p = Bukkit.getPlayer(player);
+        int sum = 0;
+        if (p != null) {
+            String wanted = item.trim().toLowerCase(Locale.ROOT).replaceFirst("^minecraft:", "");
+            for (ItemStack i : p.getInventory().getContents()) {
+                sum += item(i).equals(wanted) ? i.getAmount() : 0;
+            }
+        }
+        return sum;
+    }
+
+    private static org.bukkit.block.data.BlockData blockData(Object value) {
+        String name = ModuleText.plain(value).toLowerCase(Locale.ROOT).trim();
+        try {
+            org.bukkit.block.data.BlockData data = Bukkit.createBlockData(name);
+            if (data.getMaterial().name().matches(".*COMMAND_BLOCK|STRUCTURE_BLOCK|JIGSAW|TEST_BLOCK|TEST_INSTANCE_BLOCK")) {
+                throw new Problem("the block '" + name + "' is not allowed in modules");
+            }
+            return data;
+        } catch (IllegalArgumentException ex) {
+            throw new Problem("the block '" + name + "' does not exist");
+        }
+    }
+
+    private static void inHeight(Location at) {
+        if (at.getY() < at.getWorld().getMinHeight() || at.getY() >= at.getWorld().getMaxHeight()) {
+            throw new Problem("this place is above or below the world");
+        }
+    }
+
+    private void world(String effect, Map<String, Object> v) {
+        String name = v.get("world") == null ? "" : ModuleExpr.text(v.get("world"));
+        World world = name.isEmpty() ? Bukkit.getWorlds().get(0) : Bukkit.getWorld(name);
+        if (world == null) {
+            throw new Problem("the world '" + name + "' is not loaded");
+        }
+        switch (effect) {
+            case "block" -> {
+                Location at = location(v.get("at"));
+                inHeight(at);
+                at.getBlock().setBlockData(blockData(v.get("value")));
+            }
+            case "fill" -> {
+                org.bukkit.block.data.BlockData data = blockData(v.get("value"));
+                Location a = location(v.get("from"));
+                Location b = location(v.get("to"));
+                inHeight(a);
+                inHeight(b);
+                for (int x = Math.min(a.getBlockX(), b.getBlockX()); x <= Math.max(a.getBlockX(), b.getBlockX()); x++) {
+                    for (int z = Math.min(a.getBlockZ(), b.getBlockZ()); z <= Math.max(a.getBlockZ(), b.getBlockZ()); z++) {
+                        for (int y = Math.min(a.getBlockY(), b.getBlockY()); y <= Math.max(a.getBlockY(), b.getBlockY()); y++) {
+                            a.getWorld().getBlockAt(x, y, z).setBlockData(data, false);
+                        }
+                    }
+                }
+            }
+            case "summon" -> {
+                String type = ModuleText.plain(v.get("value")).toLowerCase(Locale.ROOT).trim();
+                NamespacedKey key = NamespacedKey.fromString(type);
+                org.bukkit.entity.EntityType kind = key == null ? null : org.bukkit.Registry.ENTITY_TYPE.get(key);
+                if (kind == null || !kind.isSpawnable() || type.contains("command_block")) {
+                    throw new Problem("'" + type + "' cannot be summoned");
+                }
+                Location at = location(v.get("at"));
+                for (int i = (int) number(v, "count", 1, 1, 50); i > 0; i--) {
+                    org.bukkit.entity.Entity made = at.getWorld().spawnEntity(at, kind);
+                    if (v.get("name") != null && !String.valueOf(v.get("name")).isEmpty()) {
+                        if (Compat.PAPER) {
+                            made.customName(component(String.valueOf(v.get("name"))));
+                        } else {
+                            made.setCustomName(String.valueOf(v.get("name")));
+                        }
+                        made.setCustomNameVisible(true);
+                    }
+                }
+            }
+            case "drop" -> {
+                Location at = location(v.get("at"));
+                items(v.get("value")).forEach(item -> at.getWorld().dropItem(at, item));
+            }
+            case "explode" -> {
+                Location at = location(v.get("at"));
+                at.getWorld().createExplosion(at, (float) number(v, "value", 2, 0, 10), false, ModuleExpr.truthy(v.get("breaks")));
+            }
+            case "lightning" -> {
+                Location at = location(v.get("value"));
+                if (ModuleExpr.truthy(v.get("harm"))) {
+                    at.getWorld().strikeLightning(at);
+                } else {
+                    at.getWorld().strikeLightningEffect(at);
+                }
+            }
+            case "weather" -> {
+                String to = String.valueOf(v.get("value"));
+                if (!List.of("clear", "rain", "thunder").contains(to)) {
+                    throw new Problem("the weather is clear, rain or thunder");
+                }
+                world.setStorm(!to.equals("clear"));
+                world.setThundering(to.equals("thunder"));
+                world.setWeatherDuration(12_000);
+                world.setThunderDuration(12_000);
+            }
+            case "clock" -> world.setTime(dash.modules.ModuleWords.ticks(String.valueOf(v.get("value"))));
+            default -> throw new Problem("'" + effect + "' does not work on this server");
+        }
+    }
+
+    private static void equip(Player p, Map<String, Object> v) {
+        List<ItemStack> items = items(v.get("value"));
+        String slot = v.get("slot") == null ? "hand" : ModuleExpr.text(v.get("slot"));
+        org.bukkit.inventory.EquipmentSlot where = switch (slot) {
+            case "hand" -> org.bukkit.inventory.EquipmentSlot.HAND;
+            case "offhand" -> org.bukkit.inventory.EquipmentSlot.OFF_HAND;
+            case "head" -> org.bukkit.inventory.EquipmentSlot.HEAD;
+            case "chest" -> org.bukkit.inventory.EquipmentSlot.CHEST;
+            case "legs" -> org.bukkit.inventory.EquipmentSlot.LEGS;
+            case "feet" -> org.bukkit.inventory.EquipmentSlot.FEET;
+            default -> throw new Problem("the slot is hand, offhand, head, chest, legs or feet");
+        };
+        ItemStack before = p.getInventory().getItem(where);
+        p.getInventory().setItem(where, items.isEmpty() ? null : items.get(0));
+        if (before != null && !before.getType().isAir()) {
+            p.getInventory().addItem(before).values().forEach(rest -> p.getWorld().dropItemNaturally(p.getLocation(), rest));
+        }
+    }
+
+    private static void particle(Player p, Map<String, Object> v) {
+        String name = ModuleText.plain(v.get("particle")).toLowerCase(Locale.ROOT).trim();
+        NamespacedKey key = NamespacedKey.fromString(name);
+        org.bukkit.Particle particle = key == null ? null : org.bukkit.Registry.PARTICLE_TYPE.get(key);
+        if (particle == null) {
+            throw new Problem("the particle '" + name + "' does not exist");
+        }
+        Location at = v.get("at") == null ? p.getLocation().add(0, 1, 0) : location(v.get("at"));
+        if (at.getWorld() != p.getWorld()) {
+            return;
+        }
+        double spread = number(v, "spread", 0.3, 0, 32);
+        int count = (int) number(v, "count", 10, 1, 500);
+        Class<?> needs = particle.getDataType();
+        Object data = needs == Void.class ? null : needs == org.bukkit.Particle.DustOptions.class ? new org.bukkit.Particle.DustOptions(org.bukkit.Color.RED, 1) : needs == Float.class ? (Object) 1F : needs == Integer.class ? (Object) 0 : "";
+        if ("".equals(data)) {
+            throw new Problem("the particle '" + name + "' needs more details than a module can give");
+        }
+        p.spawnParticle(particle, at, count, spread, spread, spread, number(v, "motion", 0, 0, 10), data);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void bar(Player p, Map<String, Object> v) {
+        String module = String.valueOf(v.containsKey("reset") ? v.get("reset") : v.get("module"));
+        if (!v.containsKey("text")) {
+            bars.entrySet().removeIf(e -> {
+                boolean gone = e.getKey().endsWith("/" + p.getUniqueId()) && (module.isEmpty() || e.getKey().startsWith(module + "/"));
+                if (gone) {
+                    e.getValue().removeAll();
+                }
+                return gone;
+            });
+            return;
+        }
+        org.bukkit.boss.BarColor color;
+        try {
+            color = org.bukkit.boss.BarColor.valueOf(ModuleText.plain(v.get("color")).toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new Problem("the colour of the bar is pink, blue, red, green, yellow, purple or white");
+        }
+        String title = String.valueOf(v.get("text"));
+        org.bukkit.boss.BossBar bar = bars.computeIfAbsent(module + "/" + p.getUniqueId(), k -> Bukkit.createBossBar(title, color, org.bukkit.boss.BarStyle.SOLID));
+        bar.setTitle(title);
+        bar.setColor(color);
+        bar.setProgress(number(v, "progress", 100, 0, 100) / 100);
+        bar.addPlayer(p);
     }
 
     @SuppressWarnings("deprecation")
@@ -1090,6 +1372,132 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
         vanished.remove(id);
         boards.remove(id);
         seen.remove(id);
+        bars.keySet().removeIf(k -> k.endsWith("/" + id));
+    }
+
+    /** Tells the engine, but only when a module listens; true: a module stopped it. */
+    private boolean tell(String type, Player p, Object... pairs) {
+        if (p == null || engine == null || !engine.listens(type)) {
+            return false;
+        }
+        Map<String, Object> v = values(pairs);
+        engine.event(type, p.getUniqueId(), v);
+        return Boolean.TRUE.equals(v.get("cancelled"));
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBreak(org.bukkit.event.block.BlockBreakEvent e) {
+        if (tell("break", e.getPlayer(), "block", bare(e.getBlock().getType().getKey()), "place", place(e.getBlock().getLocation()), "item", item(e.getPlayer().getInventory().getItemInMainHand()))) {
+            e.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPlace(org.bukkit.event.block.BlockPlaceEvent e) {
+        if (tell("place", e.getPlayer(), "block", bare(e.getBlock().getType().getKey()), "place", place(e.getBlock().getLocation()))) {
+            e.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onClick(org.bukkit.event.player.PlayerInteractEvent e) {
+        boolean onBlock = e.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK;
+        if (!onBlock && e.getAction() != org.bukkit.event.block.Action.RIGHT_CLICK_AIR || e.getHand() != org.bukkit.inventory.EquipmentSlot.HAND
+                || onBlock && e.useInteractedBlock() == org.bukkit.event.Event.Result.DENY) {
+            return;
+        }
+        Block b = e.getClickedBlock();
+        if (tell("click", e.getPlayer(), "block", b == null ? "" : bare(b.getType().getKey()), "place", place(b == null ? e.getPlayer().getLocation() : b.getLocation()), "item", item(e.getItem()))) {
+            e.setCancelled(true);
+        }
+    }
+
+    private static Object[] about(org.bukkit.entity.Entity e) {
+        Component own = Compat.customName(e);
+        String name = own == null ? "" : ModuleText.strip(Compat.legacy(own));
+        return new Object[]{"type", bare(e.getType().getKey()), "name", e instanceof Player p ? p.getName() : ModuleText.plain(name), "player", e instanceof Player p ? p.getUniqueId() : null,
+                "place", place(e.getLocation())};
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onTalk(org.bukkit.event.player.PlayerInteractEntityEvent e) {
+        if (e.getHand() == org.bukkit.inventory.EquipmentSlot.HAND && engine.listens("talk") && tell("talk", e.getPlayer(), about(e.getRightClicked()))) {
+            e.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onHurt(EntityDamageEvent e) {
+        org.bukkit.entity.Entity by = e instanceof org.bukkit.event.entity.EntityDamageByEntityEvent x
+                ? x.getDamager() instanceof org.bukkit.entity.Projectile shot && shot.getShooter() instanceof org.bukkit.entity.Entity shooter ? shooter : x.getDamager() : null;
+        if (by instanceof Player attacker && by != e.getEntity() && e instanceof org.bukkit.event.entity.EntityDamageByEntityEvent x && x.getDamager() == by && engine.listens("attack")
+                && tell("attack", attacker, about(e.getEntity()))) {
+            e.setCancelled(true);
+            return;
+        }
+        if (e.getEntity() instanceof Player p && !has("god", p.getUniqueId()) && engine.listens("hurt")
+                && tell("hurt", p, "amount", Math.round(e.getFinalDamage() * 10) / 10.0, "cause", e.getCause().name().toLowerCase(Locale.ROOT),
+                "type", by == null ? "" : bare(by.getType().getKey()), "player", by instanceof Player x ? x.getUniqueId() : null)) {
+            e.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onKill(org.bukkit.event.entity.EntityDeathEvent e) {
+        Player killer = e.getEntity().getKiller();
+        if (killer != null && killer != e.getEntity() && engine.listens("kill")) {
+            tell("kill", killer, about(e.getEntity()));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEat(org.bukkit.event.player.PlayerItemConsumeEvent e) {
+        tell("eat", e.getPlayer(), "item", item(e.getItem()));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onCraft(org.bukkit.event.inventory.CraftItemEvent e) {
+        ItemStack made = e.getCurrentItem();
+        if (made == null || made.getType().isAir() || !(e.getWhoClicked() instanceof Player p)) {
+            return;
+        }
+        int times = 1;
+        if (e.isShiftClick()) {
+            times = 64;
+            for (ItemStack in : e.getInventory().getMatrix()) {
+                times = in == null || in.getType().isAir() ? times : Math.min(times, in.getAmount());
+            }
+        }
+        tell("craft", p, "item", item(made), "amount", (double) made.getAmount() * times);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTake(EntityPickupItemEvent e) {
+        if (e.getEntity() instanceof Player p) {
+            tell("pickup", p, "item", item(e.getItem().getItemStack()), "amount", (double) e.getItem().getItemStack().getAmount() - e.getRemaining());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDrop(org.bukkit.event.player.PlayerDropItemEvent e) {
+        tell("drop", e.getPlayer(), "item", item(e.getItemDrop().getItemStack()), "amount", (double) e.getItemDrop().getItemStack().getAmount());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onFish(org.bukkit.event.player.PlayerFishEvent e) {
+        if (e.getState() == org.bukkit.event.player.PlayerFishEvent.State.CAUGHT_FISH && e.getCaught() instanceof org.bukkit.entity.Item caught) {
+            tell("fish", e.getPlayer(), "item", item(caught.getItemStack()), "amount", (double) caught.getItemStack().getAmount());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onAdvancement(org.bukkit.event.player.PlayerAdvancementDoneEvent e) {
+        if (!e.getAdvancement().getKey().getKey().startsWith("recipes/") && engine.listens("advancement")) {
+            String title = Compat.advancementTitle(e.getAdvancement());
+            if (title != null) {
+                tell("advancement", e.getPlayer(), "id", bare(e.getAdvancement().getKey()), "title", ModuleText.plain(title));
+            }
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -1181,9 +1589,12 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onCommand(PlayerCommandPreprocessEvent e) {
         active(e.getPlayer());
+        if (engine.listens("typed") && tell("typed", e.getPlayer(), dash.modules.ModuleWords.typed(e.getMessage()))) {
+            e.setCancelled(true);
+        }
     }
 
     private void active(Player p) {

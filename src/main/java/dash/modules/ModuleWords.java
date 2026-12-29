@@ -44,4 +44,44 @@ public final class ModuleWords {
         }
         return map.get(key);
     }
+
+    /** Commands that carry passwords: modules see that they were used, but not what follows. */
+    private static final java.util.Set<String> SECRET = java.util.Set.of("login", "l", "log", "register", "reg", "unregister", "changepassword", "changepw", "changepass", "cp", "password", "passwd", "2fa", "totp",
+            "pin", "logout", "premium", "authme", "auth", "email", "recovery", "recover");
+
+    /** The values of the event "typed". */
+    public static Object[] typed(String line) {
+        String text = line.replaceFirst("^/+", "").trim();
+        String name = text.split("\\s+", 2)[0].toLowerCase(java.util.Locale.ROOT);
+        String bare = name.substring(name.indexOf(':') + 1);
+        return new Object[]{"command", ModuleText.plain(bare), "text", SECRET.contains(bare) ? "" : ModuleText.plain(text.length() > name.length() ? text.substring(name.length()).trim() : "")};
+    }
+
+    /** "18:00", "day", "noon", "night", "midnight" or a number of ticks as the time of the game. */
+    public static long ticks(String value) {
+        String text = value.trim().toLowerCase(java.util.Locale.ROOT);
+        switch (text) {
+            case "day" -> {
+                return 1000;
+            }
+            case "noon" -> {
+                return 6000;
+            }
+            case "night" -> {
+                return 13_000;
+            }
+            case "midnight" -> {
+                return 18_000;
+            }
+            default -> {
+                // a clock time or ticks
+            }
+        }
+        if (text.matches("[0-9]{1,2}:[0-9]{2}")) {
+            int hour = Integer.parseInt(text.substring(0, text.indexOf(':'))) % 24;
+            int minute = Integer.parseInt(text.substring(text.indexOf(':') + 1)) % 60;
+            return Math.floorMod((hour - 6) * 1000L + minute * 1000L / 60, 24_000L);
+        }
+        return Math.floorMod((long) ModuleExpr.number(text), 24_000L);
+    }
 }

@@ -1444,9 +1444,13 @@
   /* ---------- navigation rail / drawer ---------- */
   function navActive(p) {
     p = p || m3.path();
-    $$('[data-m3-nav]').forEach(function (a) {
+    var links = $$('[data-m3-nav]'), best = '';
+    var fits = function (t) { return t === '/' ? p === '/' : (p === t || p.indexOf(t + '/') === 0 || (t === '/plugins' && p === '/plugin-browser')); };
+    links.forEach(function (a) { var t = a.getAttribute('data-m3-nav'); if (fits(t) && t.length > best.length) best = t; });
+    links.forEach(function (a) {
       var t = a.getAttribute('data-m3-nav');
-      var on = t === '/' ? p === '/' : (p === t || p.indexOf(t + '/') === 0 || (t === '/plugins' && p === '/plugin-browser'));
+      var on = fits(t) && best.indexOf(t) === 0;
+      if (on && t !== best && best.indexOf(t + '/') === 0) on = false; // only the entry that fits best
       a.classList.toggle('is-active', on);
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });

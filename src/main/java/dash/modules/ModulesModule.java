@@ -37,6 +37,8 @@ public final class ModulesModule implements FeatureModule {
     /** For the sidebar: {icon, name, path} of the installed modules. */
     private static volatile List<String[]> entries = List.of();
 
+    private static volatile FeatureHost running;
+
     private volatile FeatureHost host;
     private volatile ModuleEngine engine;
     private volatile ModuleCatalog catalog;
@@ -68,6 +70,7 @@ public final class ModulesModule implements FeatureModule {
         ModulePlatform platform = factory.apply(() -> made[0].tick());
         made[0] = new ModuleEngine(platform, h.moduleDataDir(ID), ModuleCatalog.bundled(m -> h.warn("[Modules] " + m, null)), m -> h.warn("[Modules] " + m, null),
                 System::currentTimeMillis);
+        running = h;
         made[0].share(() -> {
             dash.rotation.SecretTools.NeoDashLink link = dash.rotation.SecretTools.parseMasterUrl(h.configString("bridge.master_url", ""));
             String secret = h.configString("bridge.secret", "");
@@ -115,6 +118,7 @@ public final class ModulesModule implements FeatureModule {
     public void onDisable() {
         ModuleEngine e = engine;
         engine = null;
+        running = null;
         dash.gdpr.GdprRegistry.shared().unregister("modules");
         entries = List.of();
         if (e != null) {
@@ -132,6 +136,12 @@ public final class ModulesModule implements FeatureModule {
         entries = List.copyOf(out);
     }
 
+    /** Whether the sidebar shows the builder: only the main admin can open it. */
+    public static boolean builderFor(String user) {
+        FeatureHost h = running;
+        return h != null && user != null && !user.isBlank() && h.isMainAdmin(user);
+    }
+
     /** The installed modules for the end of the sidebar. */
     public static List<String[]> sidebar() {
         return entries;
@@ -147,13 +157,13 @@ public final class ModulesModule implements FeatureModule {
     @Override
     public List<Route> routes() {
         // /modules/<id> is answered by /modules/view, see FeatureRegistry#route
-        return List.of(Route.get(PAGE, READ, this::list), Route.get(PAGE + "/view", READ, this::view), Route.get(PAGE + "/build", MANAGE, this::build),
+        return List.of(Route.get(PAGE, READ, this::list), Route.get(PAGE + "/view", READ, this::view), Route.get(PAGE + "/build", MANAGE, this::build), Route.get(PAGE + "/blocks", MANAGE, this::blocks),
                 Route.get(PAGE + "/guide", READ, r -> FeatureResponse.page("Guide", ModulesPage.guide(r.language()))));
     }
 
     @Override
     public List<ApiEndpoint> apiEndpoints() {
-        return List.of(ApiEndpoint.get("log", READ, this::log), ApiEndpoint.get("export", MANAGE, this::export),
+        return List.of(ApiEndpoint.get("log", READ, this::log), ApiEndpoint.get("export", MANAGE, this::export), ApiEndpoint.post("check", MANAGE, this::check).adminOnly(),
                 ApiEndpoint.get("example", READ, r -> file("example.json", "application/json", "lucky-coin.json")));
     }
 
@@ -164,7 +174,7 @@ public final class ModulesModule implements FeatureModule {
     @Override
     public List<Action> actions() {
         return List.of(Action.of("modules_state", MANAGE, this::state), Action.of("modules_pack", MANAGE, this::pack), Action.of("modules_share", MANAGE, this::share), Action.of("modules_first", MANAGE, this::first), Action.of("modules_save", MANAGE, this::save), Action.of("modules_press", MANAGE, this::press),
-                Action.of("modules_remove", MANAGE, this::remove), Action.of("modules_upload", MANAGE, this::upload).adminOnly(),
+                Action.of("modules_remove", MANAGE, this::remove), Action.of("modules_upload", MANAGE, this::upload).adminOnly(), Action.of("modules_play", MANAGE, this::play).adminOnly(),
                 Action.of("modules_download", MANAGE, this::download).adminOnly(), Action.of("modules_refresh", READ, r -> {
                     catalog.load(true);
                     return ActionResult.ok("The community list is up to date.");
@@ -276,6 +286,60 @@ public final class ModulesModule implements FeatureModule {
         } catch (Problem ex) {
             return FeatureResponse.page("Modules", ModulesPage.notReady(ex.getMessage()));
         }
+    }
+
+    /** The block builder. Every module can be opened; an official one becomes a copy. */
+    private FeatureResponse blocks(FeatureRequest r) throws Exception {
+        if (!r.isMainAdmin()) {
+            return FeatureResponse.redirect(PAGE);
+        }
+        String id = r.query("id");
+        try {
+            ModuleEngine e = ready();
+            return onServer(() -> {
+                Installed m = id == null ? null : e.get(id);
+                ModuleDef def = m != null ? m.def : id == null ? null : e.bundled().get(id);
+                if (id != null && def == null) {
+                    return FeatureResponse.redirect(PAGE);
+                }
+                return FeatureResponse.page("Advanced builder", ModulesPage.blocks(e, def, m, r.user()));
+            });
+        } catch (Problem ex) {
+            return FeatureResponse.page("Modules", ModulesPage.notReady(ex.getMessage()));
+        }
+    }
+
+    /** Looks for mistakes without saving anything. */
+    private FeatureResponse check(FeatureRequest r) {
+        return FeatureResponse.json(McpJson.write(ModuleDef.check(r.param("file", ""))));
+    }
+
+    /** Starts one script of an own module right away, for the player who builds it. */
+    private ActionResult play(FeatureRequest r) {
+        return act(e -> {
+            Installed m = installed(e, r);
+            String name = r.param("player", "").trim();
+            java.util.UUID player = name.isEmpty() ? null : e.platform.find(name);
+            if (!name.isEmpty() && player == null) {
+                throw new Problem("This player is not online.");
+            }
+            String kind = r.param("kind", "");
+            int index = (int) ModuleExpr.number(r.param("index", "0"));
+            int size = switch (kind) {
+                case "commands" -> m.def.commands.size();
+                case "events" -> m.def.triggers.size();
+                case "timers" -> m.def.timers.size();
+                default -> 0;
+            };
+            if (index < 0 || index >= size) {
+                throw new Problem("This cannot be started.");
+            }
+            List<String> words = new ArrayList<>(List.of(r.param("words", "").trim().split("\\s+")));
+            words.removeIf(String::isEmpty);
+            e.play(m, kind, index, player, words);
+            host.audit("MODULE_PLAY", "module=" + m.def.id + " " + kind + "=" + index + " player=" + name, r.user(), r.clientIp());
+            return "Started. The log shows what happens.";
+        });
     }
 
     private FeatureResponse log(FeatureRequest r) throws Exception {

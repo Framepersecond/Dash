@@ -215,7 +215,10 @@ public final class ModulesTest {
         }
 
         Installed on(String id) throws Exception {
-            Installed m = engine.install(engine.bundled().get(id), true);
+            return on(engine.install(engine.bundled().get(id), true));
+        }
+
+        Installed on(Installed m) {
             engine.state(m, State.ON, null);
             server.log.clear();
             return m;
@@ -274,6 +277,9 @@ public final class ModulesTest {
         panelFiles();
         guides();
         engine();
+        boards();
+        language();
+        examples();
         official();
         System.out.println("ModulesTest: " + checks + " checks passed");
     }
@@ -345,6 +351,15 @@ public final class ModulesTest {
 
     /** The guide and the example must really reach the browser: the panel only sends the types it knows. */
     private static void panelFiles() throws Exception {
+        // Trails needs a card for every step and a name for every event, or a module could not be shown
+        String trails = dash.ops.OpsUi.asset("modules-trails.js");
+        String cards = trails.substring(trails.indexOf("var STEP = {"), trails.indexOf("var START = {")), starts = trails.substring(trails.indexOf("var START = {"), trails.indexOf("var GROUPS"));
+        for (String step : ModuleSteps.names()) {
+            check(cards.matches("(?s).*[ {']" + step + "'?: \\['.*"), "Trails has a card for " + step);
+        }
+        for (String event : ModuleDef.EVENTS) {
+            check(starts.matches("(?s).*[ {']" + event + "'?: t\\('.*"), "Trails knows the event " + event);
+        }
         java.lang.reflect.Field known = Class.forName("dash.feature.FeatureHttp").getDeclaredField("BINARY_TYPES");
         known.setAccessible(true);
         for (dash.feature.FeatureModule.ApiEndpoint e : new ModulesModule().apiEndpoints()) {
@@ -398,7 +413,7 @@ public final class ModulesTest {
         refused(() -> ModuleDef.parse("{\"format\":2}"), "format");
         refused(() -> ModuleDef.parse(module("\"wrong\":1")), "wrong");
         refused(() -> ModuleDef.parse(module("\"commands\":[{\"name\":\"A b\",\"do\":[]}]")), "name");
-        refused(() -> ModuleDef.parse(module("\"commands\":[{\"name\":\"a\",\"do\":[{\"explode\":1}]}]")), "explode");
+        refused(() -> ModuleDef.parse(module("\"commands\":[{\"name\":\"a\",\"do\":[{\"dance\":1}]}]")), "dance");
         refused(() -> ModuleDef.parse(module("\"commands\":[{\"name\":\"a\",\"do\":[{\"tell\":\"{nobody}\"}]}]")), "nobody");
         refused(() -> ModuleDef.parse(module("\"events\":[{\"on\":\"boom\",\"do\":[]}]")), "boom");
         for (String bad : new String[]{"op {player.name}", "stop", "{player.name} x", "execute as @a run op x", "lp user x", "minecraft:op x", "{event.message}"}) {
@@ -462,6 +477,100 @@ public final class ModulesTest {
         again.server.noVanish = true;
         Installed v = again.engine.install(again.engine.bundled().get("vanish"), true);
         refused(() -> again.engine.state(v, State.ON, null), "vanish");
+    }
+
+    /** Everything that came with the block builder. */
+    /** Two modules with a board at the side do not take turns every second. */
+    private static void boards() throws Exception {
+        World w = new World();
+        same(true, w.engine.board(w.alex, "sidebar", true), "alone it is visible");
+        same(true, w.engine.board(w.alex, "hill", true), "the newer one takes over");
+        same(false, w.engine.board(w.alex, "sidebar", true), "the older one waits");
+        same(false, w.engine.board(w.alex, "sidebar", false), "hiding what nobody sees changes nothing");
+        same(false, w.engine.board(w.alex, "sidebar", true), "and still waits");
+        same(true, w.engine.board(w.alex, "hill", false), "the visible one hides its board");
+        same(true, w.engine.board(w.alex, "sidebar", true), "then the other is back");
+    }
+
+    private static void language() throws Exception {
+        World w = new World();
+        ModuleDef def = ModuleDef.parse(module("\"settings\":[{\"id\":\"hook\",\"type\":\"webhook\",\"label\":\"H\",\"default\":\"\"},{\"id\":\"quiz\",\"type\":\"table\",\"label\":\"Q\",\"columns\":[{\"id\":\"ask\",\"type\":\"text\",\"label\":\"A\"},{\"id\":\"run\",\"type\":\"commands\",\"label\":\"R\"}],"
+                + "\"default\":[{\"ask\":\"How many?\",\"run\":[\"give Alex dirt\"]}]}],"
+                + "\"blocks\":[{\"name\":\"twice\",\"args\":[\"n\"],\"do\":[{\"let\":\"inner\",\"be\":\"n * 2\"},{\"answer\":\"inner\"},{\"tell\":\"never\"}]},"
+                + "{\"name\":\"forever\",\"do\":[{\"call\":\"forever\"}]}],"
+                + "\"commands\":[{\"name\":\"loops\",\"do\":[{\"let\":\"s\",\"be\":\"''\"},{\"repeat\":\"9\",\"as\":\"i\",\"do\":[{\"next\":true,\"when\":\"i % 2 == 0\"},{\"break\":true,\"when\":\"i > 6\"},{\"let\":\"s\",\"be\":\"s + i\"}]},"
+                + "{\"let\":\"c\",\"be\":\"3\"},{\"while\":\"c > 0\",\"do\":[{\"let\":\"c\",\"be\":\"c - 1\"},{\"let\":\"s\",\"be\":\"s + '.'\"}]},{\"tell\":\"{s}\"}]},"
+                + "{\"name\":\"own\",\"do\":[{\"call\":\"twice\",\"with\":{\"n\":\"21\"},\"into\":\"r\"},{\"tell\":\"{r}\"}]},"
+                + "{\"name\":\"endless\",\"do\":[{\"call\":\"forever\"}]},{\"name\":\"sig\",\"do\":[{\"send\":\"go\",\"with\":\"7\"}]},"
+                + "{\"name\":\"late\",\"do\":[{\"later\":\"5\",\"do\":[{\"tell\":\"late\"}]},{\"tell\":\"first\"}]},"
+                + "{\"name\":\"world\",\"do\":[{\"block\":\"stone\",\"at\":\"player.place\"},{\"weather\":\"rain\"}]},"
+                + "{\"name\":\"big\",\"do\":[{\"fill\":\"stone\",\"from\":\"player.place\",\"to\":\"offset(player.place, 100, 100, 100)\"}]},"
+                + "{\"name\":\"row\",\"do\":[{\"set\":\"session.server.q\",\"to\":\"first(settings.quiz)\"},{\"tell\":\"{session.server.q.ask}\"},{\"tell\":\"{text(first(settings.quiz))}\"}]},"
+                + "{\"name\":\"secret\",\"do\":[{\"tell\":\"<{settings.hook}>\"}]}],"
+                + "\"events\":[{\"on\":\"signal\",\"name\":\"go\",\"do\":[{\"tell\":\"got {event.value}\"}]},{\"on\":\"signal\",\"name\":\"other\",\"do\":[{\"tell\":\"wrong\"}]},"
+                + "{\"on\":\"break\",\"when\":\"event.block == 'stone'\",\"do\":[{\"cancel\":true}]}]"));
+        Installed m = w.on(w.engine.install(def, false));
+        same("Alex< 135...", w.run(m, w.alex, "loops"), "repeat, next, break and while");
+        same("Alex< 42", w.run(m, w.alex, "own"), "an own block answers");
+        for (String wrong : new String[]{"endless", "big"}) {
+            World other = new World();
+            Installed broken = other.on(other.engine.install(def, false));
+            other.engine.run(broken.def.id, wrong, other.alex, List.of());
+            check(broken.notes().stream().anyMatch(n -> n.level().equals("error")), wrong + " is stopped");
+            check(!other.server.take().contains("fill"), "too many blocks at once are refused");
+        }
+        String row = w.run(m, w.alex, "row");
+        check(row.startsWith("Alex< How many?") && !row.contains("give Alex"), "a row of a table can be remembered, its commands stay hidden: " + row);
+        same("Alex< got 7", w.run(m, w.alex, "sig"), "a signal reaches only its own event");
+        same("Alex< first", w.run(m, w.alex, "late"), "later does not wait");
+        same("Alex< late", w.pass(m, 5.5), "later comes");
+        has(w.run(m, w.alex, "world"), "block", "the world changes");
+        String secret = "https://discord.com/api/webhooks/123456789012345678/" + "a".repeat(68);
+        w.set(m, "hook", secret);
+        check(!w.run(m, w.alex, "secret").contains("aaaa"), "nobody can read the address of the channel");
+        Map<String, Object> stone = values("block", "stone");
+        w.server.listener.event("break", w.alex, stone);
+        same(true, stone.get("cancelled"), "breaking stone is stopped");
+        Map<String, Object> dirt = values("block", "dirt");
+        w.server.listener.event("break", w.alex, dirt);
+        check(!Boolean.TRUE.equals(dirt.get("cancelled")), "dirt may be broken");
+        w.engine.play(m, "commands", 1, w.alex, List.of());
+        same("Alex< 42", w.pass(m, 0.1), "run now");
+        w.engine.state(m, State.TEST, List.of("Alex"));
+        check(!w.run(m, w.alex, "world").contains("block"), "a test does not change the world");
+        // the place of a mistake
+        Map<String, Object> bad = ModuleDef.check(module("\"commands\":[{\"name\":\"a\",\"do\":[{\"stop\":true},{\"if\":\"true\",\"then\":[{\"tell\":\"{nobody}\"}]}]}]"));
+        same("[commands, 0.0, do, 1.0, then, 0.0]", bad.get("where"), "the block with the mistake is found");
+        same(true, ModuleDef.check(def.json).get("ok"), "no mistake");
+        // the first key decides what a step is, so an option may never have the name of a step that can come before it
+        for (String hook : new String[]{"http://discord.com/api/webhooks/1/a", "https://evil.example/api/webhooks/123456789012345678/abc", "https://discord.com.evil.example/api/webhooks/123456789012345678/abc", "https://discord.com@evil.example/api/webhooks/1/a"}) {
+            refused(() -> ModuleDef.clean(def.settings.get(0), hook), "");
+        }
+        for (String part : new String[]{"\"timers\":[{\"at\":[\"25:00\"],\"do\":[]}]", "\"events\":[{\"on\":\"enter\",\"do\":[]}]", "\"commands\":[{\"name\":\"a\",\"do\":[{\"call\":\"none\"}]}]"}) {
+            refused(() -> ModuleDef.parse(module(part)), "");
+        }
+        same("[command, login, text, ]", java.util.Arrays.toString(ModuleWords.typed("/authme:login geheim123")), "passwords are not passed on");
+        same(12_000L, ModuleWords.ticks("18:00"), "the clock of the game");
+        same("[1, 2, 3]", ModuleExpr.text(eval("range(1, 3)")).replace("1, 2, 3", "[1, 2, 3]"), "range");
+        same("Iron Sword", eval("title('iron_sword')"), "title");
+        same("1.2k", eval("short(1250)"), "short");
+        same(true, eval("inside(place('w', 5, 5, 5), area(place('w', 0, 0, 0), place('w', 9, 9, 9)))"), "inside an area");
+        same(false, eval("inside(place('x', 5, 5, 5), around(place('w', 5, 5, 5), 3))"), "another world is not inside");
+        same(false, eval("inside(place('w', 5, 5, 5), around(null, 3))"), "nobody is inside an area without a place");
+        same(false, eval("inside(place('w', 5, 5, 5), area(place('w', 0, 0, 0), null))"), "nor inside one with a missing corner");
+    }
+
+    /** The examples of the block builder must work as they are. */
+    private static void examples() throws Exception {
+        World w = new World();
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (Object o : ModulesPage.examples()) {
+            Map<String, Object> e = dash.mcp.McpJson.asObject(o);
+            ModuleDef def = ModuleDef.parse(dash.mcp.McpJson.write(e.get("module")));
+            check(ids.add(def.id) && !w.engine.bundled().containsKey(def.id), "the example " + def.id + " has its own id");
+            w.engine.install(def, false);
+        }
+        check(ids.size() >= 9, "enough examples");
     }
 
     private static void official() throws Exception {

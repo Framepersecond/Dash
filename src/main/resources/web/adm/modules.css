@@ -149,8 +149,8 @@
 .mod-field select.mod-insert{width:auto;max-width:200px;min-height:36px;padding:0 10px;font-size:13px;border-radius:10px}
 .mod-mc{background:#2b2b2b;color:#fff;border-radius:12px;padding:8px 12px;font:14px/21px 'JetBrains Mono',ui-monospace,monospace;overflow-wrap:anywhere;text-shadow:1px 1px 0 rgba(0,0,0,.6)}
 .mod-itemlist{display:flex;flex-direction:column;gap:6px;min-width:0}
-.mod-item{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-radius:16px;background:var(--bg);min-width:0}
-.mod-item-n{flex:1;min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:18px}
+.mod-item{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-radius:16px;background:var(--bg);min-width:0}
+.mod-item-n{flex:1 1 70px;min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:18px}
 .mod-item-n b{font-weight:600;display:block}
 .mod-item-n small{font-size:12px;color:var(--onv)}
 .mod-x{color:var(--onv)}
@@ -199,6 +199,24 @@
 .mod-word.w{background:var(--tc);color:var(--otc)}
 .mod-word.o{background:var(--sc2);color:var(--osc2)}
 .mod-word.d{background:var(--pc);color:var(--opc)}
+.mod-word.e{background:var(--sch);color:var(--on);display:flex;align-items:center;gap:6px;padding-right:4px}
+.mod-word.o{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.mod-any{display:flex;gap:2px;border-radius:12px;overflow:hidden}
+.mod-any button,.mod-not{border:0;background:var(--bg);color:var(--on);font:inherit;font-size:13px;font-weight:600;padding:4px 12px;min-height:30px;cursor:pointer}
+.mod-any button[aria-pressed=true]{background:var(--p);color:var(--op)}
+.mod-not{background:var(--sch);border-radius:12px;min-height:36px}
+.mod-not[aria-pressed=true]{background:var(--e);color:var(--bg)}
+.mod-nest{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:18px;background:var(--scl);min-width:0}
+.mod-nest .mod-nest{background:var(--bg)}
+.mod-nest .mod-part{border-left-width:4px;border-radius:18px}
+.mod-slots{display:grid;grid-template-columns:repeat(9,minmax(0,44px));gap:4px}
+.mod-slots button{aspect-ratio:1;min-width:0;min-height:0;padding:0;border:0;border-radius:10px;background:var(--bg);color:var(--on);display:grid;place-items:center;cursor:pointer;overflow:hidden}
+.mod-nest .mod-nest .mod-slots button,.mod-slots button:hover{background:var(--sch)}
+.mod-slots button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--p)}
+.mod-slots button:focus-visible,.mod-any button:focus-visible,.mod-not:focus-visible{outline:2px solid var(--p);outline-offset:2px}
+.mod-pick-l{display:flex;flex-direction:column;gap:8px}
+.mod-pick-g{margin:10px 4px 0;font-size:14px;line-height:20px;font-weight:700;color:var(--onv)}
+.mod-more{display:flex;flex-direction:column;gap:6px;align-items:flex-start;margin-top:12px;padding-top:14px;border-top:1px solid var(--olv)}
 .mod-part{display:flex;flex-direction:column;gap:14px;padding:12px 12px 14px 14px;border-radius:22px;background:var(--bg);border-left:5px solid var(--p);min-width:0}
 .mod-part.when{border-left-color:var(--t)}
 .mod-part.only{border-left-color:var(--s2)}

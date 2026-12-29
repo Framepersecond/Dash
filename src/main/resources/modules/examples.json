@@ -1,0 +1,994 @@
+{
+ "examples": [
+  {
+   "icon": "elevator",
+   "name": "Elevator",
+   "about": "Stand on an iron block: jump down with sneak, up with a right click.",
+   "module": {
+    "format": 1,
+    "id": "elevator",
+    "name": "Elevator",
+    "version": "1.0.0",
+    "author": "Dash",
+    "about": "Iron blocks above each other become an elevator.",
+    "icon": "elevator",
+    "category": "Teleport",
+    "settings": [
+     {
+      "id": "block",
+      "type": "word",
+      "label": "Block of the elevator",
+      "default": "iron_block",
+      "pick": "item"
+     },
+     {
+      "id": "height",
+      "type": "number",
+      "label": "How far it can go",
+      "min": 2,
+      "max": 200,
+      "default": 40
+     }
+    ],
+    "blocks": [
+     {
+      "name": "travel",
+      "about": "Looks for the next floor in one direction",
+      "args": [
+       "way"
+      ],
+      "do": [
+       {
+        "repeat": "settings.height",
+        "as": "i",
+        "do": [
+         {
+          "let": "there",
+          "be": "offset(player.place, 0, way * i, 0)"
+         },
+         {
+          "if": "block(offset(there, 0, -1, 0)) == settings.block && block(there) == 'air'",
+          "then": [
+           {
+            "teleport": "there"
+           },
+           {
+            "sound": "entity.enderman.teleport"
+           },
+           {
+            "stop": true
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "actionbar": "&cNo floor in this direction"
+       }
+      ]
+     }
+    ],
+    "events": [
+     {
+      "on": "sneak",
+      "when": "event.sneaking && player.below == settings.block",
+      "do": [
+       {
+        "call": "travel",
+        "with": {
+         "way": "-1"
+        }
+       }
+      ]
+     },
+     {
+      "on": "click",
+      "when": "player.below == settings.block && !event.item",
+      "do": [
+       {
+        "call": "travel",
+        "with": {
+         "way": "1"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "icon": "fence",
+   "name": "Protected area",
+   "about": "Nobody but the team can build around a place.",
+   "module": {
+    "format": 1,
+    "id": "protected-area",
+    "name": "Protected area",
+    "version": "1.0.0",
+    "author": "Dash",
+    "about": "Protects the blocks around a place from everybody but the team.",
+    "icon": "fence",
+    "category": "Server",
+    "settings": [
+     {
+      "id": "radius",
+      "type": "number",
+      "label": "How far the protection reaches",
+      "min": 1,
+      "max": 500,
+      "default": 30
+     },
+     {
+      "id": "text",
+      "type": "text",
+      "label": "Message",
+      "default": "&cYou cannot build here."
+     }
+    ],
+    "commands": [
+     {
+      "name": "protect",
+      "about": "Protect the place where you stand",
+      "who": "team",
+      "do": [
+       {
+        "set": "data.server.center",
+        "to": "player.place"
+       },
+       {
+        "tell": "&aThe area around you is protected now."
+       }
+      ]
+     },
+     {
+      "name": "unprotect",
+      "about": "End the protection",
+      "who": "team",
+      "do": [
+       {
+        "remove": "data.server.center"
+       },
+       {
+        "tell": "&7The area is free again."
+       }
+      ]
+     }
+    ],
+    "events": [
+     {
+      "on": "break",
+      "when": "data.server.center && !player.op && inside(event.place, around(data.server.center, settings.radius))",
+      "do": [
+       {
+        "cancel": true
+       },
+       {
+        "actionbar": "{settings.text}"
+       }
+      ]
+     },
+     {
+      "on": "place",
+      "when": "data.server.center && !player.op && inside(event.place, around(data.server.center, settings.radius))",
+      "do": [
+       {
+        "cancel": true
+       },
+       {
+        "actionbar": "{settings.text}"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "icon": "explore",
+   "name": "Treasure hunt",
+   "about": "Hides a treasure. Whoever clicks it first wins.",
+   "module": {
+    "format": 1,
+    "id": "treasure-hunt",
+    "name": "Treasure hunt",
+    "version": "1.0.0",
+    "author": "Dash",
+    "about": "Hides a treasure near a player. Whoever clicks it first gets the prize.",
+    "icon": "explore",
+    "category": "Fun",
+    "settings": [
+     {
+      "id": "distance",
+      "type": "number",
+      "label": "How far away it can be",
+      "min": 5,
+      "max": 120,
+      "default": 60
+     },
+     {
+      "id": "prize",
+      "type": "words",
+      "label": "Prize",
+      "default": [
+       "diamond 5",
+       "golden_apple 2"
+      ],
+      "pick": "items"
+     }
+    ],
+    "commands": [
+     {
+      "name": "hunt",
+      "about": "Hide a treasure near you",
+      "who": "team",
+      "do": [
+       {
+        "let": "spot",
+        "be": "surface(offset(player.place, random(-settings.distance, settings.distance), 0, random(-settings.distance, settings.distance)))"
+       },
+       {
+        "fail": "&cThis place is too far away. Try again.",
+        "when": "!spot"
+       },
+       {
+        "block": "gold_block",
+        "at": "spot"
+       },
+       {
+        "set": "session.server.treasure",
+        "to": "spot"
+       },
+       {
+        "broadcast": "&6&lTreasure hunt! &fFind the gold block near &ex {round(spot.x)}&f, &ez {round(spot.z)}"
+       },
+       {
+        "each": "p",
+        "in": "online()",
+        "do": [
+         {
+          "sound": "entity.player.levelup",
+          "for": "p"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "events": [
+     {
+      "on": "click",
+      "when": "session.server.treasure && event.block == 'gold_block' && distance(event.place, session.server.treasure) < 2",
+      "do": [
+       {
+        "block": "air",
+        "at": "event.place"
+       },
+       {
+        "remove": "session.server.treasure"
+       },
+       {
+        "give": "settings.prize"
+       },
+       {
+        "particle": "totem_of_undying",
+        "at": "event.place",
+        "count": "80",
+        "motion": "0.5"
+       },
+       {
+        "broadcast": "&6{player.name} &ffound the treasure!"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "icon": "skull",
+   "name": "Boss fight",
+   "about": "A strong monster with a bar on the screen and a prize.",
+   "module": {
+    "format": 1,
+    "id": "boss-fight",
+    "name": "Boss fight",
+    "version": "1.0.0",
+    "author": "Dash",
+    "about": "Calls a boss. Everyone sees the time that is left, and the winner gets a prize.",
+    "icon": "skull",
+    "category": "Fun",
+    "settings": [
+     {
+      "id": "mob",
+      "type": "word",
+      "label": "Monster",
+      "default": "ravager"
+     },
+     {
+      "id": "time",
+      "type": "number",
+      "label": "Seconds to win",
+      "min": 10,
+      "max": 3600,
+      "default": 120
+     },
+     {
+      "id": "prize",
+      "type": "words",
+      "label": "Prize",
+      "default": [
+       "netherite_ingot 1",
+       "emerald 16"
+      ],
+      "pick": "items"
+     }
+    ],
+    "commands": [
+     {
+      "name": "boss",
+      "about": "Start the fight here",
+      "who": "team",
+      "do": [
+       {
+        "summon": "{settings.mob}",
+        "at": "ahead(player.place, 4)",
+        "name": "&4&lBoss"
+       },
+       {
+        "lightning": "ahead(player.place, 4)"
+       },
+       {
+        "set": "session.server.left",
+        "to": "settings.time"
+       },
+       {
+        "broadcast": "&4&lThe boss is here! &f{player.name} needs help."
+       }
+      ]
+     }
+    ],
+    "timers": [
+     {
+      "seconds": 1,
+      "for": "server",
+      "do": [
+       {
+        "if": "session.server.left",
+        "then": [
+         {
+          "add": "session.server.left",
+          "by": "-1"
+         },
+         {
+          "bossbar": "&4&lBoss &8· &f{time(session.server.left)}",
+          "color": "red",
+          "progress": "session.server.left / settings.time * 100",
+          "for": "online()"
+         },
+         {
+          "if": "session.server.left <= 0",
+          "then": [
+           {
+            "bossbar": false,
+            "for": "online()"
+           },
+           {
+            "remove": "session.server.left"
+           },
+           {
+            "broadcast": "&7The boss was too strong this time."
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "events": [
+     {
+      "on": "kill",
+      "when": "session.server.left && event.name == 'Boss'",
+      "do": [
+       {
+        "remove": "session.server.left"
+       },
+       {
+        "bossbar": false,
+        "for": "online()"
+       },
+       {
+        "give": "settings.prize"
+       },
+       {
+        "title": "&6&lVictory!",
+        "subtitle": "&fYou defeated the boss"
+       },
+       {
+        "broadcast": "&6{player.name} &fdefeated the boss!"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "icon": "quiz",
+   "name": "Chat quiz",
+   "about": "Asks a question from time to time. The first right answer wins.",
+   "module": {
+    "format": 1,
+    "id": "chat-quiz",
+    "name": "Chat quiz",
+    "version": "1.0.0",
+    "author": "Dash",
+    "about": "Asks a question from time to time. The first right answer in the chat wins.",
+    "icon": "quiz",
+    "category": "Fun",
+    "settings": [
+     {
+      "id": "questions",
+      "type": "table",
+      "label": "Questions",
+      "columns": [
+       {
+        "id": "ask",
+        "type": "text",
+        "label": "Question"
+       },
+       {
+        "id": "answer",
+        "type": "word",
+        "label": "Answer"
+       }
+      ],
+      "default": [
+       {
+        "ask": "How many legs does a spider have?",
+        "answer": "8"
+       },
+       {
+        "ask": "Which item makes obsidian easy to mine?",
+        "answer": "diamond pickaxe"
+       },
+       {
+        "ask": "What do creepers fear?",
+        "answer": "cats"
+       }
+      ]
+     },
+     {
+      "id": "prize",
+      "type": "words",
+      "label": "Prize",
+      "default": [
+       "emerald 3"
+      ],
+      "pick": "items"
+     }
+    ],
+    "timers": [
+     {
+      "seconds": 600,
+      "for": "server",
+      "do": [
+       {
+        "stop": true,
+        "when": "server.online < 1 || !settings.questions"
+       },
+       {
+        "set": "session.server.quiz",
+        "to": "pick(settings.questions)"
+       },
+       {
+        "broadcast": "&b&lQuiz! &f{session.server.quiz.ask}"
+       },
+       {
+        "later": "60",
+        "do": [
+         {
+          "if": "session.server.quiz",
+          "then": [
+           {
+            "broadcast": "&7Nobody knew it: &f{session.server.quiz.answer}"
+           },
+           {
+            "remove": "session.server.quiz"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "events": [
+     {
+      "on": "chat",
+      "when": "session.server.quiz && lower(trim(event.message)) == lower(session.server.quiz.answer)",
+      "do": [
+       {
+        "remove": "session.server.quiz"
+       },
+       {
+        "add": "data.player.wins"
+       },
+       {
+        "give": "settings.prize"
+       },
+       {
+        "broadcast": "&b{player.name} &fis right! &7({data.player.wins} wins)"
+       }
+      ]
+     }
+    ],
+    "commands": [
+     {
+      "name": "quiztop",
+      "about": "The best players",
+      "do": [
+       {
+        "tell": "&b&lQuiz &8· &fBest players"
+       },
+       {
+        "each": "row",
+        "in": "top(data.all, 'data.wins', 10)",
+        "do": [
+         {
+          "tell": "&7{row.entry.name} &f{row.value}"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "icon": "flag",
+   "name": "King of the hill",
+   "about": "Points for every second inside an area, with a board on the side.",
+   "module": {
+    "format": 1,
+    "id": "king-of-the-hill",
+    "name": "King of the hill",
+    "version": "1.0.0",
+    "author": "Dash",
+    "about": "Whoever stands on the hill collects points. The first one with enough points wins.",
+    "icon": "flag",
+    "category": "Fun",
+    "settings": [
+     {
+      "id": "goal",
+      "type": "number",
+      "label": "Points to win",
+      "min": 5,
+      "max": 100000,
+      "default": 100
+     },
+     {
+      "id": "radius",
+      "type": "number",
+      "label": "Size of the hill",
+      "min": 1,
+      "max": 50,
+      "default": 5
+     }
+    ],
+    "commands": [
+     {
+      "name": "hill",
+      "about": "The hill is where you stand",
+      "who": "team",
+      "do": [
+       {
+        "set": "data.server.hill",
+        "to": "player.place"
+       },
+       {
+        "remove": "session.server.points"
+       },
+       {
+        "broadcast": "&eThe hill is open at &f{player.x} {player.y} {player.z}"
+       }
+      ]
+     }
+    ],
+    "events": [
+     {
+      "on": "enter",
+      "area": "around(data.server.hill, settings.radius)",
+      "do": [
+       {
+        "actionbar": "&eYou are on the hill"
+       }
+      ]
+     },
+     {
+      "on": "leave",
+      "area": "around(data.server.hill, settings.radius)",
+      "do": [
+       {
+        "actionbar": "&7You left the hill"
+       },
+       {
+        "sidebar": false
+       }
+      ]
+     }
+    ],
+    "timers": [
+     {
+      "seconds": 1,
+      "for": "server",
+      "do": [
+       {
+        "stop": true,
+        "when": "!data.server.hill"
+       },
+       {
+        "let": "here",
+        "be": "near(data.server.hill, settings.radius)"
+       },
+       {
+        "stop": true,
+        "when": "count(here) != 1"
+       },
+       {
+        "let": "king",
+        "be": "first(here)"
+       },
+       {
+        "add": "session.server.points[king.name]"
+       },
+       {
+        "sidebar": "&e&lHill",
+        "lines": "[king.name, bar(session.server.points[king.name], settings.goal, 10), text(session.server.points[king.name])]",
+        "for": "king"
+       },
+       {
+        "if": "session.server.points[king.name] >= settings.goal",
+        "then": [
+         {
+          "broadcast": "&6&l{king.name} &fis the king of the hill!"
+         },
+         {
+          "remove": "session.server.points"
+         },
+         {
+          "lightning": "data.server.hill"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "icon": "local_fire_department",
+   "name": "Killing spree",
+   "about": "Rewards for several wins in a row, lost at death.",
+   "module": {
+    "format": 1,
+    "id": "killing-spree",
+    "name": "Killing spree",
+    "version": "1.0.0",
+    "author": "Dash",
+    "about": "Counts how many players somebody defeats without dying, and rewards it.",
+    "icon": "local_fire_department",
+    "category": "Fun",
+    "settings": [
+     {
+      "id": "every",
+      "type": "number",
+      "label": "A reward after how many wins",
+      "min": 1,
+      "max": 100,
+      "default": 3
+     },
+     {
+      "id": "prize",
+      "type": "words",
+      "label": "Prize",
+      "default": [
+       "golden_apple 1"
+      ],
+      "pick": "items"
+     }
+    ],
+    "events": [
+     {
+      "on": "kill",
+      "when": "event.type == 'player'",
+      "do": [
+       {
+        "add": "session.player.spree"
+       },
+       {
+        "actionbar": "&c{session.player.spree} &fin a row"
+       },
+       {
+        "if": "session.player.spree % settings.every == 0",
+        "then": [
+         {
+          "broadcast": "&c&l{player.name} &fhas won {session.player.spree} times in a row!"
+         },
+         {
+          "give": "settings.prize"
+         },
+         {
+          "effect": "strength",
+          "seconds": "10",
+          "level": "1"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "on": "death",
+      "do": [
+       {
+        "if": "session.player.spree >= settings.every && event.killer",
+        "then": [
+         {
+          "broadcast": "&7{event.killer} ended the spree of {player.name}"
+         }
+        ]
+       },
+       {
+        "remove": "session.player.spree"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "icon": "event",
+   "name": "Evening event",
+   "about": "Every evening at a fixed time, with a countdown and a Discord message.",
+   "module": {
+    "format": 1,
+    "id": "evening-event",
+    "name": "Evening event",
+    "version": "1.0.0",
+    "author": "Dash",
+    "about": "Starts every Friday and Saturday evening with a countdown and presents for everybody.",
+    "icon": "event",
+    "category": "Server",
+    "settings": [
+     {
+      "id": "channel",
+      "type": "webhook",
+      "label": "Discord channel",
+      "default": ""
+     },
+     {
+      "id": "prize",
+      "type": "words",
+      "label": "Presents",
+      "default": [
+       "cake 1",
+       "firework_rocket 8"
+      ],
+      "pick": "items"
+     }
+    ],
+    "timers": [
+     {
+      "at": [
+       "18:55"
+      ],
+      "days": [
+       "fri",
+       "sat"
+      ],
+      "do": [
+       {
+        "broadcast": "&d&lEvent &8· &fIt starts in 5 minutes!"
+       },
+       {
+        "discord": "The event starts in 5 minutes. {server.online} players are already there.",
+        "to": "settings.channel",
+        "name": "Server",
+        "when": "settings.channel"
+       }
+      ]
+     },
+     {
+      "at": [
+       "19:00"
+      ],
+      "days": [
+       "fri",
+       "sat"
+      ],
+      "do": [
+       {
+        "repeat": "5",
+        "as": "i",
+        "do": [
+         {
+          "title": "&d&l{6 - i}",
+          "seconds": "1",
+          "for": "online()"
+         },
+         {
+          "sound": "block.note_block.pling",
+          "for": "online()"
+         },
+         {
+          "wait": "1"
+         }
+        ]
+       },
+       {
+        "weather": "clear"
+       },
+       {
+        "clock": "night"
+       },
+       {
+        "title": "&d&lEnjoy!",
+        "for": "online()"
+       },
+       {
+        "give": "settings.prize",
+        "for": "online()"
+       },
+       {
+        "repeat": "5",
+        "do": [
+         {
+          "each": "p",
+          "in": "online()",
+          "do": [
+           {
+            "particle": "firework",
+            "for": "p",
+            "count": "60",
+            "motion": "0.2"
+           }
+          ]
+         },
+         {
+          "wait": "1"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "icon": "casino",
+   "name": "Wheel of fortune",
+   "about": "A menu where luck decides. Better prizes come up less often.",
+   "module": {
+    "format": 1,
+    "id": "wheel-of-fortune",
+    "name": "Wheel of fortune",
+    "version": "1.0.0",
+    "author": "Dash",
+    "about": "A wheel with prizes. The higher the number, the more often a prize comes up.",
+    "icon": "casino",
+    "category": "Fun",
+    "settings": [
+     {
+      "id": "pause",
+      "type": "number",
+      "label": "Seconds until the next turn",
+      "min": 0,
+      "max": 604800,
+      "default": 3600
+     },
+     {
+      "id": "prizes",
+      "type": "table",
+      "label": "Prizes",
+      "columns": [
+       {
+        "id": "item",
+        "type": "word",
+        "label": "Item",
+        "pick": "item"
+       },
+       {
+        "id": "amount",
+        "type": "number",
+        "label": "Amount",
+        "min": 1,
+        "max": 64,
+        "default": 1
+       },
+       {
+        "id": "luck",
+        "type": "number",
+        "label": "How often",
+        "min": 0,
+        "max": 1000,
+        "default": 10
+       }
+      ],
+      "default": [
+       {
+        "item": "bread",
+        "amount": 8,
+        "luck": 50
+       },
+       {
+        "item": "iron_ingot",
+        "amount": 8,
+        "luck": 30
+       },
+       {
+        "item": "diamond",
+        "amount": 2,
+        "luck": 10
+       },
+       {
+        "item": "netherite_ingot",
+        "amount": 1,
+        "luck": 1
+       }
+      ]
+     }
+    ],
+    "commands": [
+     {
+      "name": "wheel",
+      "about": "Turn the wheel",
+      "do": [
+       {
+        "menu": "&6&lWheel of fortune",
+        "rows": "3",
+        "items": [
+         {
+          "item": "'nether_star'",
+          "name": "&eTurn the wheel",
+          "lore": "{now() < number(data.player.next) ? 'Again in ' + time(data.player.next - now()) : 'Click to turn'}",
+          "slot": "13",
+          "do": [
+           {
+            "stop": true,
+            "when": "now() < number(data.player.next)"
+           },
+           {
+            "set": "data.player.next",
+            "to": "now() + settings.pause"
+           },
+           {
+            "let": "prize",
+            "be": "luck(settings.prizes, 'luck')"
+           },
+           {
+            "stop": true,
+            "when": "!prize"
+           },
+           {
+            "give": "prize.item + ' ' + text(prize.amount)"
+           },
+           {
+            "sound": "ui.toast.challenge_complete"
+           },
+           {
+            "tell": "&6You win &f{prize.amount} × {title(prize.item)}&6!"
+           }
+          ]
+         },
+         {
+          "each": "p",
+          "in": "part(settings.prizes, 0, 9)",
+          "item": "p.item + ' ' + text(p.amount)",
+          "name": "&f{title(p.item)}"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -26,8 +26,10 @@ public final class ModuleDef {
     private static final Pattern VERSION = Pattern.compile("[0-9A-Za-z.+-]{1,24}");
     private static final Pattern ICON = Pattern.compile("[a-z0-9_]{1,40}");
     public static final Set<String> CATEGORIES = Set.of("Team", "Teleport", "Players", "Server", "Fun", "Other");
-    static final Set<String> EVENTS = Set.of("start", "stop", "join", "quit", "chat", "death", "respawn", "teleport", "bed", "sneak");
-    static final Set<String> TYPES = Set.of("text", "lines", "number", "toggle", "choice", "word", "words", "commands", "table");
+    static final Set<String> EVENTS = Set.of("start", "stop", "join", "quit", "chat", "death", "respawn", "teleport", "bed", "sneak",
+            "break", "place", "click", "attack", "talk", "hurt", "kill", "eat", "craft", "pickup", "drop", "fish", "advancement", "typed",
+            "level", "world", "sprint", "swim", "glide", "day", "night", "enter", "leave", "signal");
+    static final Set<String> TYPES = Set.of("text", "lines", "number", "toggle", "choice", "word", "words", "commands", "table", "webhook");
     static final Set<String> ARGUMENTS = Set.of("word", "text", "number", "player", "account");
 
     /** How the panel lets people choose a value instead of typing it. */
@@ -49,10 +51,16 @@ public final class ModuleDef {
             ModuleExpr cooldown, ModuleExpr repeat, ModuleSteps.Block steps) {
     }
 
-    record Trigger(String on, ModuleSteps.Block steps) {
+    /** {@code when}: a condition or null. {@code area}: for enter and leave. {@code name}: for signals. */
+    record Trigger(String on, ModuleExpr when, ModuleExpr area, String name, ModuleSteps.Block steps) {
     }
 
-    record Timer(double seconds, boolean perPlayer, ModuleSteps.Block steps) {
+    /** Every {@code seconds}, or at the times of the day {@code at} ("18:00") on {@code days} (1 is Monday; empty: every day). */
+    record Timer(double seconds, List<String> at, Set<Integer> days, boolean perPlayer, ModuleSteps.Block steps) {
+    }
+
+    /** Steps with a name that other steps can use with {@code call}. */
+    record Own(String name, List<String> arguments, ModuleSteps.Block steps) {
     }
 
     record Button(String label, String icon, boolean danger, ModuleSteps.Block steps) {
@@ -77,6 +85,7 @@ public final class ModuleDef {
     final List<Command> commands;
     final List<Trigger> triggers;
     final List<Timer> timers;
+    final Map<String, Own> blocks;
     final List<ListView> lists;
     /** What players did can be the same on all servers of one NeoDash. */
     public final boolean share;
@@ -93,7 +102,8 @@ public final class ModuleDef {
     public final boolean cancels;
     public final String json;
 
-    private ModuleDef(String json) {
+    /** {@code trail}: gets the file and what reads it, to find the place of a mistake; or null. */
+    private ModuleDef(String json, Object[] trail) {
         this.json = json;
         if (json == null || json.length() > MAX_FILE) {
             throw new Problem("The file is larger than " + MAX_FILE / 1024 + " KB.");
@@ -105,13 +115,13 @@ public final class ModuleDef {
             throw new Problem("The file is not valid JSON: " + ex.getMessage());
         }
         only(root, "module", "format", "id", "name", "version", "author", "about", "icon", "category", "settings", "texts", "languages", "permissions",
-                "commands", "events", "timers", "lists", "page", "share");
+                "commands", "events", "timers", "blocks", "lists", "page", "share");
         share = Boolean.TRUE.equals(root.get("share"));
         if (!(root.get("format") instanceof Number f) || f.intValue() != FORMAT) {
             throw new Problem("\"format\" must be " + FORMAT + ". A higher number needs a newer Dash.");
         }
         id = match(root, "id", ID, "module");
-        if (List.of("guide", "view", "build").contains(id)) {
+        if (List.of("guide", "view", "build", "blocks").contains(id)) {
             throw new Problem("The id '" + id + "' is used by Dash itself. Please choose another one.");
         }
         name = line(root, "name", 40, true, "module");
@@ -136,7 +146,33 @@ public final class ModuleDef {
         });
 
         ModuleSteps.Compiler compiler = new ModuleSteps.Compiler(this);
+        if (trail != null) {
+            trail[0] = root;
+            trail[1] = compiler;
+        }
         commands = new ArrayList<>();
+        blocks = new LinkedHashMap<>();
+        List<Object> own = list(root, "blocks", 60, "module");
+        for (Object o : own) {
+            compiler.own(match(object(o, "blocks"), "name", NAME, "blocks"));
+        }
+        for (Object o : own) {
+            Map<String, Object> b = object(o, "blocks");
+            compiler.here = b;
+            only(b, "blocks", "name", "about", "args", "do");
+            String called = match(b, "name", NAME, "blocks");
+            List<String> arguments = new ArrayList<>();
+            for (Object a : list(b, "args", 8, "blocks." + called)) {
+                if (!(a instanceof String s) || !NAME.matcher(s).matches()) {
+                    throw new Problem("blocks." + called + ": '" + a + "' cannot be a name");
+                }
+                compiler.local(s);
+                arguments.add(s);
+            }
+            if (blocks.put(called, new Own(called, List.copyOf(arguments), compiler.block(b.get("do"), "blocks." + called))) != null) {
+                throw new Problem("blocks: '" + called + "' exists twice");
+            }
+        }
         Map<String, Permission> nodes = new LinkedHashMap<>();
         for (Object o : list(root, "permissions", 30, "module")) {
             Map<String, Object> p = object(o, "permissions");
@@ -145,7 +181,8 @@ public final class ModuleDef {
             nodes.put(node, new Permission(node, line(p, "label", 80, true, "permissions"), who(p, "team", "permissions")));
         }
         Set<String> used = new LinkedHashSet<>();
-        for (Object o : list(root, "commands", 40, "module")) {
+        for (Object o : list(root, "commands", 60, "module")) {
+            compiler.here = o;
             Command c = command(object(o, "commands"), compiler, nodes);
             for (String n : c.name() == null ? c.aliases() : plus(c.aliases(), c.name())) {
                 if (!used.add(n)) {
@@ -156,33 +193,47 @@ public final class ModuleDef {
         }
         permissions = List.copyOf(nodes.values());
         triggers = new ArrayList<>();
-        for (Object o : list(root, "events", 40, "module")) {
+        for (Object o : list(root, "events", 100, "module")) {
             Map<String, Object> e = object(o, "events");
-            only(e, "events", "on", "do");
+            compiler.here = e;
+            only(e, "events", "on", "when", "area", "name", "do");
             String on = line(e, "on", 20, true, "events");
             if (!EVENTS.contains(on)) {
                 throw new Problem("events: '" + on + "' does not exist (use " + String.join(", ", new java.util.TreeSet<>(EVENTS)) + ")");
             }
-            triggers.add(new Trigger(on, compiler.block(e.get("do"), "events." + on)));
+            String at = "events." + on;
+            boolean walks = on.equals("enter") || on.equals("leave");
+            if (walks && e.get("area") == null) {
+                throw new Problem(at + ": \"area\" is missing");
+            }
+            if (on.equals("typed")) {
+                compiler.effects.add("typed");
+            }
+            triggers.add(new Trigger(on, e.get("when") == null ? null : compiler.formula(e.get("when"), at + ".when"), walks ? compiler.formula(e.get("area"), at + ".area") : null,
+                    on.equals("signal") ? match(e, "name", NAME, at) : "", compiler.block(e.get("do"), at)));
         }
         timers = new ArrayList<>();
-        for (Object o : list(root, "timers", 10, "module")) {
+        for (Object o : list(root, "timers", 40, "module")) {
             Map<String, Object> t = object(o, "timers");
-            only(t, "timers", "seconds", "for", "do");
+            compiler.here = t;
+            only(t, "timers", "seconds", "at", "days", "for", "do");
+            List<String> times = times(t);
             double seconds = t.get("seconds") instanceof Number n ? n.doubleValue() : 0;
-            if (seconds < 1 || seconds > 86400) {
+            if (times.isEmpty() && (seconds < 1 || seconds > 86400)) {
                 throw new Problem("timers: \"seconds\" must be 1 to 86400");
             }
             String who = line(t, "for", 10, false, "timers");
             if (!who.isEmpty() && !who.equals("players") && !who.equals("server")) {
                 throw new Problem("timers: \"for\" is players or server");
             }
-            timers.add(new Timer(seconds, who.equals("players"), compiler.block(t.get("do"), "timers")));
+            timers.add(new Timer(seconds, times, days(t), who.equals("players"), compiler.block(t.get("do"), "timers")));
         }
         lists = new ArrayList<>();
         for (Object o : list(root, "lists", 10, "module")) {
+            compiler.here = o;
             lists.add(listView(object(o, "lists"), compiler));
         }
+        compiler.here = null;
         page = root.get("page") == null ? null : string(root, "page", "module");
         // formulas inside standard values and texts are checked with everything else
         texts.forEach((k, v) -> compiler.text(v, "texts." + k));
@@ -198,6 +249,32 @@ public final class ModuleDef {
         Set<String> found = new java.util.TreeSet<>();
         settings.forEach(s -> commandsIn(s, s.standard()).forEach(c -> found.add(dash.security.ConsoleCommandPolicy.rootOf(c))));
         suggested = Set.copyOf(found);
+    }
+
+    private static List<String> times(Map<String, Object> t) {
+        List<String> out = new ArrayList<>();
+        List<Object> given = t.get("at") instanceof String s ? List.of(s) : list(t, "at", 24, "timers");
+        for (Object o : given) {
+            if (!(o instanceof String s) || !s.matches("([01][0-9]|2[0-3]):[0-5][0-9]")) {
+                throw new Problem("timers: \"at\" is a time such as 18:00");
+            }
+            out.add(s);
+        }
+        return List.copyOf(out);
+    }
+
+    static final List<String> DAYS = List.of("mon", "tue", "wed", "thu", "fri", "sat", "sun");
+
+    private static Set<Integer> days(Map<String, Object> t) {
+        Set<Integer> out = new java.util.TreeSet<>();
+        for (Object o : list(t, "days", 7, "timers")) {
+            int day = DAYS.indexOf(String.valueOf(o));
+            if (day < 0) {
+                throw new Problem("timers: \"days\" are " + String.join(", ", DAYS));
+            }
+            out.add(day + 1);
+        }
+        return Set.copyOf(out);
     }
 
     /** All console commands in the value of a setting. */
@@ -232,10 +309,49 @@ public final class ModuleDef {
     /** Reads a module file; {@link Problem} says what is wrong and where. */
     public static ModuleDef parse(String json) {
         try {
-            return new ModuleDef(json);
+            return new ModuleDef(json, null);
         } catch (ClassCastException | IndexOutOfBoundsException | NullPointerException ex) {
             throw new Problem("The file is not a Dash module.");
         }
+    }
+
+    /** Reads a file only to look for mistakes. {@code where} is the way to the part with the mistake: ["commands", 0, "do", 2]. */
+    public static Map<String, Object> check(String json) {
+        Object[] trail = new Object[2];
+        try {
+            ModuleDef def = new ModuleDef(json, trail);
+            return McpJson.obj("ok", true, "abilities", new ArrayList<Object>(def.abilities()));
+        } catch (Problem | ClassCastException | IndexOutOfBoundsException | NullPointerException ex) {
+            List<Object> where = new ArrayList<>();
+            if (trail[1] instanceof ModuleSteps.Compiler c && c.here != null && !way(trail[0], c.here, where)) {
+                where.clear();
+            }
+            return McpJson.obj("ok", false, "message", ex instanceof Problem ? ex.getMessage() : "The file is not a Dash module.", "where", where);
+        }
+    }
+
+    private static boolean way(Object from, Object to, List<Object> out) {
+        if (from == to) {
+            return true;
+        }
+        if (from instanceof Map<?, ?> m) {
+            for (Map.Entry<?, ?> e : m.entrySet()) {
+                out.add(e.getKey());
+                if (!"//".equals(e.getKey()) && way(e.getValue(), to, out)) {
+                    return true;
+                }
+                out.remove(out.size() - 1);
+            }
+        } else if (from instanceof List<?> l) {
+            for (int i = 0; i < l.size(); i++) {
+                out.add((double) i);
+                if (way(l.get(i), to, out)) {
+                    return true;
+                }
+                out.remove(out.size() - 1);
+            }
+        }
+        return false;
     }
 
     private Command command(Map<String, Object> c, ModuleSteps.Compiler compiler, Map<String, Permission> nodes) {
@@ -318,7 +434,7 @@ public final class ModuleDef {
                 throw new Problem(at + ": '" + id + "' exists twice");
             }
             String type = line(s, "type", 10, true, at + "." + id);
-            if (!TYPES.contains(type) || !tables && type.equals("table")) {
+            if (!TYPES.contains(type) || !tables && (type.equals("table") || type.equals("webhook"))) {
                 throw new Problem(at + "." + id + ": the type '" + type + "' does not exist here");
             }
             List<String> options = new ArrayList<>();
@@ -350,6 +466,13 @@ public final class ModuleDef {
                     throw new Problem(s.label() + ": enter a number from " + ModuleExpr.text(s.min()) + " to " + ModuleExpr.text(s.max()) + ".");
                 }
                 return d;
+            }
+            case "webhook" -> {
+                String text = value == null ? "" : value.toString().trim();
+                if (!text.isEmpty() && !ModuleDiscord.ADDRESS.matcher(text).matches()) {
+                    throw new Problem(s.label() + ": this is not the address of a Discord webhook.");
+                }
+                return text;
             }
             case "toggle" -> {
                 return Boolean.TRUE.equals(value) || "true".equals(value) || "1".equals(value);

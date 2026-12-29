@@ -9,6 +9,8 @@ Modül, tek bir JSON dosyasıdır. İçinde program kodu yoktur: hazır adımlar
 
 Bir modülü değiştirmek için yeni dosyayı tekrar ekle. Ayarlar ve veriler kalır.
 
+Dosyayı kendin yazmak zorunda değilsin: **gelişmiş oluşturucu** her modülü açar ve çizgilerle bağlı kartlar (**Trails**) ya da bloklar olarak gösterir. **Kod** düğmesi dosyayı gösterir.
+
 ## Dosya
 
 | Anahtar | Anlamı |
@@ -21,6 +23,7 @@ Bir modülü değiştirmek için yeni dosyayı tekrar ekle. Ayarlar ve veriler k
 | `settings` | Yöneticilerin Dash'te değiştirebildikleri. |
 | `permissions` | Ek yetkiler: `{"id": "others", "label": "Use it for others", "who": "team"}`. |
 | `commands`, `events`, `timers` | Bir şeyin ne zaman olacağı. |
+| `blocks` | Adı olan kendi adımların, aşağıya bak. |
 | `lists` | Modülün sayfasındaki düğmeli listeler. |
 | `texts`, `languages` | Oyunculara gösterilen metinler ve çevirileri. |
 | `page` | İsteğe bağlı: kendi HTML sayfan. |
@@ -32,7 +35,7 @@ Bir modülü değiştirmek için yeni dosyayı tekrar ekle. Ayarlar ve veriler k
 
 `{"id": "max", "type": "number", "label": "Homes per player", "help": "...", "default": 3, "min": 1, "max": 100}`
 
-Türler: `text` (renk ve değer içeren tek satır), `lines` (birden çok satır), `number`, `toggle`, `choice` (`options` ile), `word`, `words` (değer içermeyen düz metin), `commands` (konsol komutları, yalnızca `run` adımı için) ve `table` (satırlar, `columns` ile). `"pick": "items"` (veya `item`, `sound`, `worlds`), yöneticilerin yazmak yerine resimlerden veya adlardan seçmesini sağlar.
+Türler: `text` (renk ve değer içeren tek satır), `lines` (birden çok satır), `number`, `toggle`, `choice` (`options` ile), `word`, `words` (değer içermeyen düz metin), `commands` (konsol komutları, yalnızca `run` adımı için) ve `table` (satırlar, `columns` ile). `webhook`, bir Discord kanalının gizli adresidir, yalnızca `discord` adımı içindir. `"pick": "items"` (veya `item`, `sound`, `worlds`), yöneticilerin yazmak yerine resimlerden veya adlardan seçmesini sağlar.
 
 ## Komutlar, olaylar ve zamanlayıcılar
 
@@ -58,8 +61,22 @@ Türler: `text` (renk ve değer içeren tek satır), `lines` (birden çok satır
 | `respawn` | `event.bed` |
 | `teleport` | `event.from`, `event.to` |
 | `bed`, `sneak` | `event.sneaking` |
+| `break`, `place` | `event.block`, `event.place` |
+| `click` | Sağ tık: `event.block`, `event.item`, `event.place`. |
+| `attack`, `talk`, `kill` | `event.type`, `event.name`, `event.place` ve oyuncuysa `event.player`. |
+| `hurt` | `event.amount`, `event.cause`, `event.type`, `event.player` |
+| `eat`, `craft`, `pickup`, `drop`, `fish` | `event.item`, `event.amount` |
+| `advancement` | `event.title`, `event.id` |
+| `typed` | Herhangi bir komut: `event.command`, `event.text`. Şifreler asla aktarılmaz. |
+| `level`, `world` | `event.from`, `event.to` |
+| `sprint`, `swim`, `glide` | `event.on` |
+| `day`, `night` | Gün veya gece başlar. |
+| `enter`, `leave` | `"area": "around(data.server.spot, 10)"` gerektirir. |
+| `signal` | `"name": "go"` gerektirir. Değeri `event.value` olur. |
 
-`{"seconds": 10, "for": "players", "do": [...]}` her oyuncu için, `"for": "server"` ile yalnızca bir kez çalışır.
+`{"seconds": 10, "for": "players", "do": [...]}` her oyuncu için, `"for": "server"` ile yalnızca bir kez çalışır. `{"at": ["18:00"], "days": ["fri", "sat"], "do": [...]}` günün belli saatlerinde çalışır.
+
+`cancel` adımı `break`, `place`, `click`, `attack`, `talk`, `hurt` ve `typed` adımlarını da durdurur. Her olayda `"when": "formula"` olabilir.
 
 ## Adımlar
 
@@ -72,6 +89,10 @@ Her adımda `"when": "formula"` olabilir. Oyuncu adımları, onları başlatan o
 | `{"broadcast": "text", "node": "use"}` | Herkese veya yalnızca bir yetkisi olanlara mesaj. |
 | `{"if": "formula", "then": [...], "else": [...]}` | Bir karar. |
 | `{"each": "name", "in": "list", "do": [...]}` | Her değer için tekrarla. |
+| `{"repeat": "5", "as": "i", "do": [...]}`, `{"while": "formula", "do": [...]}` | Birkaç kez veya bir şey doğru olduğu sürece tekrarlar. `break` döngüden çıkar, `next` sonraki tura geçer. |
+| `{"later": "10", "do": [...]}` | Bir şeyi beklemeden, daha sonra yapar. |
+| `{"send": "go", "with": "5"}` | Modülde bu adı taşıyan tüm `signal` olaylarını başlatır. |
+| `{"call": "name", "with": {"who": "player"}, "into": "result"}` | Kendi bloğunu çalıştırır. `answer` bir değer döndürür: `{"answer": "5"}`. |
 | `{"let": "name", "be": "formula"}` | Bu çalıştırma boyunca bir değeri hatırla. |
 | `{"set": "data.player.points", "to": "5"}` | Bir değeri kaydet. `add` (`by` ile) artırır, `remove` siler. |
 | `{"wait": "3"}`, `{"stop": true}` | Birkaç saniye bekle veya burada bitir. |
@@ -85,6 +106,8 @@ Her adımda `"when": "formula"` olabilir. Oyuncu adımları, onları başlatan o
 | `{"effect": "minecraft:speed", "seconds": "30", "level": "2"}` | İksir etkisi. |
 | `{"title": "text", "subtitle": "text", "seconds": "3"}`, `{"actionbar": "text"}` | Ekranda metin. |
 | `{"sound": "entity.player.levelup", "volume": "1", "pitch": "1"}` | Ses. |
+| `{"bossbar": "text", "color": "red", "progress": "50"}`, `{"bossbar": false}` | Üstteki çubuk. |
+| `{"particle": "heart", "at": "player.place", "count": "10", "spread": "0.5", "motion": "0"}` | Parçacıklar. |
 | `{"sidebar": "title", "lines": "settings.lines"}`, `{"sidebar": false}` | Sağdaki pano. |
 | `{"tablist": "text above", "footer": "text below"}`, `{"tabname": "text"}` | Oyuncu listesi. |
 | `{"open": "workbench"}` | Ayrıca `enderchest` ve `trash`. |
@@ -92,6 +115,15 @@ Her adımda `"when": "formula"` olabilir. Oyuncu adımları, onları başlatan o
 | `{"earn": "100"}`, `{"charge": "50", "else": [...]}` | Para. Yeterli değilse `else` çalışır ve çalıştırma biter. |
 | `{"take": "'diamond 3'", "else": [...]}` | Aynı şekilde eşya alır. |
 | `{"perform": "spawn"}` | Oyuncu, kendi yetkileriyle bir komut çalıştırır. |
+| `{"health": "20"}`, `{"food": "20"}`, `{"levels": "5"}`, `{"xp": "50"}` | Kalpleri, açlığı ve seviyeyi ayarla, tecrübe ver. |
+| `{"hurt": "4"}`, `{"burn": "3"}`, `{"push": "1", "forward": "0.5"}` | Hasar ver, birkaç saniye yak, yukarı ve ileri fırlat. |
+| `{"equip": "'iron_helmet'", "slot": "'head'"}`, `{"clearitems": true}` | Bir şey giydir, envanteri boşalt. |
+| `{"respawnpoint": "player.place"}` | Oyuncunun yeniden doğduğu yer. |
+| `{"block": "stone", "at": "place"}`, `{"fill": "glass", "from": "place", "to": "place"}` | Blokları değiştir, tek seferde en fazla 20.000. |
+| `{"summon": "zombie", "at": "place", "count": "3", "name": "text"}`, `{"drop": "'diamond 3'", "at": "place"}` | Yaratık oluştur, eşya bırak. |
+| `{"explode": "2", "at": "place", "breaks": "false"}`, `{"lightning": "place", "harm": "false"}` | Patlama ve yıldırım. |
+| `{"weather": "rain"}`, `{"clock": "18:00"}` | Hava durumu (açık, yağmur, fırtına) ve oyundaki saat. |
+| `{"discord": "text", "to": "settings.channel", "name": "text"}` | Bir Discord kanalına mesaj. |
 | `{"kick": "text"}`, `{"skipnight": true}`, `{"log": "text"}` | Oyuncuyu at, geceyi atla, modülün günlüğüne yaz. |
 
 ## Metinler ve formüller
@@ -102,15 +134,27 @@ Formüllerde `+ - * / %`, `== != < <= > >=`, `&& || !`, `a ? b : c`, `'text'`, `
 
 | Ad | İçeriği |
 | --- | --- |
-| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance` |
+| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills` |
 | `settings`, `texts` | Ayarların ve metinlerin. |
 | `data.player`, `data.server`, `data.all` | Kayıtlı değerler: oyuncunun, sunucunun ve herkesin (`id`, `name` ve `data` içeren satırlar). |
 | `session.player`, `session.server` | Oyuncu çıkana veya modül durana kadar geçerli değerler. |
-| `server` | `online max tps world worlds time night bank` |
+| `server` | `online max tps world worlds time night weather bank` |
 
 İşlevler: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command`
 
-Örnekler: `where(online(), 'sleeping')`, `can(player, 'others')`, `dataof(target).points`, `time(90)` sonucu `1m 30s`, `top(data.all, 'data.points', 10)`.
+Sayılar ve metinler: `ceil sqrt power sin cos sum average commas short bar times title isnumber`. Listeler: `range reverse shuffle unique without find part map luck`. Yerler: `offset ahead center area around inside block biome surface mobs near`. Eşyalar: `carries`.
+
+Örnekler: `where(online(), 'sleeping')`, `can(player, 'others')`, `dataof(target).points`, `time(90)` sonucu `1m 30s`, `top(data.all, 'data.points', 10)`, `inside(player, around(data.server.spot, 20))`, `luck(settings.prizes, 'luck')`.
+
+## Kendi blokların
+
+```json
+"blocks": [{ "name": "reward", "args": ["who", "amount"], "do": [
+  { "earn": "amount", "for": "who" },
+  { "answer": "who.money" }] }]
+```
+
+`{"call": "reward", "with": {"who": "player", "amount": "10"}}` ile kullan. İçinde hatırladığın değerler içinde kalır.
 
 ## Kendi sayfan
 

@@ -12,7 +12,9 @@ public interface ModulePlatform {
     /** Every effect a platform may offer; {@link #supports} says which ones really work there. */
     List<String> EFFECTS = List.of("teleport", "spread", "give", "heal", "feed", "fly", "speed", "god", "freeze", "vanish", "mode", "effect", "kick",
             "sound", "title", "actionbar", "sidebar", "tablist", "tabname", "open", "skipnight", "chat", "inventory",
-            "money", "take", "perform", "menu");
+            "money", "take", "perform", "menu", "discord", "typed",
+            "block", "fill", "summon", "drop", "explode", "lightning", "weather", "clock",
+            "xp", "levels", "health", "food", "hurt", "burn", "push", "clearitems", "respawnpoint", "equip", "particle", "bossbar");
 
     /** One button of a menu: an item as {@code give} understands it, with a name and lines of text (section sign colours). */
     record MenuItem(String item, String name, String lore) {
@@ -86,6 +88,19 @@ public interface ModulePlatform {
 
     /** Does one of {@link #EFFECTS}. Throws {@link ModuleExpr.Problem} with the reason when it cannot be done. */
     void effect(UUID player, String effect, Map<String, Object> values);
+
+    /**
+     * Looks at the world: "block" and "biome" (names without "minecraft:"), "surface" (the place on top of the highest block) and
+     * "mobs" (how many creatures are within {@code radius}, {@code type} empty: all but players). Null where nothing is loaded.
+     */
+    default Object look(String what, Map<String, Object> place, double radius, String type) {
+        return null;
+    }
+
+    /** How many plain or special items of this kind a player carries. */
+    default int count(UUID player, String item) {
+        return 0;
+    }
 
     /** The things a player carries, as texts {@code give} understands. */
     List<Object> inventory(UUID player);

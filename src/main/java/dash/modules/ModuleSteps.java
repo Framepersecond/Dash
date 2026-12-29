@@ -17,9 +17,13 @@ final class ModuleSteps {
     /** Every step with the options it knows. The first key found in a step decides what it is. */
     private static final Map<String, Set<String>> STEPS = new LinkedHashMap<>();
     /** Effects that need only a player and simple values: option → formula, or a text when marked with "~". */
-    private static final Map<String, String> TEXT_FIRST = Map.of("title", "title", "actionbar", "text", "kick", "reason", "tabname", "text", "sound", "sound",
+    private static final Map<String, String> TEXT_FIRST = Map.of("title", "title", "actionbar", "text", "kick", "reason", "particle", "particle", "tabname", "text", "sound", "sound",
             "effect", "effect", "mode", "mode", "open", "what");
-    private static final Set<String> SIMPLE = Set.of("heal", "feed", "fly", "speed", "god", "freeze", "vanish", "give", "spread");
+    private static final Set<String> SIMPLE = Set.of("heal", "feed", "fly", "speed", "god", "freeze", "vanish", "give", "spread",
+            "xp", "levels", "health", "food", "hurt", "burn", "push", "clearitems", "respawnpoint", "equip");
+    /** Effects on the world instead of a player; the first value is a text, except for the ones in {@link #WORLD_FORMULA}. */
+    static final Set<String> WORLD = Set.of("block", "fill", "summon", "drop", "explode", "lightning", "weather", "clock");
+    private static final Set<String> WORLD_FORMULA = Set.of("drop", "explode", "lightning");
 
     static {
         for (String line : """
@@ -27,6 +31,10 @@ final class ModuleSteps {
                 teleport who warmup warmupText movedText|spread who min world|heal for|feed for|fly for|speed for|god for|freeze for|vanish for|give for
                 mode for|effect for seconds level|kick for|sound for volume pitch|title for subtitle seconds|actionbar for|tabname for|open for
                 sidebar lines for|tablist footer for|skipnight
+                repeat as do|while do|break|next|later do|send with|call with into|answer|discord to name
+                block at|fill from to|summon at count name|drop at|explode at breaks|lightning harm|weather world|clock world
+                xp for|levels for|health for|food for|hurt for|burn for|push for forward|clearitems for|respawnpoint for|equip slot for
+                particle at count spread motion for|bossbar color progress for
                 earn for|charge for else|take for else|perform for|menu rows items
                 """.split("[|\\n]")) {
             String[] p = line.trim().split(" ");
@@ -70,7 +78,14 @@ final class ModuleSteps {
     static final class Compiler {
         private static final Set<String> NAMES = Set.of("player", "settings", "texts", "data", "session", "event", "server", "module");
         private final Set<String> locals = new LinkedHashSet<>();
+        private final Set<String> own = new LinkedHashSet<>();
+        private final List<Map.Entry<String, String>> calls = new ArrayList<>();
+        private final List<Object> callers = new ArrayList<>();
         private final List<Map.Entry<String, ModuleExpr>> formulas = new ArrayList<>();
+        /** The part of the file every formula belongs to, in the same order. */
+        private final List<Object> places = new ArrayList<>();
+        /** The part of the file that is read right now; the one with the mistake after a {@link Problem}. */
+        Object here;
         final Set<String> effects = new java.util.TreeSet<>();
         final Set<String> roots = new java.util.TreeSet<>();
         /** First words of the commands players run; "*" when a formula decides. */
@@ -79,6 +94,11 @@ final class ModuleSteps {
         private int count;
 
         Compiler(ModuleDef def) {
+        }
+
+        /** A block of the module's author. */
+        void own(String name) {
+            own.add(name);
         }
 
         void local(String name) {
@@ -98,6 +118,7 @@ final class ModuleSteps {
             try {
                 ModuleExpr e = ModuleExpr.parse(s);
                 formulas.add(Map.entry(at, e));
+                places.add(here);
                 return e;
             } catch (Problem ex) {
                 throw new Problem(at + ": " + ex.getMessage());
@@ -110,7 +131,10 @@ final class ModuleSteps {
             }
             try {
                 ModuleText t = ModuleText.parse(s);
-                t.formulas().forEach(f -> formulas.add(Map.entry(at, f)));
+                t.formulas().forEach(f -> {
+                    formulas.add(Map.entry(at, f));
+                    places.add(here);
+                });
                 return t;
             } catch (Problem ex) {
                 throw new Problem(at + ": " + ex.getMessage());
@@ -119,7 +143,16 @@ final class ModuleSteps {
 
         /** Names can be defined after a text that uses them, so they are checked at the very end. */
         void finish() {
+            int place = 0;
+            for (Map.Entry<String, String> call : calls) {
+                here = callers.get(place++);
+                if (!own.contains(call.getValue())) {
+                    throw new Problem(call.getKey() + ": the block '" + call.getValue() + "' does not exist");
+                }
+            }
+            place = 0;
             for (Map.Entry<String, ModuleExpr> f : formulas) {
+                here = places.get(place++);
                 for (String name : f.getValue().names()) {
                     if (!NAMES.contains(name) && !locals.contains(name)) {
                         throw new Problem(f.getKey() + ": '" + name + "' does not exist");
@@ -150,6 +183,14 @@ final class ModuleSteps {
         }
 
         private Step step(Map<String, Object> s, String at) {
+            Object before = here;
+            here = s;
+            Step made = read(s, at);
+            here = before; // not after a mistake: then it shows where it is
+            return made;
+        }
+
+        private Step read(Map<String, Object> s, String at) {
             String kind = null;
             for (String key : s.keySet()) {
                 if (STEPS.containsKey(key)) {
@@ -171,6 +212,14 @@ final class ModuleSteps {
                     step.run(run);
                 }
             };
+        }
+
+        private String named(Object value, String at) {
+            if (!(value instanceof String name) || !name.matches("[a-zA-Z][a-zA-Z0-9_]{0,31}")) {
+                throw new Problem(at + ": '" + value + "' cannot be a name");
+            }
+            local(name);
+            return name;
         }
 
         private ModuleExpr path(Object value, String at) {
@@ -230,6 +279,59 @@ final class ModuleSteps {
                     ModuleExpr in = formula(s.get("in"), at);
                     Block body = block(s.get("do"), at);
                     return run -> run.loop(name, in.eval(run), body);
+                }
+                case "repeat" -> {
+                    ModuleExpr times = formula(first, at);
+                    String name = s.get("as") == null ? null : named(s.get("as"), at);
+                    Block body = block(s.get("do"), at);
+                    return run -> run.repeat(name, ModuleExpr.number(times.eval(run)), body);
+                }
+                case "while" -> {
+                    ModuleExpr condition = formula(first, at);
+                    Block body = block(s.get("do"), at);
+                    return run -> run.loop(condition, body);
+                }
+                case "break" -> {
+                    return run -> run.leave(true);
+                }
+                case "next" -> {
+                    return run -> run.leave(false);
+                }
+                case "later" -> {
+                    ModuleExpr seconds = formula(first, at);
+                    Block body = block(s.get("do"), at);
+                    return run -> run.later(ModuleExpr.number(seconds.eval(run)), body);
+                }
+                case "send" -> {
+                    if (!(first instanceof String name) || !name.matches("[a-zA-Z][a-zA-Z0-9_]{0,31}")) {
+                        throw new Problem(at + ": '" + first + "' cannot be a name");
+                    }
+                    ModuleExpr with = optional(s, "with", at);
+                    return run -> run.engine.signal(run, name, with == null ? null : with.eval(run));
+                }
+                case "call" -> {
+                    if (!(first instanceof String name)) {
+                        throw new Problem(at + ": the name of a block is expected");
+                    }
+                    calls.add(Map.entry(at, name));
+                    callers.add(here);
+                    Map<String, ModuleExpr> with = new LinkedHashMap<>();
+                    if (s.get("with") != null) {
+                        ModuleDef.object(s.get("with"), at + ".with").forEach((k, v) -> with.put(k, formula(v, at + ".with." + k)));
+                    }
+                    String into = s.get("into") == null ? null : named(s.get("into"), at);
+                    return run -> run.call(name, with, into);
+                }
+                case "answer" -> {
+                    ModuleExpr value = formula(first, at);
+                    return run -> run.answer(value.eval(run));
+                }
+                case "discord" -> {
+                    effects.add(kind);
+                    ModuleText text = text(first, at);
+                    ModuleExpr to = formula(s.get("to"), at + " (to)");
+                    ModuleText name = s.get("name") == null ? null : text(s.get("name"), at);
+                    return run -> run.discord(to.eval(run), name == null ? "" : name.render(run), text.render(run));
                 }
                 case "stop" -> {
                     return ModuleRun::stop;
@@ -338,6 +440,40 @@ final class ModuleSteps {
                     ModuleExpr lines = hide ? null : formula(s.get("lines"), at);
                     return run -> run.each(target, id -> hide ? Map.of() : ModuleRun.map("title", title.render(run), "lines", lines.eval(run)), kind);
                 }
+                case "bossbar" -> {
+                    effects.add(kind);
+                    boolean hide = first == null || Boolean.FALSE.equals(first);
+                    ModuleText text = hide ? null : text(first, at);
+                    ModuleText color = s.get("color") == null ? null : text(s.get("color"), at);
+                    ModuleExpr progress = optional(s, "progress", at);
+                    return run -> run.each(target, id -> hide ? Map.of() : ModuleRun.map("text", text.render(run), "color", color == null ? "white" : color.render(run),
+                            "progress", progress == null ? 100.0 : progress.eval(run)), kind);
+                }
+                case "block", "fill", "summon", "drop", "explode", "lightning", "weather", "clock" -> {
+                    effects.add(kind);
+                    boolean asText = !WORLD_FORMULA.contains(kind);
+                    ModuleText text = asText ? text(first, at) : null;
+                    ModuleExpr value = asText ? null : formula(first, at);
+                    Map<String, ModuleExpr> options = new LinkedHashMap<>();
+                    for (String key : STEPS.get(kind)) {
+                        if (!key.equals(kind) && !key.equals("name") && s.get(key) != null) {
+                            options.put(key, formula(s.get(key), at));
+                        }
+                    }
+                    for (String key : kind.equals("fill") ? List.of("from", "to") : kind.equals("block") || kind.equals("drop") || kind.equals("explode") || kind.equals("summon") ? List.of("at") : List.<String>of()) {
+                        if (!options.containsKey(key)) {
+                            throw new Problem(at + ": \"" + key + "\" is missing");
+                        }
+                    }
+                    ModuleText name = s.get("name") == null ? null : text(s.get("name"), at);
+                    return run -> {
+                        Map<String, Object> v = values(run, "value", asText ? ModuleText.strip(text.render(run)) : value.eval(run), options);
+                        if (name != null) {
+                            v.put("name", name.render(run));
+                        }
+                        run.world(kind, v);
+                    };
+                }
                 case "tablist" -> {
                     effects.add(kind);
                     ModuleText header = text(first, at);
@@ -372,6 +508,14 @@ final class ModuleSteps {
         }
 
         private ModuleMenu.Entry entry(Map<String, Object> e, String at) {
+            Object before = here;
+            here = e;
+            ModuleMenu.Entry made = button(e, at);
+            here = before;
+            return made;
+        }
+
+        private ModuleMenu.Entry button(Map<String, Object> e, String at) {
             ModuleDef.only(e, at, "item", "name", "lore", "slot", "when", "each", "in", "do", "close");
             String each = null;
             ModuleExpr in = null;

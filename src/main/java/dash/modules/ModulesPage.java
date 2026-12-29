@@ -22,7 +22,15 @@ final class ModulesPage {
             {"tabname", "list", "Changes the tab list"}, {"open", "inventory_2", "Opens inventories"}, {"skipnight", "bedtime", "Skips the night"},
             {"chat", "chat", "Changes chat, join and leave messages"}, {"inventory", "backpack", "Reads what players carry"},
             {"money", "payments", "Gives and takes the money of the server"}, {"take", "backpack", "Takes items from players"},
-            {"menu", "grid_view", "Shows menus to click on"}};
+            {"menu", "grid_view", "Shows menus to click on"},
+            {"block", "deployed_code", "Changes blocks in the world"}, {"fill", "deployed_code", "Changes blocks in the world"}, {"summon", "pets", "Creates animals and monsters"},
+            {"drop", "redeem", "Gives items"}, {"explode", "explosion", "Makes explosions"}, {"lightning", "bolt", "Makes lightning"},
+            {"weather", "partly_cloudy_day", "Changes the weather and the time"}, {"clock", "partly_cloudy_day", "Changes the weather and the time"},
+            {"xp", "stars", "Changes levels, hearts and hunger"}, {"levels", "stars", "Changes levels, hearts and hunger"}, {"health", "stars", "Changes levels, hearts and hunger"},
+            {"food", "stars", "Changes levels, hearts and hunger"}, {"hurt", "heart_broken", "Hurts players"}, {"burn", "heart_broken", "Hurts players"},
+            {"push", "open_with", "Throws players through the air"}, {"clearitems", "backpack", "Takes items from players"}, {"equip", "redeem", "Gives items"},
+            {"respawnpoint", "bed", "Changes where players respawn"}, {"particle", "auto_awesome", "Shows particles and bars"}, {"bossbar", "auto_awesome", "Shows particles and bars"},
+            {"discord", "forum", "Writes to a Discord channel you enter in the settings"}, {"typed", "keyboard", "Reads the commands players type (never passwords)"}};
 
     /** Sets of modules that belong together: name, about, icon, modules. */
     record Pack(String id, String name, String about, String icon, List<String> modules) {
@@ -48,7 +56,7 @@ final class ModulesPage {
                 "The page of each module shows the commands for the game.", "Ready-made sets", "Switch on the whole set", "Everything is on", "{0} of {1} are on", "Show the module", "Switch on or off",
                 "Modules of the community", "Anyone can build modules. Dash checks every file, and a module can only do what its page shows.", "Check again",
                 "No community modules yet", "As soon as others share their modules, you find them here.", "The community list cannot be reached right now.", "The community list is up to date.",
-                "Build a module", "Build your own module", "Put it together from ready-made blocks: when something happens, do this. No programming.", "Start building", "Guide for experts", "Example file",
+                "Build a module", "Module builder", "Build your own module", "Put it together from ready-made blocks: when something happens, do this. No programming.", "Start building", "Guide for experts", "Example file",
                 "Your own modules", "Add a module from a file", "Choose file", "Only add modules from people you trust.", "Only the main admin can add modules that are not from Dash.",
                 "Switch on for everyone", "Try it alone first", "Stop the test", "Switch off", "Remove", "Remove this module?", "Its settings are deleted.", "Also delete saved data (for example homes)",
                 "More", "Download file", "Update to {0}", "Who tries it?", "Player names, separated by spaces", "Only these players notice the module. The test keeps its own data, and console commands are only written down.",
@@ -70,7 +78,8 @@ final class ModulesPage {
                 "What Dash modules saved about a player (for example homes or rewards), and the money of the player.", "Connecting to NeoDash ...", "Connected. Changes arrive within a few seconds.", "NeoDash cannot be reached. Changes are kept and sent later.", "Please update NeoDash. This version cannot do it yet.",
                 "NeoDash refuses the connection. Please connect this server again in NeoDash.", "Same on all your servers", "Players have the same money on every server where this is on. When you switch it on, the higher amount counts.",
                 "What players did here also counts on every server where this is on.", "Only this server", "Switch on", "The data is now the same on all your servers.", "This server keeps its own data again.",
-                "Guide", "This page is for experts. The builder does the same without a file.", "Open the builder"));
+                "Guide", "This page is for experts. The builder does the same without a file.", "Open the builder", "Block builder", "Cards joined by lines. You follow the trail from the start to the result and see at once what happens. Everything is possible.", "Open Trails", "Advanced builder", "Copy into the advanced builder", "For experts: everything is possible, with blocks to put together like in Scratch.", "Open the block builder", "Open in the block builder", "Copy into the block builder", "Started. The log shows what happens.",
+                "This player is not online.", "This cannot be started.", "Start the test first.", "This command is made from the settings. Type it in the game.", "In Discord: channel settings, Integrations, Webhooks, copy the address."));
         for (Pack p : PACKS) {
             out.add(p.name());
             out.add(p.about());
@@ -79,11 +88,20 @@ final class ModulesPage {
             out.add(c[2]);
         }
         // the script marks every text it shows with t('...')
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\bt\\('((?:[^'\\\\]|\\\\.)+)'").matcher(OpsUi.asset("modules-edit.js"));
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\bt\\('((?:[^'\\\\]|\\\\.)+)'").matcher(OpsUi.asset("modules-edit.js") + OpsUi.asset("modules-blocks.js") + OpsUi.asset("modules-trails.js"));
         while (m.find()) {
             out.add(m.group(1).replace("\\'", "'"));
         }
+        for (Object example : examples()) {
+            out.add(String.valueOf(McpJson.asObject(example).get("name")));
+            out.add(String.valueOf(McpJson.asObject(example).get("about")));
+        }
         return List.copyOf(out);
+    }
+
+    /** Finished modules to start from in the block builder. */
+    static List<Object> examples() {
+        return McpJson.asArray(McpJson.parseObject(ModuleCatalog.resource("examples.json")).get("examples"));
     }
 
     private ModulesPage() {
@@ -103,6 +121,22 @@ final class ModulesPage {
     static String builder(ModuleEngine e, ModuleDef def, String user) {
         return page("<a class=\"mod-back\" href=\"/modules" + (def == null ? "" : "/" + def.id) + "\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">arrow_back</span>" + (def == null ? "All modules" : "<span translate=\"no\" data-i18n-skip>" + M3.esc(def.name) + "</span>") + "</a>"
                 + "<div class=\"mod-stage\" data-mod-builder data-user=\"" + M3.esc(user) + "\"" + (def == null ? "" : " data-id=\"" + def.id + "\" data-model=\"" + M3.esc(McpJson.write(model(def))) + "\"") + "></div>", e.platform.server("worlds"));
+    }
+
+    /** The block builder; {@code def} is the module to open or null for a new one. */
+    static String blocks(ModuleEngine e, ModuleDef def, Installed m, String user) {
+        List<Object> foreign = new ArrayList<>();
+        ModuleSteps.names().stream().filter(n -> ModulePlatform.EFFECTS.contains(n) && !e.platform.supports(n)).forEach(foreign::add);
+        Map<String, Object> data = McpJson.obj("user", user, "module", def == null ? null : McpJson.parseObject(def.json), "copy", def != null && (m == null || m.official), "state", m == null ? "" : m.state.name(),
+                "ids", ids(e), "missing", foreign, "examples", examples());
+        return page("<div class=\"mod-studio\" data-studio translate=\"no\" data-i18n-skip><script type=\"application/json\">" + McpJson.write(data).replace("<", "\\u003c") + "</script></div>", e.platform.server("worlds"))
+                + "<style>" + OpsUi.asset("modules-blocks.css") + OpsUi.asset("modules-trails.css") + "</style><script>" + OpsUi.asset("modules-trails.js") + "</script><script>" + OpsUi.asset("modules-blocks.js") + "</script>";
+    }
+
+    private static List<Object> ids(ModuleEngine e) {
+        java.util.Set<Object> out = new java.util.LinkedHashSet<>(e.bundled().keySet());
+        e.all().forEach(x -> out.add(x.def.id));
+        return new ArrayList<>(out);
     }
 
     /** The blocks a module was made of in the builder, or null when somebody wrote the file by hand. */
@@ -143,7 +177,7 @@ final class ModulesPage {
         StringBuilder b = new StringBuilder();
         b.append(OpsUi.hero("primary", 8, "", "extension", "", "Modules", "Small extras for your server. Switch one on, and it works at once, without a restart.",
                 on + testing == 0 ? "" : OpsUi.fact("Running", String.valueOf(on)) + (testing == 0 ? "" : OpsUi.fact("Testing", String.valueOf(testing))),
-                admin ? M3.linkButton("filled", "build", "Build a module", ModulesModule.PAGE + "/build", null) : ""));
+                admin ? M3.linkButton("filled", "route", "Open Trails", ModulesModule.PAGE + "/blocks?view=trails", null) + M3.linkButton("tonal", "build", "Build a module", ModulesModule.PAGE + "/build", null) : ""));
         if (on + testing == 0) {
             b.append("<section class=\"mod-how\" aria-label=\"How it works\">").append(how(1, "Pick a module", "Or take a whole set with one click.")).append(how(2, "Switch it on", "It works at once. Nobody has to join again."))
                     .append(how(3, "Play", "The page of each module shows the commands for the game.")).append("</section>");
@@ -176,6 +210,8 @@ final class ModulesPage {
         }
         if (admin) {
             mine.append("<a class=\"mod-new\" href=\"/modules/build\"><span class=\"mod-ico alt\" aria-hidden=\"true\"><span class=\"material-symbols-rounded\">build</span></span><span><b>Build your own module</b><small>Put it together from ready-made blocks: when something happens, do this. No programming.</small></span><span class=\"mod-pick\">Start building</span></a>");
+            mine.append("<a class=\"mod-new\" href=\"/modules/blocks?view=trails\"><span class=\"mod-ico\" aria-hidden=\"true\"><span class=\"material-symbols-rounded\">route</span></span><span><b translate=\"no\" data-i18n-skip>Trails</b><small>Cards joined by lines. You follow the trail from the start to the result and see at once what happens. Everything is possible.</small></span><span class=\"mod-pick\">Open Trails</span></a>");
+            mine.append("<a class=\"mod-new\" href=\"/modules/blocks?view=blocks\"><span class=\"mod-ico\" aria-hidden=\"true\"><span class=\"material-symbols-rounded\">extension</span></span><span><b>Block builder</b><small>For experts: everything is possible, with blocks to put together like in Scratch.</small></span><span class=\"mod-pick\">Open the block builder</span></a>");
             mine.append("<form action=\"/action\" method=\"post\" class=\"mod-upload\" data-mod-upload>").append(M3.hidden("action", "modules_upload")).append(M3.hidden("return_to", ModulesModule.PAGE))
                     .append("<input type=\"hidden\" name=\"file\"><label class=\"mod-drop\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">upload_file</span><span><b>Add a module from a file</b><small>Only add modules from people you trust.</small></span>")
                     .append("<span class=\"mod-pick\">Choose file</span><input type=\"file\" accept=\".json,application/json\" data-mod-file data-max=\"").append(ModuleDef.MAX_FILE).append("\"></label></form>");
@@ -288,6 +324,9 @@ final class ModulesPage {
         if (m != null && !m.official && admin && model(def) != null) {
             actions.append(M3.linkButton("tonal", "edit", "Change in the builder", ModulesModule.PAGE + "/build?id=" + def.id, null));
         }
+        if (admin && (official || model(def) == null)) {
+            actions.append(M3.linkButton(official ? "text" : "tonal", "route", official ? "Copy into the advanced builder" : "Open in the advanced builder", ModulesModule.PAGE + "/blocks?id=" + def.id, null));
+        }
         StringBuilder b = new StringBuilder();
         b.append("<a class=\"mod-back\" href=\"/modules\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">arrow_back</span>All modules</a>");
         String chips = OpsUi.hchip(official ? "verified" : "person", official ? OFFICIAL : def.author) + OpsUi.hline("v" + def.version);
@@ -380,7 +419,7 @@ final class ModulesPage {
     /** The author's page without access to anything: no address of the panel, no cookies, no network. */
     private static String frame(Installed m) {
         Map<String, Object> settings = new java.util.LinkedHashMap<>();
-        m.def.settings.stream().filter(s -> !s.type().equals("commands") && s.columns().stream().noneMatch(c -> c.type().equals("commands")))
+        m.def.settings.stream().filter(s -> !s.type().equals("commands") && !s.type().equals("webhook") && s.columns().stream().noneMatch(c -> c.type().equals("commands")))
                 .forEach(s -> settings.put(s.id(), m.settings.getOrDefault(s.id(), s.standard())));
         String data = McpJson.write(McpJson.obj("name", m.def.name, "version", m.def.version, "state", m.state.name(), "settings", settings, "data", m.data.server())).replace("<", "\\u003c");
         String document = "<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:\">"
@@ -527,6 +566,11 @@ final class ModulesPage {
                 }
                 return "<div class=\"mod-table\" data-mod-table><div class=\"mod-table-h\"><b>" + M3.esc(s.label()) + "</b>" + help + "</div><input type=\"hidden\"" + n + " value=\"" + M3.esc(McpJson.write(value)) + "\"><div data-mod-rows>" + rows + "</div>"
                         + "<template>" + row(s, Map.of(), locked) + "</template>" + (locked ? "" : M3.button("tonal", "add", "Add entry", "type=\"button\" data-mod-addrow")) + "</div>";
+            }
+            case "webhook" -> {
+                // whoever knows the address can write to the channel, so only people who may change it see it
+                return "<label class=\"mod-field wide\">" + head + "<input type=\"password\"" + n + " value=\"" + (locked ? "" : M3.esc(ModuleExpr.text(value))) + "\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"https://discord.com/api/webhooks/...\"" + off + ">"
+                        + (help.isEmpty() ? "<small>In Discord: channel settings, Integrations, Webhooks, copy the address.</small>" : help) + "</label>";
             }
             default -> {
                 return "<div class=\"mod-field" + (s.type().equals("text") ? " wide" : "") + "\">" + head + "<input aria-label=\"" + M3.esc(s.label()) + "\"" + n + " value=\"" + M3.esc(ModuleExpr.text(value)) + "\" autocomplete=\"off\" translate=\"no\" data-i18n-skip" + off + ">" + help + "</div>";

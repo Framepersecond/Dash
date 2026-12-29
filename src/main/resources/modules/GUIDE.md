@@ -11,6 +11,9 @@ Paper, NeoForge and Fabric.
 
 To change a module, add the new file again. Settings and data stay.
 
+You do not have to write the file yourself: the **advanced builder** opens every module and shows it as cards joined by lines (**Trails**) or as blocks. Its button **Code** shows the
+file.
+
 ## The file
 
 | Key | Meaning |
@@ -23,6 +26,7 @@ To change a module, add the new file again. Settings and data stay.
 | `settings` | What admins can change in Dash. |
 | `permissions` | Extra rights: `{"id": "others", "label": "Use it for others", "who": "team"}`. |
 | `commands`, `events`, `timers` | When something happens. |
+| `blocks` | Your own steps with a name, see below. |
 | `lists` | Lists on the page of the module, with buttons. |
 | `texts`, `languages` | Texts for players, and their translations. |
 | `page` | Optional: your own HTML page. |
@@ -36,6 +40,7 @@ The key `"//"` can hold a comment anywhere.
 
 Types: `text` (one line with colours and values), `lines` (several), `number`, `toggle`, `choice` (with `options`), `word`, `words`
 (plain text without values), `commands` (console commands, only for the step `run`) and `table` (rows, with `columns`).
+`webhook` is the secret address of a Discord channel, only for the step `discord`.
 `"pick": "items"` (or `item`, `sound`, `worlds`) lets admins choose from pictures or names instead of typing.
 
 ## Commands, events and timers
@@ -62,8 +67,23 @@ Types: `text` (one line with colours and values), `lines` (several), `number`, `
 | `respawn` | `event.bed` |
 | `teleport` | `event.from`, `event.to` |
 | `bed`, `sneak` | `event.sneaking` |
+| `break`, `place` | `event.block`, `event.place` |
+| `click` | A right click: `event.block`, `event.item`, `event.place`. |
+| `attack`, `talk`, `kill` | `event.type`, `event.name`, `event.place`, and `event.player` when it was a player. |
+| `hurt` | `event.amount`, `event.cause`, `event.type`, `event.player` |
+| `eat`, `craft`, `pickup`, `drop`, `fish` | `event.item`, `event.amount` |
+| `advancement` | `event.title`, `event.id` |
+| `typed` | Any command: `event.command`, `event.text`. Passwords are never passed on. |
+| `level`, `world` | `event.from`, `event.to` |
+| `sprint`, `swim`, `glide` | `event.on` |
+| `day`, `night` | The day or the night begins. |
+| `enter`, `leave` | Needs `"area": "around(data.server.spot, 10)"`. |
+| `signal` | Needs `"name": "go"`. The value is `event.value`. |
 
 `{"seconds": 10, "for": "players", "do": [...]}` runs for every player, with `"for": "server"` once.
+`{"at": ["18:00"], "days": ["fri", "sat"], "do": [...]}` runs at times of the day.
+
+The step `cancel` also stops `break`, `place`, `click`, `attack`, `talk`, `hurt` and `typed`. Every event can have `"when": "formula"`.
 
 ## Steps
 
@@ -76,6 +96,10 @@ Every step can have `"when": "formula"`. Steps for players work on the player wh
 | `{"broadcast": "text", "node": "use"}` | Message to all, or only to those with a right. |
 | `{"if": "formula", "then": [...], "else": [...]}` | A decision. |
 | `{"each": "name", "in": "list", "do": [...]}` | Repeat for every value. |
+| `{"repeat": "5", "as": "i", "do": [...]}`, `{"while": "formula", "do": [...]}` | Repeat some times, or as long as something is true. `break` leaves the loop, `next` goes on with the next round. |
+| `{"later": "10", "do": [...]}` | Does something later, without waiting for it. |
+| `{"send": "go", "with": "5"}` | Starts all `signal` events with this name in the module. |
+| `{"call": "name", "with": {"who": "player"}, "into": "result"}` | Runs your own block. `answer` gives back a value: `{"answer": "5"}`. |
 | `{"let": "name", "be": "formula"}` | Remember a value for this run. |
 | `{"set": "data.player.points", "to": "5"}` | Save a value. `add` (with `by`) counts up, `remove` deletes. |
 | `{"wait": "3"}`, `{"stop": true}` | Wait some seconds, or end here. |
@@ -89,6 +113,8 @@ Every step can have `"when": "formula"`. Steps for players work on the player wh
 | `{"effect": "minecraft:speed", "seconds": "30", "level": "2"}` | Potion effect. |
 | `{"title": "text", "subtitle": "text", "seconds": "3"}`, `{"actionbar": "text"}` | Text on the screen. |
 | `{"sound": "entity.player.levelup", "volume": "1", "pitch": "1"}` | Sound. |
+| `{"bossbar": "text", "color": "red", "progress": "50"}`, `{"bossbar": false}` | Bar at the top. |
+| `{"particle": "heart", "at": "player.place", "count": "10", "spread": "0.5", "motion": "0"}` | Particles. |
 | `{"sidebar": "title", "lines": "settings.lines"}`, `{"sidebar": false}` | Board on the right. |
 | `{"tablist": "text above", "footer": "text below"}`, `{"tabname": "text"}` | Player list. |
 | `{"open": "workbench"}` | Also `enderchest` and `trash`. |
@@ -96,6 +122,15 @@ Every step can have `"when": "formula"`. Steps for players work on the player wh
 | `{"earn": "100"}`, `{"charge": "50", "else": [...]}` | Money. When there is not enough, `else` runs and the run ends. |
 | `{"take": "'diamond 3'", "else": [...]}` | Takes items, in the same way. |
 | `{"perform": "spawn"}` | The player runs a command, with their own rights. |
+| `{"health": "20"}`, `{"food": "20"}`, `{"levels": "5"}`, `{"xp": "50"}` | Set hearts, hunger and level, give experience. |
+| `{"hurt": "4"}`, `{"burn": "3"}`, `{"push": "1", "forward": "0.5"}` | Hurt, burn for some seconds, throw up and forward. |
+| `{"equip": "'iron_helmet'", "slot": "'head'"}`, `{"clearitems": true}` | Put on an item, empty the inventory. |
+| `{"respawnpoint": "player.place"}` | Where the player respawns. |
+| `{"block": "stone", "at": "place"}`, `{"fill": "glass", "from": "place", "to": "place"}` | Change blocks, up to 20,000 at once. |
+| `{"summon": "zombie", "at": "place", "count": "3", "name": "text"}`, `{"drop": "'diamond 3'", "at": "place"}` | Create creatures, drop items. |
+| `{"explode": "2", "at": "place", "breaks": "false"}`, `{"lightning": "place", "harm": "false"}` | Explosion and lightning. |
+| `{"weather": "rain"}`, `{"clock": "18:00"}` | Weather (clear, rain, thunder) and time of the game. |
+| `{"discord": "text", "to": "settings.channel", "name": "text"}` | Message to a Discord channel. |
 | `{"kick": "text"}`, `{"skipnight": true}`, `{"log": "text"}` | Kick, skip the night, write to the module's log. |
 
 ## Texts and formulas
@@ -107,18 +142,32 @@ Formulas know `+ - * / %`, `== != < <= > >=`, `&& || !`, `a ? b : c`, `'text'`, 
 
 | Name | Contains |
 | --- | --- |
-| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance` |
+| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills` |
 | `settings`, `texts` | Your settings and texts. |
 | `data.player`, `data.server`, `data.all` | Saved values: of the player, of the server, and of everybody (rows with `id`, `name` and `data`). |
 | `session.player`, `session.server` | Values until the player leaves or the module stops. |
-| `server` | `online max tps world worlds time night bank` |
+| `server` | `online max tps world worlds time night weather bank` |
 
 Functions: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends
 replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof
 inventory money price richest command`
 
+Numbers and texts: `ceil sqrt power sin cos sum average commas short bar times title isnumber`. Lists: `range reverse shuffle unique without find part map luck`.
+Places: `offset ahead center area around inside block biome surface mobs near`. Items: `carries`.
+
 Examples: `where(online(), 'sleeping')`, `can(player, 'others')`, `dataof(target).points`, `time(90)` gives `1m 30s`,
-`top(data.all, 'data.points', 10)`.
+`top(data.all, 'data.points', 10)`,
+`inside(player, around(data.server.spot, 20))`, `luck(settings.prizes, 'luck')`.
+
+## Your own blocks
+
+```json
+"blocks": [{ "name": "reward", "args": ["who", "amount"], "do": [
+  { "earn": "amount", "for": "who" },
+  { "answer": "who.money" }] }]
+```
+
+Use it with `{"call": "reward", "with": {"who": "player", "amount": "10"}}`. Values you remember inside stay inside.
 
 ## Your own page
 

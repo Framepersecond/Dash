@@ -9,6 +9,8 @@
 
 要修改模块，请再次添加新文件。设置和数据会保留。
 
+你不必自己写文件：**高级制作器**能打开任何模块，并以连线卡片（**Trails**）或积木形式显示。它的**代码**按钮可以显示文件。
+
 ## 文件
 
 | 键 | 含义 |
@@ -21,6 +23,7 @@
 | `settings` | 管理员可以在 Dash 中更改的内容。 |
 | `permissions` | 额外权限：`{"id": "others", "label": "Use it for others", "who": "team"}`。 |
 | `commands`, `events`, `timers` | 事情何时发生。 |
+| `blocks` | 你自己命名的步骤，见下文。 |
 | `lists` | 模块页面上带按钮的列表。 |
 | `texts`, `languages` | 给玩家看的文本及其翻译。 |
 | `page` | 可选：你自己的 HTML 页面。 |
@@ -32,7 +35,7 @@
 
 `{"id": "max", "type": "number", "label": "Homes per player", "help": "...", "default": 3, "min": 1, "max": 100}`
 
-类型：`text`（一行，可用颜色和值）、`lines`（多行）、`number`、`toggle`、`choice`（配合 `options`）、`word`、`words`（不含值的纯文本）、`commands`（控制台命令，仅用于步骤 `run`）和 `table`（多行数据，配合 `columns`）。`"pick": "items"`（或 `item`、`sound`、`worlds`）让管理员从图片或名称中选择，而不用手动输入。
+类型：`text`（一行，可用颜色和值）、`lines`（多行）、`number`、`toggle`、`choice`（配合 `options`）、`word`、`words`（不含值的纯文本）、`commands`（控制台命令，仅用于步骤 `run`）和 `table`（多行数据，配合 `columns`）。`webhook` 是 Discord 频道的秘密网址，仅用于步骤 `discord`。`"pick": "items"`（或 `item`、`sound`、`worlds`）让管理员从图片或名称中选择，而不用手动输入。
 
 ## 命令、事件和计时器
 
@@ -58,8 +61,22 @@
 | `respawn` | `event.bed` |
 | `teleport` | `event.from`, `event.to` |
 | `bed`, `sneak` | `event.sneaking` |
+| `break`, `place` | `event.block`, `event.place` |
+| `click` | 点击右键：`event.block`、`event.item`、`event.place`。 |
+| `attack`, `talk`, `kill` | `event.type`、`event.name`、`event.place`，如果对方是玩家还有 `event.player`。 |
+| `hurt` | `event.amount`, `event.cause`, `event.type`, `event.player` |
+| `eat`, `craft`, `pickup`, `drop`, `fish` | `event.item`, `event.amount` |
+| `advancement` | `event.title`, `event.id` |
+| `typed` | 任意命令：`event.command`、`event.text`。密码绝不会传递。 |
+| `level`, `world` | `event.from`, `event.to` |
+| `sprint`, `swim`, `glide` | `event.on` |
+| `day`, `night` | 天亮或天黑时。 |
+| `enter`, `leave` | 需要 `"area": "around(data.server.spot, 10)"`。 |
+| `signal` | 需要 `"name": "go"`。值为 `event.value`。 |
 
-`{"seconds": 10, "for": "players", "do": [...]}` 会对每个玩家运行，使用 `"for": "server"` 则只运行一次。
+`{"seconds": 10, "for": "players", "do": [...]}` 会对每个玩家运行，使用 `"for": "server"` 则只运行一次。`{"at": ["18:00"], "days": ["fri", "sat"], "do": [...]}` 在一天中的指定时间运行。
+
+步骤 `cancel` 还能阻止 `break`、`place`、`click`、`attack`、`talk`、`hurt` 和 `typed`。每个事件都可以有 `"when": "formula"`。
 
 ## 步骤
 
@@ -72,6 +89,10 @@
 | `{"broadcast": "text", "node": "use"}` | 给所有人的消息，或只给拥有某权限的人。 |
 | `{"if": "formula", "then": [...], "else": [...]}` | 条件判断。 |
 | `{"each": "name", "in": "list", "do": [...]}` | 对每个值重复执行。 |
+| `{"repeat": "5", "as": "i", "do": [...]}`, `{"while": "formula", "do": [...]}` | 重复若干次，或只要条件成立就一直重复。`break` 退出循环，`next` 进入下一轮。 |
+| `{"later": "10", "do": [...]}` | 稍后执行某件事，但不等待它。 |
+| `{"send": "go", "with": "5"}` | 启动模块中所有使用此名称的 `signal` 事件。 |
+| `{"call": "name", "with": {"who": "player"}, "into": "result"}` | 运行你自己的积木。`answer` 返回一个值：`{"answer": "5"}`。 |
 | `{"let": "name", "be": "formula"}` | 在本次运行中记住一个值。 |
 | `{"set": "data.player.points", "to": "5"}` | 保存一个值。`add`（配合 `by`）累加，`remove` 删除。 |
 | `{"wait": "3"}`, `{"stop": true}` | 等待几秒，或在此结束。 |
@@ -85,6 +106,8 @@
 | `{"effect": "minecraft:speed", "seconds": "30", "level": "2"}` | 药水效果。 |
 | `{"title": "text", "subtitle": "text", "seconds": "3"}`, `{"actionbar": "text"}` | 屏幕上的文本。 |
 | `{"sound": "entity.player.levelup", "volume": "1", "pitch": "1"}` | 声音。 |
+| `{"bossbar": "text", "color": "red", "progress": "50"}`, `{"bossbar": false}` | 顶部状态条。 |
+| `{"particle": "heart", "at": "player.place", "count": "10", "spread": "0.5", "motion": "0"}` | 粒子。 |
 | `{"sidebar": "title", "lines": "settings.lines"}`, `{"sidebar": false}` | 右侧的面板。 |
 | `{"tablist": "text above", "footer": "text below"}`, `{"tabname": "text"}` | 玩家列表。 |
 | `{"open": "workbench"}` | 也可以是 `enderchest` 和 `trash`。 |
@@ -92,6 +115,15 @@
 | `{"earn": "100"}`, `{"charge": "50", "else": [...]}` | 金钱。钱不够时会执行 `else`，然后流程结束。 |
 | `{"take": "'diamond 3'", "else": [...]}` | 以同样的方式拿走物品。 |
 | `{"perform": "spawn"}` | 让玩家以自己的权限执行一条命令。 |
+| `{"health": "20"}`, `{"food": "20"}`, `{"levels": "5"}`, `{"xp": "50"}` | 设置生命值、饥饿值和等级，给予经验。 |
+| `{"hurt": "4"}`, `{"burn": "3"}`, `{"push": "1", "forward": "0.5"}` | 造成伤害、点燃几秒、向上和向前抛起。 |
+| `{"equip": "'iron_helmet'", "slot": "'head'"}`, `{"clearitems": true}` | 穿戴物品、清空物品栏。 |
+| `{"respawnpoint": "player.place"}` | 玩家的重生点。 |
+| `{"block": "stone", "at": "place"}`, `{"fill": "glass", "from": "place", "to": "place"}` | 更改方块，一次最多 20,000 个。 |
+| `{"summon": "zombie", "at": "place", "count": "3", "name": "text"}`, `{"drop": "'diamond 3'", "at": "place"}` | 生成生物、掉落物品。 |
+| `{"explode": "2", "at": "place", "breaks": "false"}`, `{"lightning": "place", "harm": "false"}` | 爆炸和闪电。 |
+| `{"weather": "rain"}`, `{"clock": "18:00"}` | 天气（晴、雨、雷雨）和游戏时间。 |
+| `{"discord": "text", "to": "settings.channel", "name": "text"}` | 发送到 Discord 频道的消息。 |
 | `{"kick": "text"}`, `{"skipnight": true}`, `{"log": "text"}` | 踢出、跳过夜晚、写入模块日志。 |
 
 ## 文本和公式
@@ -102,15 +134,27 @@
 
 | 名称 | 包含 |
 | --- | --- |
-| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance` |
+| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills` |
 | `settings`, `texts` | 你的设置和文本。 |
 | `data.player`, `data.server`, `data.all` | 保存的值：玩家的、服务器的，以及所有人的（每行包含 `id`、`name` 和 `data`）。 |
 | `session.player`, `session.server` | 在玩家离开或模块停止之前有效的值。 |
-| `server` | `online max tps world worlds time night bank` |
+| `server` | `online max tps world worlds time night weather bank` |
 
 函数：`count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command`
 
-示例：`where(online(), 'sleeping')`、`can(player, 'others')`、`dataof(target).points`、`time(90)` 得到 `1m 30s`、`top(data.all, 'data.points', 10)`。
+数字和文本：`ceil sqrt power sin cos sum average commas short bar times title isnumber`。列表：`range reverse shuffle unique without find part map luck`。地点：`offset ahead center area around inside block biome surface mobs near`。物品：`carries`。
+
+示例：`where(online(), 'sleeping')`、`can(player, 'others')`、`dataof(target).points`、`time(90)` 得到 `1m 30s`、`top(data.all, 'data.points', 10)`、`inside(player, around(data.server.spot, 20))`、`luck(settings.prizes, 'luck')`。
+
+## 你自己的积木
+
+```json
+"blocks": [{ "name": "reward", "args": ["who", "amount"], "do": [
+  { "earn": "amount", "for": "who" },
+  { "answer": "who.money" }] }]
+```
+
+用 `{"call": "reward", "with": {"who": "player", "amount": "10"}}` 调用它。在里面记住的值只在里面有效。
 
 ## 你自己的页面
 

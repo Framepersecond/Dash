@@ -74,6 +74,16 @@ html:not(.m3-nav-open) #m3-drawer{opacity:0;visibility:hidden;transform:translat
   #m3-headline,#m3-headline>div{flex:1 1 auto!important}
   #m3-search-wrap{flex:1000 1 180px!important;max-width:340px}
 }
+/* Medium windows: two buttons show only their icon, so that the title is never cut off. */
+@media (min-width:1200px) and (max-width:1439px){
+  #m3-header .dash-entry{width:48px!important;padding:0!important;justify-content:center}
+  #m3-header .dash-entry b{display:none}
+  #m3-headline{min-width:150px!important}
+}
+@media (min-width:1200px) and (max-width:1339px){
+  #m3-search-wrap{min-width:120px!important}
+  #m3-strip button[data-m3-act="restart"]{font-size:0!important;gap:0!important}
+}
 #dash-content{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:8px 28px 28px;scroll-behavior:smooth;position:relative}
 #m3-strip{display:flex;align-items:center;gap:12px}
 html[data-m3-route="dash"] #m3-strip{display:none}

@@ -50,8 +50,20 @@ final class ModuleRun implements ModuleExpr.Scope {
     ModuleText movedText;
     private Runnable onDue;
 
+    /** {@code name} may be null. */
     private record Loop(String name, Iterator<?> items, ModuleSteps.Block body) {
     }
+
+    private record While(ModuleExpr condition, ModuleSteps.Block body) {
+    }
+
+    /** An own block is running; {@code before} are the values of the one who called it. */
+    private record Call(Map<String, Object> before, String into) {
+    }
+
+    /** The run that started this one right now; both share one time budget. */
+    private long began;
+    int signals;
 
     ModuleRun(ModuleEngine engine, ModuleEngine.Installed module, UUID player, Map<String, Object> event) {
         this.engine = engine;
@@ -77,10 +89,23 @@ final class ModuleRun implements ModuleExpr.Scope {
         return this;
     }
 
+    /** A run inside this one: the same time budget, so many small runs cannot take longer than a big one. */
+    ModuleRun inner(Map<String, Object> values) {
+        ModuleRun run = new ModuleRun(engine, module, player, values);
+        run.direct = direct;
+        run.panel = panel;
+        run.signals = signals + 1;
+        run.began = began == 0 ? System.nanoTime() : began;
+        return run;
+    }
+
     /** Runs until the end, a pause or a limit. Never throws: a problem ends the run and is noted. */
     private void proceed() {
-        long start = System.nanoTime();
-        long before = ModuleExpr.startClock(true);
+        long entered = System.nanoTime();
+        boolean nested = began != 0;
+        long start = nested ? began : entered;
+        began = start;
+        long before = ModuleExpr.startClock(!nested);
         try {
             while (!finished && dueAt == 0 && !frames.isEmpty()) {
                 Object top = frames.peek();
@@ -89,15 +114,24 @@ final class ModuleRun implements ModuleExpr.Scope {
                         frames.pop();
                         continue;
                     }
-                    locals.put(loop.name(), loop.items().next());
+                    round(start);
+                    Object item = loop.items().next();
+                    if (loop.name() != null) {
+                        locals.put(loop.name(), item);
+                    }
                     enter(loop.body());
+                } else if (top instanceof While loop) {
+                    round(start);
+                    if (loop.condition().test(this)) {
+                        enter(loop.body());
+                    } else {
+                        frames.pop();
+                    }
+                } else if (top instanceof Call call) {
+                    frames.pop();
+                    returned(call, null);
                 } else if (((Frame) top).steps.hasNext()) {
-                    if (++steps > MAX_STEPS) {
-                        throw new Problem("stopped after " + MAX_STEPS + " steps");
-                    }
-                    if (System.nanoTime() - start > ModuleExpr.MAX_NANOS) {
-                        throw new Problem("stopped because it took longer than " + ModuleExpr.MAX_NANOS / 1_000_000 + " ms");
-                    }
+                    round(start);
                     ((Frame) top).steps.next().run(this);
                 } else {
                     frames.pop();
@@ -111,16 +145,29 @@ final class ModuleRun implements ModuleExpr.Scope {
             engine.failed(module, ex.toString());
         } finally {
             ModuleExpr.stopClock(before);
-            module.spent += System.nanoTime() - start;
+            began = 0;
+            if (!nested) {
+                module.spent += System.nanoTime() - entered;
+            }
         }
         if (dueAt != 0 && !finished) {
             engine.park(this);
         }
     }
 
+    private void round(long start) {
+        if (++steps > MAX_STEPS) {
+            throw new Problem("stopped after " + MAX_STEPS + " steps");
+        }
+        if (System.nanoTime() - start > ModuleExpr.MAX_NANOS) {
+            throw new Problem("stopped because it took longer than " + ModuleExpr.MAX_NANOS / 1_000_000 + " ms");
+        }
+    }
+
     /** Called by the engine when the pause is over. */
     void resume() {
         dueAt = 0;
+        steps = 0; // a game that waits in every round may go on for hours
         watched = null;
         Runnable next = onDue;
         onDue = null;
@@ -145,6 +192,73 @@ final class ModuleRun implements ModuleExpr.Scope {
     void loop(String name, Object items, ModuleSteps.Block body) {
         Collection<?> all = items instanceof Collection<?> c ? c : items instanceof Map<?, ?> m ? m.keySet() : items == null ? List.of() : List.of(items);
         frames.push(new Loop(name, new ArrayList<>(all).iterator(), body));
+    }
+
+    void repeat(String name, double times, ModuleSteps.Block body) {
+        int most = (int) Math.max(0, Math.min(MAX_STEPS, Math.floor(times)));
+        frames.push(new Loop(name, java.util.stream.IntStream.rangeClosed(1, most).mapToObj(i -> (Object) (double) i).iterator(), body));
+    }
+
+    void loop(ModuleExpr condition, ModuleSteps.Block body) {
+        frames.push(new While(condition, body));
+    }
+
+    /** Ends the loop around the current step, or only its current round. */
+    void leave(boolean whole) {
+        while (!frames.isEmpty()) {
+            Object top = frames.peek();
+            if (top instanceof Call) {
+                break;
+            }
+            if (top instanceof Loop || top instanceof While) {
+                if (whole) {
+                    frames.pop();
+                }
+                return;
+            }
+            frames.pop();
+        }
+        throw new Problem("'break' and 'next' only work inside a loop");
+    }
+
+    void call(String name, Map<String, ModuleExpr> with, String into) {
+        ModuleDef.Own block = module.def.blocks.get(name);
+        Map<String, Object> values = new LinkedHashMap<>();
+        for (String argument : block.arguments()) {
+            values.put(argument, with.containsKey(argument) ? with.get(argument).eval(this) : null);
+        }
+        frames.push(new Call(new LinkedHashMap<>(locals), into));
+        locals.putAll(values);
+        enter(block.steps());
+    }
+
+    void answer(Object value) {
+        while (!frames.isEmpty()) {
+            if (frames.pop() instanceof Call call) {
+                returned(call, value);
+                return;
+            }
+        }
+        stop();
+    }
+
+    private void returned(Call call, Object value) {
+        locals.clear();
+        locals.putAll(call.before());
+        if (call.into() != null) {
+            locals.put(call.into(), value);
+        }
+    }
+
+    /** Steps that run after some seconds while this run goes on. */
+    void later(double seconds, ModuleSteps.Block body) {
+        ModuleRun run = inner(new LinkedHashMap<>(event));
+        run.began = 0;
+        run.signals = 0;
+        run.locals.putAll(locals);
+        run.enter(body);
+        run.pause(Math.max(0.05, seconds));
+        engine.park(run);
     }
 
     void stop() {
@@ -221,6 +335,24 @@ final class ModuleRun implements ModuleExpr.Scope {
             case "inventory" -> engine.platform.inventory(online(x));
             case "money" -> engine.bank(module).get(id(x));
             case "price" -> engine.price(ModuleExpr.number(x));
+            case "block", "biome", "surface" -> x instanceof Map<?, ?> ? engine.platform.look(function, place(x), 0, "") : null;
+            case "mobs" -> {
+                Object found = engine.platform.look("mobs", place(x), Math.max(0, Math.min(128, ModuleExpr.number(a.get(1)))), a.size() > 2 ? ModuleExpr.text(a.get(2)) : "");
+                yield found == null ? 0.0 : found;
+            }
+            case "near" -> {
+                List<Object> out = new ArrayList<>();
+                double radius = ModuleExpr.number(a.get(1));
+                Object center = place(x);
+                for (UUID id : engine.audience(module)) {
+                    Object at = engine.platform.property(id, "place");
+                    if (at != null && ModuleExpr.number(ModuleFunctions.call("distance", List.of(at, center))) <= radius) {
+                        out.add(engine.view(id));
+                    }
+                }
+                yield out;
+            }
+            case "carries" -> (double) engine.platform.count(online(x), ModuleExpr.text(a.get(1)));
             case "command" -> engine.platform.known(ModuleExpr.text(x).trim().replaceFirst("^/+", "").split(" ")[0].toLowerCase(java.util.Locale.ROOT));
             case "richest" -> {
                 List<Object> out = new ArrayList<>();
@@ -229,6 +361,16 @@ final class ModuleRun implements ModuleExpr.Scope {
             }
             default -> throw new Problem("the function '" + function + "' does not exist");
         };
+    }
+
+    /** The place itself, or where a player is. */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> place(Object value) {
+        Object place = value instanceof ModuleExpr.View v ? v.get("place") : value;
+        if (!(place instanceof Map<?, ?> m) || m.get("world") == null) {
+            throw new Problem("this is not a place");
+        }
+        return (Map<String, Object>) m;
     }
 
     /** The id behind a player value or a stored id. */
@@ -263,11 +405,15 @@ final class ModuleRun implements ModuleExpr.Scope {
                     yield out;
                 }
                 case "commands" -> new Commands((List<?>) value);
+                case "webhook" -> ModuleExpr.text(value).isEmpty() ? null : new Webhook(ModuleExpr.text(value));
                 case "table" -> {
                     List<Object> out = new ArrayList<>();
                     for (Object row : (List<?>) value) {
                         Map<String, Object> cells = dash.mcp.McpJson.asObject(row);
-                        out.add((ModuleExpr.View) column -> setting(s.columns(), cells, column));
+                        // a plain record, so that a module can also remember, compare and sort the rows
+                        Map<String, Object> filled = new LinkedHashMap<>();
+                        s.columns().forEach(column -> filled.put(column.id(), setting(s.columns(), cells, column.id())));
+                        out.add(filled);
                     }
                     yield out;
                 }
@@ -282,6 +428,24 @@ final class ModuleRun implements ModuleExpr.Scope {
         @Override
         public Object get(String key) {
             return null;
+        }
+
+        @Override
+        public String toString() {
+            return "commands";
+        }
+    }
+
+    /** The address of a Discord webhook; only the step {@code discord} can use it, no text can show it. */
+    private record Webhook(String address) implements ModuleExpr.View {
+        @Override
+        public Object get(String key) {
+            return null;
+        }
+
+        @Override
+        public String toString() {
+            return "webhook";
         }
     }
 
@@ -461,7 +625,7 @@ final class ModuleRun implements ModuleExpr.Scope {
         if (player == null || engine.platform.property(player, "name") == null) {
             throw new Problem("'menu' needs a player");
         }
-        engine.open(player, new ModuleMenu(engine, module, player, menu, locals, event));
+        engine.open(player, new ModuleMenu(engine, module, player, menu, new LinkedHashMap<>(locals), event));
     }
 
     void consoleAll(Object commands) {
@@ -473,12 +637,78 @@ final class ModuleRun implements ModuleExpr.Scope {
         }
     }
 
+    void discord(Object to, String name, String text) {
+        if (to == null) {
+            return; // the admin did not enter an address: no messages
+        }
+        if (!(to instanceof Webhook hook)) {
+            throw new Problem("'discord' needs a setting of the type webhook");
+        }
+        String plain = ModuleText.strip(text);
+        if (plain.isBlank()) {
+            return;
+        }
+        if (module.state == ModuleEngine.State.TEST) {
+            log("Would write to Discord: " + plain);
+            return;
+        }
+        engine.quota(module, "discord", 1);
+        engine.discord(module, hook.address(), ModuleText.strip(name), plain);
+    }
+
+    /** Changes the world. A test only notes it: other players would see it, and it cannot be taken back. */
+    void world(String effect, Map<String, Object> values) {
+        for (String key : List.of("at", "from", "to")) {
+            if (values.containsKey(key)) {
+                values.put(key, place(values.get(key)));
+            }
+        }
+        if (effect.equals("lightning")) {
+            values.put("value", place(values.get("value")));
+        }
+        if (module.state == ModuleEngine.State.TEST) {
+            Map<String, Object> shown = new LinkedHashMap<>();
+            values.forEach((k, v) -> shown.put(k, v instanceof Map<?, ?> m ? ModuleExpr.text(m.get("x")) + " " + ModuleExpr.text(m.get("y")) + " " + ModuleExpr.text(m.get("z")) : ModuleExpr.text(v)));
+            log("Would change the world: " + effect + " " + shown);
+            return;
+        }
+        int amount = 1;
+        if (effect.equals("fill")) {
+            Map<String, Object> from = place(values.get("from"));
+            Map<String, Object> to = place(values.get("to"));
+            if (!ModuleExpr.same(from.get("world"), to.get("world"))) {
+                throw new Problem("both corners must be in the same world");
+            }
+            double all = 1;
+            for (String axis : List.of("x", "y", "z")) {
+                all *= Math.abs(Math.floor(ModuleExpr.number(from.get(axis))) - Math.floor(ModuleExpr.number(to.get(axis)))) + 1;
+            }
+            if (all > 20_000) {
+                throw new Problem("'fill' can change up to 20000 blocks at once");
+            }
+            amount = (int) all;
+        } else if (effect.equals("summon")) {
+            amount = (int) Math.max(1, Math.min(50, values.get("count") == null ? 1 : ModuleExpr.number(values.get("count"))));
+            values.put("count", (double) amount);
+        }
+        engine.quota(module, effect, amount);
+        effect(null, effect, values);
+    }
+
     void effect(UUID who, String effect, Map<String, Object> values) {
         if (!engine.platform.supports(effect)) {
             throw new Problem("'" + effect + "' does not work on this server");
         }
         Map<String, Object> all = new LinkedHashMap<>(values);
         all.put("module", module.def.id);
+        if (effect.equals("particle") && all.get("at") != null) {
+            all.put("at", place(all.get("at")));
+        } else if (effect.equals("respawnpoint")) {
+            all.put("value", place(all.get("value")));
+        }
+        if (effect.equals("sidebar") && !engine.board(who, module.def.id, all.containsKey("title"))) {
+            return;
+        }
         engine.platform.effect(who, effect, all);
     }
 
@@ -491,6 +721,9 @@ final class ModuleRun implements ModuleExpr.Scope {
             UUID before = viewer;
             viewer = id;
             try {
+                if (effect.equals("particle")) {
+                    engine.quota(module, effect, 1);
+                }
                 effect(id, effect, values.of(id));
             } finally {
                 viewer = before;

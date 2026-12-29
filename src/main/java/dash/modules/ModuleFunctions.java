@@ -22,6 +22,9 @@ final class ModuleFunctions {
                 count 1 1|has 2 2|keys 1 1|values 1 1|first 1 1|last 1 1|join 1 2|split 2 2|lower 1 1|upper 1 1|trim 1 1|contains 2 2
                 starts 2 2|ends 2 2|replace 3 3|slice 2 3|round 1 2|floor 1 1|min 2 2|max 2 2|abs 1 1|number 1 1|text 1 1|random 2 2
                 where 2 3|sort 2 2|entries 1 1|nested 2 2|pick 1 1|color 1 1|plain 1 1|time 1 1|now 0 0|date 1 2|either 2 2|id 1 1|top 3 3|distance 2 2|plus 2 2|place 4 4
+                ceil 1 1|sqrt 1 1|power 2 2|sin 1 1|cos 1 1|range 2 2|reverse 1 1|shuffle 1 1|sum 1 2|average 1 2|find 2 2|without 2 2|unique 1 1|part 3 3|map 0 40|luck 2 2
+                title 1 1|times 2 2|bar 3 3|commas 1 1|short 1 1|isnumber 1 1|area 2 2|around 2 2|inside 2 2|offset 4 4|ahead 2 2|center 1 1
+                block 1 1 server|biome 1 1 server|surface 1 1 server|mobs 2 3 server|near 2 2 server|carries 2 2 server
                 online 0 0 server|player 1 1 server|can 2 2 server|dataof 1 1 server|sessionof 1 1 server|inventory 1 1 server|money 1 1 server|price 1 1 server|richest 1 1 server|command 1 1 server
                 """.split("[|\\n]")) {
             String[] p = line.trim().split(" ");
@@ -124,9 +127,202 @@ final class ModuleFunctions {
             case "top" -> top(x, ModuleExpr.text(y), (int) ModuleExpr.number(a.get(2)));
             case "distance" -> distance(x, y);
             case "plus" -> plus(x, y);
+            case "ceil" -> Math.ceil(ModuleExpr.number(x));
+            case "sqrt" -> Math.sqrt(Math.max(0, ModuleExpr.number(x)));
+            case "power" -> {
+                double p = Math.pow(ModuleExpr.number(x), ModuleExpr.number(y));
+                if (Double.isNaN(p) || Double.isInfinite(p)) {
+                    throw new Problem("the number is too large");
+                }
+                yield p;
+            }
+            case "sin" -> Math.round(Math.sin(Math.toRadians(ModuleExpr.number(x))) * 1e9) / 1e9;
+            case "cos" -> Math.round(Math.cos(Math.toRadians(ModuleExpr.number(x))) * 1e9) / 1e9;
+            case "range" -> {
+                long from = (long) ModuleExpr.number(x);
+                long to = (long) ModuleExpr.number(y);
+                if (Math.abs(to - from) >= 1000) {
+                    throw new Problem("a list has more than 1000 values");
+                }
+                List<Object> out = new ArrayList<>();
+                for (long i = from; from <= to ? i <= to : i >= to; i += from <= to ? 1 : -1) {
+                    out.add((double) i);
+                }
+                yield out;
+            }
+            case "reverse" -> {
+                List<Object> out = new ArrayList<>(items(x));
+                java.util.Collections.reverse(out);
+                yield out;
+            }
+            case "shuffle" -> {
+                List<Object> out = new ArrayList<>(items(x));
+                java.util.Collections.shuffle(out, ThreadLocalRandom.current());
+                yield out;
+            }
+            case "sum", "average" -> {
+                double sum = 0;
+                Collection<?> all = x instanceof Map<?, ?> m ? m.values() : items(x);
+                for (Object item : all) {
+                    sum += ModuleExpr.number(a.size() > 1 ? deep(item, ModuleExpr.text(y)) : item);
+                }
+                yield name.equals("sum") || all.isEmpty() ? sum : sum / all.size();
+            }
+            case "find" -> {
+                int i = 0;
+                for (Object item : items(x)) {
+                    if (ModuleExpr.same(item, y)) {
+                        break;
+                    }
+                    i++;
+                }
+                yield i == items(x).size() ? null : (Object) (double) i;
+            }
+            case "without" -> {
+                List<Object> out = new ArrayList<>(items(x));
+                out.removeIf(i -> ModuleExpr.same(i, y));
+                yield out;
+            }
+            case "unique" -> {
+                List<Object> out = new ArrayList<>();
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                for (Object item : items(x)) {
+                    if (seen.add(item instanceof ModuleExpr.View v ? String.valueOf(v.get("id")) : ModuleExpr.text(item))) {
+                        out.add(item);
+                    }
+                }
+                yield out;
+            }
+            case "part" -> {
+                List<Object> all = new ArrayList<>(items(x));
+                int from = (int) Math.max(0, Math.min(all.size(), ModuleExpr.number(y)));
+                yield new ArrayList<>(all.subList(from, (int) Math.max(from, Math.min(all.size(), from + ModuleExpr.number(a.get(2))))));
+            }
+            case "map" -> {
+                Map<String, Object> out = new java.util.LinkedHashMap<>();
+                for (int i = 0; i + 1 < a.size(); i += 2) {
+                    out.put(ModuleExpr.text(a.get(i)), a.get(i + 1));
+                }
+                yield out;
+            }
+            case "luck" -> luck(items(x), ModuleExpr.text(y));
+            case "title" -> {
+                StringBuilder out = new StringBuilder();
+                boolean start = true;
+                for (char c : ModuleExpr.text(x).replace('_', ' ').toCharArray()) {
+                    out.append(start ? Character.toUpperCase(c) : c);
+                    start = c == ' ';
+                }
+                yield out.toString();
+            }
+            case "times" -> {
+                String text = ModuleExpr.text(x);
+                int n = (int) Math.max(0, Math.min(ModuleExpr.MAX_TEXT, ModuleExpr.number(y)));
+                limit((long) text.length() * n);
+                yield text.repeat(n);
+            }
+            case "bar" -> {
+                int length = (int) Math.max(1, Math.min(100, ModuleExpr.number(a.get(2))));
+                double most = ModuleExpr.number(y);
+                int full = most <= 0 ? 0 : (int) Math.max(0, Math.min(length, Math.round(ModuleExpr.number(x) / most * length)));
+                yield "§a" + "■".repeat(full) + "§8" + "■".repeat(length - full) + "§r";
+            }
+            case "commas" -> String.format(Locale.ENGLISH, "%,d", Math.round(ModuleExpr.number(x)));
+            case "short" -> brief(ModuleExpr.number(x));
+            case "isnumber" -> {
+                try {
+                    ModuleExpr.number(x);
+                    yield x != null && !(x instanceof Boolean);
+                } catch (Problem ex) {
+                    yield false;
+                }
+            }
+            // no place saved yet: no area, and nobody is inside
+            case "area" -> x == null || y == null ? null : ModuleRun.map("from", ModuleRun.place(x), "to", ModuleRun.place(y));
+            case "around" -> x == null ? null : ModuleRun.map("center", ModuleRun.place(x), "radius", ModuleExpr.number(y));
+            case "inside" -> inside(x, y);
+            case "offset" -> moved(ModuleRun.place(x), ModuleExpr.number(y), ModuleExpr.number(a.get(2)), ModuleExpr.number(a.get(3)));
+            case "ahead" -> {
+                Map<String, Object> from = ModuleRun.place(x);
+                double yaw = Math.toRadians(ModuleExpr.number(from.get("yaw")));
+                double pitch = Math.toRadians(ModuleExpr.number(from.get("pitch")));
+                double far = ModuleExpr.number(y);
+                yield moved(from, -Math.sin(yaw) * Math.cos(pitch) * far, -Math.sin(pitch) * far, Math.cos(yaw) * Math.cos(pitch) * far);
+            }
+            case "center" -> {
+                Map<String, Object> out = new java.util.LinkedHashMap<>(ModuleRun.place(x));
+                out.put("x", Math.floor(ModuleExpr.number(out.get("x"))) + 0.5);
+                out.put("y", Math.floor(ModuleExpr.number(out.get("y"))));
+                out.put("z", Math.floor(ModuleExpr.number(out.get("z"))) + 0.5);
+                yield out;
+            }
             case "place" -> ModuleRun.map("world", ModuleExpr.text(x), "x", ModuleExpr.number(y), "y", ModuleExpr.number(a.get(2)), "z", ModuleExpr.number(a.get(3)), "yaw", 0.0, "pitch", 0.0);
             default -> throw new Problem("the function '" + name + "' does not exist");
         };
+    }
+
+    private static Map<String, Object> moved(Map<String, Object> place, double x, double y, double z) {
+        Map<String, Object> out = new java.util.LinkedHashMap<>(place);
+        out.put("x", ModuleExpr.number(place.get("x")) + x);
+        out.put("y", ModuleExpr.number(place.get("y")) + y);
+        out.put("z", ModuleExpr.number(place.get("z")) + z);
+        return out;
+    }
+
+    /** Whether a place is inside {@code area(corner, corner)} (whole blocks) or {@code around(center, radius)}. */
+    static boolean inside(Object what, Object area) {
+        Object place = what instanceof ModuleExpr.View v ? v.get("place") : what;
+        if (place == null || !(area instanceof Map<?, ?> m)) {
+            return false;
+        }
+        if (m.get("center") != null) {
+            return distance(place, m.get("center")) <= ModuleExpr.number(m.get("radius"));
+        }
+        Object from = m.get("from");
+        Object to = m.get("to");
+        if (from == null || to == null || !ModuleExpr.same(ModuleExpr.member(place, "world"), ModuleExpr.member(from, "world"))) {
+            return false;
+        }
+        for (String axis : new String[]{"x", "y", "z"}) {
+            double at = Math.floor(ModuleExpr.number(ModuleExpr.member(place, axis)));
+            double a = Math.floor(ModuleExpr.number(ModuleExpr.member(from, axis)));
+            double b = Math.floor(ModuleExpr.number(ModuleExpr.member(to, axis)));
+            if (at < Math.min(a, b) || at > Math.max(a, b)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** One entry by chance; an entry with twice the number in {@code field} comes twice as often. */
+    private static Object luck(Collection<?> all, String field) {
+        double sum = 0;
+        for (Object item : all) {
+            sum += Math.max(0, ModuleExpr.number(deep(item, field)));
+        }
+        if (sum <= 0) {
+            return null;
+        }
+        double at = ThreadLocalRandom.current().nextDouble(sum);
+        for (Object item : all) {
+            at -= Math.max(0, ModuleExpr.number(deep(item, field)));
+            if (at < 0) {
+                return item;
+            }
+        }
+        return null;
+    }
+
+    /** 950, 12.5k, 3.2M */
+    private static String brief(double n) {
+        String[] signs = {"", "k", "M", "B", "T"};
+        int i = 0;
+        double d = Math.abs(n);
+        while (d >= 1000 && i < signs.length - 1) {
+            d /= 1000;
+            i++;
+        }
+        return (n < 0 ? "-" : "") + ModuleExpr.text(Math.floor(d * 10) / 10) + signs[i];
     }
 
     /** The values of a list, the keys of a map, or nothing. */

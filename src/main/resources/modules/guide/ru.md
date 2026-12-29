@@ -9,6 +9,8 @@
 
 Чтобы изменить модуль, добавьте новый файл ещё раз. Настройки и данные сохранятся.
 
+Вам не нужно писать файл самим: **расширенный конструктор** открывает любой модуль и показывает его в виде карточек с линиями (**Trails**) или блоков. Его кнопка **Код** показывает файл.
+
 ## Файл
 
 | Ключ | Значение |
@@ -21,6 +23,7 @@
 | `settings` | Что администраторы могут менять в Dash. |
 | `permissions` | Дополнительные права: `{"id": "others", "label": "Use it for others", "who": "team"}`. |
 | `commands`, `events`, `timers` | Когда что-то происходит. |
+| `blocks` | Ваши собственные шаги с названием, смотрите ниже. |
 | `lists` | Списки на странице модуля, с кнопками. |
 | `texts`, `languages` | Тексты для игроков и их переводы. |
 | `page` | Необязательно: ваша собственная HTML-страница. |
@@ -32,7 +35,7 @@
 
 `{"id": "max", "type": "number", "label": "Homes per player", "help": "...", "default": 3, "min": 1, "max": 100}`
 
-Типы: `text` (одна строка с цветами и значениями), `lines` (несколько), `number`, `toggle`, `choice` (с `options`), `word`, `words` (простой текст без значений), `commands` (консольные команды, только для шага `run`) и `table` (строки, с `columns`). `"pick": "items"` (или `item`, `sound`, `worlds`) позволяет администраторам выбирать по картинкам или названиям вместо ввода.
+Типы: `text` (одна строка с цветами и значениями), `lines` (несколько), `number`, `toggle`, `choice` (с `options`), `word`, `words` (простой текст без значений), `commands` (консольные команды, только для шага `run`) и `table` (строки, с `columns`). `webhook` — это секретный адрес канала Discord, только для шага `discord`. `"pick": "items"` (или `item`, `sound`, `worlds`) позволяет администраторам выбирать по картинкам или названиям вместо ввода.
 
 ## Команды, события и таймеры
 
@@ -58,8 +61,22 @@
 | `respawn` | `event.bed` |
 | `teleport` | `event.from`, `event.to` |
 | `bed`, `sneak` | `event.sneaking` |
+| `break`, `place` | `event.block`, `event.place` |
+| `click` | Щелчок правой кнопкой: `event.block`, `event.item`, `event.place`. |
+| `attack`, `talk`, `kill` | `event.type`, `event.name`, `event.place` и `event.player`, если это был игрок. |
+| `hurt` | `event.amount`, `event.cause`, `event.type`, `event.player` |
+| `eat`, `craft`, `pickup`, `drop`, `fish` | `event.item`, `event.amount` |
+| `advancement` | `event.title`, `event.id` |
+| `typed` | Любая команда: `event.command`, `event.text`. Пароли никогда не передаются. |
+| `level`, `world` | `event.from`, `event.to` |
+| `sprint`, `swim`, `glide` | `event.on` |
+| `day`, `night` | Начинается день или ночь. |
+| `enter`, `leave` | Нужно `"area": "around(data.server.spot, 10)"`. |
+| `signal` | Нужно `"name": "go"`. Значение — `event.value`. |
 
-`{"seconds": 10, "for": "players", "do": [...]}` выполняется для каждого игрока, а с `"for": "server"` — один раз.
+`{"seconds": 10, "for": "players", "do": [...]}` выполняется для каждого игрока, а с `"for": "server"` — один раз. `{"at": ["18:00"], "days": ["fri", "sat"], "do": [...]}` выполняется в определённое время суток.
+
+Шаг `cancel` также останавливает `break`, `place`, `click`, `attack`, `talk`, `hurt` и `typed`. У каждого события может быть `"when": "formula"`.
 
 ## Шаги
 
@@ -72,6 +89,10 @@
 | `{"broadcast": "text", "node": "use"}` | Сообщение всем или только тем, у кого есть право. |
 | `{"if": "formula", "then": [...], "else": [...]}` | Условие. |
 | `{"each": "name", "in": "list", "do": [...]}` | Повторить для каждого значения. |
+| `{"repeat": "5", "as": "i", "do": [...]}`, `{"while": "formula", "do": [...]}` | Повторяет несколько раз или пока что-то верно. `break` выходит из цикла, `next` переходит к следующему кругу. |
+| `{"later": "10", "do": [...]}` | Делает что-то позже, не дожидаясь этого. |
+| `{"send": "go", "with": "5"}` | Запускает все события `signal` с этим названием в модуле. |
+| `{"call": "name", "with": {"who": "player"}, "into": "result"}` | Выполняет ваш собственный блок. `answer` возвращает значение: `{"answer": "5"}`. |
 | `{"let": "name", "be": "formula"}` | Запомнить значение на время этого запуска. |
 | `{"set": "data.player.points", "to": "5"}` | Сохранить значение. `add` (с `by`) прибавляет, `remove` удаляет. |
 | `{"wait": "3"}`, `{"stop": true}` | Подождать несколько секунд или закончить здесь. |
@@ -85,6 +106,8 @@
 | `{"effect": "minecraft:speed", "seconds": "30", "level": "2"}` | Эффект зелья. |
 | `{"title": "text", "subtitle": "text", "seconds": "3"}`, `{"actionbar": "text"}` | Текст на экране. |
 | `{"sound": "entity.player.levelup", "volume": "1", "pitch": "1"}` | Звук. |
+| `{"bossbar": "text", "color": "red", "progress": "50"}`, `{"bossbar": false}` | Полоса сверху. |
+| `{"particle": "heart", "at": "player.place", "count": "10", "spread": "0.5", "motion": "0"}` | Частицы. |
 | `{"sidebar": "title", "lines": "settings.lines"}`, `{"sidebar": false}` | Панель справа. |
 | `{"tablist": "text above", "footer": "text below"}`, `{"tabname": "text"}` | Список игроков. |
 | `{"open": "workbench"}` | Также `enderchest` и `trash`. |
@@ -92,6 +115,15 @@
 | `{"earn": "100"}`, `{"charge": "50", "else": [...]}` | Деньги. Если их не хватает, выполняется `else` и запуск заканчивается. |
 | `{"take": "'diamond 3'", "else": [...]}` | Забирает предметы таким же образом. |
 | `{"perform": "spawn"}` | Игрок выполняет команду со своими правами. |
+| `{"health": "20"}`, `{"food": "20"}`, `{"levels": "5"}`, `{"xp": "50"}` | Задаёт сердца, голод и уровень, даёт опыт. |
+| `{"hurt": "4"}`, `{"burn": "3"}`, `{"push": "1", "forward": "0.5"}` | Наносит урон, поджигает на несколько секунд, подбрасывает вверх и вперёд. |
+| `{"equip": "'iron_helmet'", "slot": "'head'"}`, `{"clearitems": true}` | Надевает предмет, очищает инвентарь. |
+| `{"respawnpoint": "player.place"}` | Где возрождается игрок. |
+| `{"block": "stone", "at": "place"}`, `{"fill": "glass", "from": "place", "to": "place"}` | Изменяет блоки, до 20 000 за раз. |
+| `{"summon": "zombie", "at": "place", "count": "3", "name": "text"}`, `{"drop": "'diamond 3'", "at": "place"}` | Создаёт существ, выбрасывает предметы. |
+| `{"explode": "2", "at": "place", "breaks": "false"}`, `{"lightning": "place", "harm": "false"}` | Взрыв и молния. |
+| `{"weather": "rain"}`, `{"clock": "18:00"}` | Погода (ясно, дождь, гроза) и время в игре. |
+| `{"discord": "text", "to": "settings.channel", "name": "text"}` | Сообщение в канал Discord. |
 | `{"kick": "text"}`, `{"skipnight": true}`, `{"log": "text"}` | Выгнать, пропустить ночь, записать в журнал модуля. |
 
 ## Тексты и формулы
@@ -102,15 +134,27 @@
 
 | Имя | Содержит |
 | --- | --- |
-| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance` |
+| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills` |
 | `settings`, `texts` | Ваши настройки и тексты. |
 | `data.player`, `data.server`, `data.all` | Сохранённые значения: игрока, сервера и всех (строки с `id`, `name` и `data`). |
 | `session.player`, `session.server` | Значения до выхода игрока или остановки модуля. |
-| `server` | `online max tps world worlds time night bank` |
+| `server` | `online max tps world worlds time night weather bank` |
 
 Функции: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command`
 
-Примеры: `where(online(), 'sleeping')`, `can(player, 'others')`, `dataof(target).points`, `time(90)` даёт `1m 30s`, `top(data.all, 'data.points', 10)`.
+Числа и тексты: `ceil sqrt power sin cos sum average commas short bar times title isnumber`. Списки: `range reverse shuffle unique without find part map luck`. Места: `offset ahead center area around inside block biome surface mobs near`. Предметы: `carries`.
+
+Примеры: `where(online(), 'sleeping')`, `can(player, 'others')`, `dataof(target).points`, `time(90)` даёт `1m 30s`, `top(data.all, 'data.points', 10)`, `inside(player, around(data.server.spot, 20))`, `luck(settings.prizes, 'luck')`.
+
+## Свои блоки
+
+```json
+"blocks": [{ "name": "reward", "args": ["who", "amount"], "do": [
+  { "earn": "amount", "for": "who" },
+  { "answer": "who.money" }] }]
+```
+
+Используйте его с помощью `{"call": "reward", "with": {"who": "player", "amount": "10"}}`. Значения, запомненные внутри, остаются внутри.
 
 ## Ваша собственная страница
 

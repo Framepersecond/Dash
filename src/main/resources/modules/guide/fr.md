@@ -9,6 +9,8 @@ Un module est un fichier JSON. Il ne contient aucun code de programme : vous ass
 
 Pour modifier un module, ajoutez de nouveau le nouveau fichier. Les réglages et les données sont conservés.
 
+Vous n'avez pas besoin d'écrire le fichier vous-même : l'**éditeur avancé** ouvre chaque module et l'affiche sous forme de cartes reliées par des lignes (**Trails**) ou de blocs. Son bouton **Code** montre le fichier.
+
 ## Le fichier
 
 | Clé | Signification |
@@ -21,6 +23,7 @@ Pour modifier un module, ajoutez de nouveau le nouveau fichier. Les réglages et
 | `settings` | Ce que les administrateurs peuvent modifier dans Dash. |
 | `permissions` | Droits supplémentaires : `{"id": "others", "label": "Use it for others", "who": "team"}`. |
 | `commands`, `events`, `timers` | Quand quelque chose se passe. |
+| `blocks` | Vos propres étapes avec un nom, voir ci-dessous. |
 | `lists` | Listes sur la page du module, avec des boutons. |
 | `texts`, `languages` | Textes pour les joueurs et leurs traductions. |
 | `page` | Facultatif : votre propre page HTML. |
@@ -32,7 +35,7 @@ La clé `"//"` peut contenir un commentaire n'importe où.
 
 `{"id": "max", "type": "number", "label": "Homes per player", "help": "...", "default": 3, "min": 1, "max": 100}`
 
-Types : `text` (une ligne avec couleurs et valeurs), `lines` (plusieurs), `number`, `toggle`, `choice` (avec `options`), `word`, `words` (texte simple sans valeurs), `commands` (commandes de console, uniquement pour l'étape `run`) et `table` (lignes, avec `columns`). `"pick": "items"` (ou `item`, `sound`, `worlds`) permet aux administrateurs de choisir parmi des images ou des noms au lieu de taper.
+Types : `text` (une ligne avec couleurs et valeurs), `lines` (plusieurs), `number`, `toggle`, `choice` (avec `options`), `word`, `words` (texte simple sans valeurs), `commands` (commandes de console, uniquement pour l'étape `run`) et `table` (lignes, avec `columns`). `webhook` est l'adresse secrète d'un salon Discord, uniquement pour l'étape `discord`. `"pick": "items"` (ou `item`, `sound`, `worlds`) permet aux administrateurs de choisir parmi des images ou des noms au lieu de taper.
 
 ## Commandes, événements et minuteries
 
@@ -58,8 +61,22 @@ Types : `text` (une ligne avec couleurs et valeurs), `lines` (plusieurs), `numbe
 | `respawn` | `event.bed` |
 | `teleport` | `event.from`, `event.to` |
 | `bed`, `sneak` | `event.sneaking` |
+| `break`, `place` | `event.block`, `event.place` |
+| `click` | Un clic droit : `event.block`, `event.item`, `event.place`. |
+| `attack`, `talk`, `kill` | `event.type`, `event.name`, `event.place`, et `event.player` quand c'était un joueur. |
+| `hurt` | `event.amount`, `event.cause`, `event.type`, `event.player` |
+| `eat`, `craft`, `pickup`, `drop`, `fish` | `event.item`, `event.amount` |
+| `advancement` | `event.title`, `event.id` |
+| `typed` | N'importe quelle commande : `event.command`, `event.text`. Les mots de passe ne sont jamais transmis. |
+| `level`, `world` | `event.from`, `event.to` |
+| `sprint`, `swim`, `glide` | `event.on` |
+| `day`, `night` | Le jour se lève ou la nuit tombe. |
+| `enter`, `leave` | Nécessite `"area": "around(data.server.spot, 10)"`. |
+| `signal` | Nécessite `"name": "go"`. La valeur est `event.value`. |
 
-`{"seconds": 10, "for": "players", "do": [...]}` s'exécute pour chaque joueur, avec `"for": "server"` une seule fois.
+`{"seconds": 10, "for": "players", "do": [...]}` s'exécute pour chaque joueur, avec `"for": "server"` une seule fois. `{"at": ["18:00"], "days": ["fri", "sat"], "do": [...]}` s'exécute à des heures de la journée.
+
+L'étape `cancel` arrête aussi `break`, `place`, `click`, `attack`, `talk`, `hurt` et `typed`. Chaque événement peut avoir `"when": "formula"`.
 
 ## Étapes
 
@@ -72,6 +89,10 @@ Chaque étape peut avoir `"when": "formula"`. Les étapes pour les joueurs agiss
 | `{"broadcast": "text", "node": "use"}` | Message à tous, ou seulement à ceux qui ont un droit. |
 | `{"if": "formula", "then": [...], "else": [...]}` | Une décision. |
 | `{"each": "name", "in": "list", "do": [...]}` | Répéter pour chaque valeur. |
+| `{"repeat": "5", "as": "i", "do": [...]}`, `{"while": "formula", "do": [...]}` | Répéter un certain nombre de fois, ou tant que quelque chose est vrai. `break` sort de la boucle, `next` passe au tour suivant. |
+| `{"later": "10", "do": [...]}` | Fait quelque chose plus tard, sans l'attendre. |
+| `{"send": "go", "with": "5"}` | Lance tous les événements `signal` portant ce nom dans le module. |
+| `{"call": "name", "with": {"who": "player"}, "into": "result"}` | Exécute votre propre bloc. `answer` renvoie une valeur : `{"answer": "5"}`. |
 | `{"let": "name", "be": "formula"}` | Retenir une valeur pour cette exécution. |
 | `{"set": "data.player.points", "to": "5"}` | Enregistrer une valeur. `add` (avec `by`) ajoute, `remove` supprime. |
 | `{"wait": "3"}`, `{"stop": true}` | Attendre quelques secondes, ou terminer ici. |
@@ -85,6 +106,8 @@ Chaque étape peut avoir `"when": "formula"`. Les étapes pour les joueurs agiss
 | `{"effect": "minecraft:speed", "seconds": "30", "level": "2"}` | Effet de potion. |
 | `{"title": "text", "subtitle": "text", "seconds": "3"}`, `{"actionbar": "text"}` | Texte à l'écran. |
 | `{"sound": "entity.player.levelup", "volume": "1", "pitch": "1"}` | Son. |
+| `{"bossbar": "text", "color": "red", "progress": "50"}`, `{"bossbar": false}` | Barre en haut. |
+| `{"particle": "heart", "at": "player.place", "count": "10", "spread": "0.5", "motion": "0"}` | Particules. |
 | `{"sidebar": "title", "lines": "settings.lines"}`, `{"sidebar": false}` | Panneau à droite. |
 | `{"tablist": "text above", "footer": "text below"}`, `{"tabname": "text"}` | Liste des joueurs. |
 | `{"open": "workbench"}` | Aussi `enderchest` et `trash`. |
@@ -92,6 +115,15 @@ Chaque étape peut avoir `"when": "formula"`. Les étapes pour les joueurs agiss
 | `{"earn": "100"}`, `{"charge": "50", "else": [...]}` | Argent. S'il n'y en a pas assez, `else` s'exécute et l'exécution s'arrête. |
 | `{"take": "'diamond 3'", "else": [...]}` | Prend des objets, de la même façon. |
 | `{"perform": "spawn"}` | Le joueur exécute une commande, avec ses propres droits. |
+| `{"health": "20"}`, `{"food": "20"}`, `{"levels": "5"}`, `{"xp": "50"}` | Définir les cœurs, la faim et le niveau, donner de l'expérience. |
+| `{"hurt": "4"}`, `{"burn": "3"}`, `{"push": "1", "forward": "0.5"}` | Blesser, faire brûler quelques secondes, propulser en l'air et en avant. |
+| `{"equip": "'iron_helmet'", "slot": "'head'"}`, `{"clearitems": true}` | Équiper un objet, vider l'inventaire. |
+| `{"respawnpoint": "player.place"}` | Lieu de réapparition du joueur. |
+| `{"block": "stone", "at": "place"}`, `{"fill": "glass", "from": "place", "to": "place"}` | Modifier des blocs, jusqu'à 20 000 à la fois. |
+| `{"summon": "zombie", "at": "place", "count": "3", "name": "text"}`, `{"drop": "'diamond 3'", "at": "place"}` | Créer des créatures, faire tomber des objets. |
+| `{"explode": "2", "at": "place", "breaks": "false"}`, `{"lightning": "place", "harm": "false"}` | Explosion et foudre. |
+| `{"weather": "rain"}`, `{"clock": "18:00"}` | Météo (beau temps, pluie, orage) et heure du jeu. |
+| `{"discord": "text", "to": "settings.channel", "name": "text"}` | Message vers un salon Discord. |
 | `{"kick": "text"}`, `{"skipnight": true}`, `{"log": "text"}` | Expulser, passer la nuit, écrire dans le journal du module. |
 
 ## Textes et formules
@@ -102,15 +134,27 @@ Les formules connaissent `+ - * / %`, `== != < <= > >=`, `&& || !`, `a ? b : c`,
 
 | Nom | Contient |
 | --- | --- |
-| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance` |
+| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills` |
 | `settings`, `texts` | Vos réglages et vos textes. |
 | `data.player`, `data.server`, `data.all` | Valeurs enregistrées : du joueur, du serveur et de tout le monde (lignes avec `id`, `name` et `data`). |
 | `session.player`, `session.server` | Valeurs jusqu'au départ du joueur ou à l'arrêt du module. |
-| `server` | `online max tps world worlds time night bank` |
+| `server` | `online max tps world worlds time night weather bank` |
 
 Fonctions : `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command`
 
-Exemples : `where(online(), 'sleeping')`, `can(player, 'others')`, `dataof(target).points`, `time(90)` donne `1m 30s`, `top(data.all, 'data.points', 10)`.
+Nombres et textes : `ceil sqrt power sin cos sum average commas short bar times title isnumber`. Listes : `range reverse shuffle unique without find part map luck`. Lieux : `offset ahead center area around inside block biome surface mobs near`. Objets : `carries`.
+
+Exemples : `where(online(), 'sleeping')`, `can(player, 'others')`, `dataof(target).points`, `time(90)` donne `1m 30s`, `top(data.all, 'data.points', 10)`, `inside(player, around(data.server.spot, 20))`, `luck(settings.prizes, 'luck')`.
+
+## Vos propres blocs
+
+```json
+"blocks": [{ "name": "reward", "args": ["who", "amount"], "do": [
+  { "earn": "amount", "for": "who" },
+  { "answer": "who.money" }] }]
+```
+
+Utilisez-le avec `{"call": "reward", "with": {"who": "player", "amount": "10"}}`. Les valeurs retenues à l'intérieur restent à l'intérieur.
 
 ## Votre propre page
 

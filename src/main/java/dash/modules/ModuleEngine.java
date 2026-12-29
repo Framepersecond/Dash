@@ -63,13 +63,17 @@ public final class ModuleEngine implements ModulePlatform.Listener {
         private final Map<String, Long> cooldowns = new HashMap<>();
         private final Map<String, ModuleText> compiled = new HashMap<>();
         private final long[] timerDue;
+        /** How often an effect was used in the current second. */
+        private final Map<String, Integer> used = new HashMap<>();
+        /** "number of the event/player" for players who are inside the area of an event */
+        private final java.util.Set<String> within = new java.util.HashSet<>();
         private long errorsSince;
         private int errors;
 
         private Installed(ModuleDef def, boolean official) {
             this.def = def;
             this.official = official;
-            this.timerDue = new long[10];
+            this.timerDue = new long[40];
         }
 
         Map<String, Object> session(UUID id) {
@@ -137,6 +141,15 @@ public final class ModuleEngine implements ModulePlatform.Listener {
     /** Money of the test mode: never saved, never mixed with the real one. */
     private ModuleBank testBank;
     private final Map<UUID, ModuleMenu> menus = new HashMap<>();
+    /** Which modules show a board at the side to a player; the first one is visible. */
+    private final Map<UUID, List<String>> boards = new HashMap<>();
+    ModuleDiscord discord = new ModuleDiscord();
+    /** Problems from other threads: module id and text. */
+    private final java.util.Queue<String[]> reported = new java.util.concurrent.ConcurrentLinkedQueue<>();
+    /** What players looked like at the last tick, for events the game does not send. */
+    private final Map<UUID, Map<String, Object>> watched = new HashMap<>();
+    private Boolean night;
+    private int firing;
 
     public ModuleEngine(ModulePlatform platform, Path folder, Map<String, ModuleDef> bundled, Consumer<String> warn, LongSupplier clock) {
         this.platform = platform;
@@ -235,6 +248,25 @@ public final class ModuleEngine implements ModulePlatform.Listener {
             platform.menu(player, "", null);
             failed(menu.module, ex.getMessage());
         }
+    }
+
+    /**
+     * There is one board at the side, so of several modules the one that came last has it until it hides its board.
+     * The module "sidebar", which every player sees all the time, always steps back.
+     *
+     * @return whether this module may change the board now
+     */
+    boolean board(UUID player, String module, boolean show) {
+        List<String> order = boards.computeIfAbsent(player, id -> new ArrayList<>());
+        boolean first = !order.isEmpty() && order.get(0).equals(module);
+        if (!show) {
+            order.remove(module);
+            return first || order.isEmpty();
+        }
+        if (!order.contains(module)) {
+            order.add(module.equals("sidebar") ? order.size() : 0, module);
+        }
+        return order.get(0).equals(module);
     }
 
     @Override
@@ -337,6 +369,7 @@ public final class ModuleEngine implements ModulePlatform.Listener {
             }
         }
         parked.clear();
+        discord.stop();
         platform.stop();
         if (share != null) {
             share.stop();
@@ -423,6 +456,7 @@ public final class ModuleEngine implements ModulePlatform.Listener {
             known.compiled.clear();
             known.problem = more ? "This version can do more than the one before. Please look at what it can do and switch it on again." : "";
             java.util.Arrays.fill(known.timerDue, 0);
+            known.within.clear();
             if (known.state != State.OFF) {
                 fire(known, "start", null, new LinkedHashMap<>());
             }
@@ -462,6 +496,7 @@ public final class ModuleEngine implements ModulePlatform.Listener {
         m.sessions.clear();
         m.cooldowns.clear();
         java.util.Arrays.fill(m.timerDue, 0);
+        m.within.clear();
         changed();
         if (state != State.OFF) {
             fire(m, "start", null, new LinkedHashMap<>());
@@ -490,9 +525,12 @@ public final class ModuleEngine implements ModulePlatform.Listener {
                 menus.remove(open.getKey());
             }
         }
-        for (String effect : List.of("vanish", "freeze", "god", "fly", "sidebar", "tablist", "tabname", "speed")) {
+        for (String effect : List.of("vanish", "freeze", "god", "fly", "sidebar", "tablist", "tabname", "speed", "bossbar")) {
             if (m.def.effects.contains(effect) && platform.supports(effect)) {
                 for (UUID id : platform.online()) {
+                    if (effect.equals("sidebar") && !board(id, m.def.id, false)) {
+                        continue;
+                    }
                     try {
                         platform.effect(id, effect, Map.of("reset", m.def.id));
                     } catch (Problem ignored) {
@@ -750,21 +788,105 @@ public final class ModuleEngine implements ModulePlatform.Listener {
     private void fire(Installed m, String type, UUID player, Map<String, Object> values) {
         for (ModuleDef.Trigger t : m.def.triggers) {
             if (t.on().equals(type) && m.state != State.OFF) {
-                if (m.state == State.TEST) {
-                    note(m, "info", "Event " + type + (player == null ? "" : ": " + platform.property(player, "name")));
-                }
-                new ModuleRun(this, m, player, values).begin(t.steps());
+                fire(m, t, new ModuleRun(this, m, player, values));
             }
+        }
+    }
+
+    private void fire(Installed m, ModuleDef.Trigger t, ModuleRun run) {
+        if (run.player != null && m.spent > 5 * ModuleExpr.MAX_NANOS) {
+            return; // events like clicks come very often: this second is used up
+        }
+        try {
+            if (t.when() != null && !t.when().test(run)) {
+                return;
+            }
+        } catch (Problem ex) {
+            failed(m, "events." + t.on() + ": " + ex.getMessage());
+            return;
+        }
+        if (m.state == State.TEST) {
+            note(m, "info", "Event " + t.on() + (t.name().isEmpty() ? "" : " " + t.name()) + (run.player == null ? "" : ": " + platform.property(run.player, "name")));
+        }
+        run.begin(t.steps());
+    }
+
+    /** The step {@code send}: runs the events of the same module that wait for this signal. */
+    void signal(ModuleRun from, String name, Object value) {
+        if (from.signals >= 8) {
+            throw new Problem("the signal '" + name + "' starts itself again and again");
+        }
+        for (ModuleDef.Trigger t : from.module.def.triggers) {
+            if (t.on().equals("signal") && t.name().equals(name) && from.module.state != State.OFF) {
+                fire(from.module, t, from.inner(ModuleRun.map("name", name, "value", value)));
+            }
+        }
+    }
+
+    private static final Map<String, Integer> QUOTAS = Map.of("block", 4000, "fill", 40_000, "summon", 60, "drop", 100, "explode", 10, "lightning", 20, "weather", 5, "clock", 20,
+            "particle", 600, "discord", 5);
+
+    /** Keeps one module from flooding the world. */
+    void quota(Installed m, String effect, int amount) {
+        if (m.used.merge(effect, amount, Integer::sum) > QUOTAS.getOrDefault(effect, Integer.MAX_VALUE)) {
+            throw new Problem("'" + effect + "' was used too often within one second");
+        }
+    }
+
+    void discord(Installed m, String address, String name, String text) {
+        String id = m.def.id;
+        discord.send(address, name, text, problem -> reported.add(new String[]{id, problem}));
+    }
+
+    /** Runs one part of a module now, for the panel: "commands", "events" or "timers" and its number. */
+    public void play(Installed m, String kind, int index, UUID player, List<String> arguments) {
+        if (m.state == State.OFF || player != null && !reaches(m, player)) {
+            throw new Problem("Start the test first.");
+        }
+        switch (kind) {
+            case "commands" -> {
+                ModuleDef.Command c = m.def.commands.get(index);
+                if (c.name() == null) {
+                    throw new Problem("This command is made from the settings. Type it in the game.");
+                }
+                run(m.def.id, c.name(), player, arguments);
+            }
+            case "events" -> {
+                ModuleDef.Trigger t = m.def.triggers.get(index);
+                note(m, "info", "Started from the panel: " + t.on());
+                new ModuleRun(this, m, player, new LinkedHashMap<>()).begin(t.steps());
+            }
+            case "timers" -> {
+                note(m, "info", "Started from the panel: timer");
+                new ModuleRun(this, m, m.def.timers.get(index).perPlayer() ? player : null, null).begin(m.def.timers.get(index).steps());
+            }
+            default -> throw new Problem("This cannot be started.");
         }
     }
 
     @Override
     public void event(String type, UUID player, Map<String, Object> values) {
+        if (firing >= 4) {
+            return; // a module that hurts players when they are hurt would never end
+        }
+        firing++;
+        try {
+            values.replaceAll((k, v) -> v instanceof UUID id ? view(id) : v);
+            pass(type, player, values);
+        } finally {
+            firing--;
+        }
+    }
+
+    private void pass(String type, UUID player, Map<String, Object> values) {
         if (type.equals("join") && player != null && economy()) {
             bank.name(player, String.valueOf(platform.property(player, "name")));
         }
         if (type.equals("quit")) {
             menus.remove(player);
+            boards.remove(player);
+            watched.remove(player);
+            modules.values().forEach(m -> m.within.removeIf(k -> k.endsWith("/" + player)));
         }
         if (share != null && (type.equals("quit") || type.equals("join"))) {
             share.hurry();
@@ -801,6 +923,69 @@ public final class ModuleEngine implements ModulePlatform.Listener {
         return false;
     }
 
+    private void due(Installed m, ModuleDef.Timer t) {
+        if (!t.perPlayer()) {
+            new ModuleRun(this, m, null, null).begin(t.steps());
+            return;
+        }
+        for (UUID id : audience(m)) {
+            if (m.spent > 2 * ModuleExpr.MAX_NANOS) {
+                failed(m, "the timer took too long for all players");
+                break;
+            }
+            new ModuleRun(this, m, id, null).begin(t.steps());
+        }
+    }
+
+    /** Events that are found by looking: level, world, sprint, swim, glide, day, night and areas. */
+    private void watch() {
+        if (listens("day") || listens("night")) {
+            boolean dark = Boolean.TRUE.equals(platform.server("night"));
+            if (night != null && night != dark) {
+                event(dark ? "night" : "day", null, new LinkedHashMap<>());
+            }
+            night = dark;
+        } else {
+            night = null;
+        }
+        for (String[] type : new String[][]{{"level", "level"}, {"world", "world"}, {"sprint", "sprinting"}, {"swim", "swimming"}, {"glide", "gliding"}}) {
+            boolean used = listens(type[0]);
+            for (UUID id : platform.online()) {
+                Map<String, Object> before = watched.computeIfAbsent(id, k -> new HashMap<>());
+                if (!used) {
+                    before.remove(type[0]);
+                    continue;
+                }
+                Object now = platform.property(id, type[1]);
+                Object old = before.put(type[0], now == null ? "" : now);
+                if (old != null && now != null && !old.equals(now)) {
+                    event(type[0], id, now instanceof Boolean ? ModuleRun.map("on", now) : ModuleRun.map("from", old, "to", now));
+                }
+            }
+        }
+        for (Installed m : new ArrayList<>(modules.values())) {
+            for (int i = 0; i < m.def.triggers.size() && m.state != State.OFF; i++) {
+                ModuleDef.Trigger t = m.def.triggers.get(i);
+                if (t.area() == null) {
+                    continue;
+                }
+                try {
+                    Object area = t.area().eval(new ModuleRun(this, m, null, null));
+                    for (UUID id : audience(m)) {
+                        String key = i + "/" + id;
+                        boolean in = ModuleFunctions.inside(platform.property(id, "place"), area);
+                        boolean was = in ? !m.within.add(key) : m.within.remove(key);
+                        if (in != was && in == t.on().equals("enter")) {
+                            fire(m, t, new ModuleRun(this, m, id, new LinkedHashMap<>()));
+                        }
+                    }
+                } catch (Problem ex) {
+                    failed(m, "events." + t.on() + ": " + ex.getMessage());
+                }
+            }
+        }
+    }
+
     /** Call several times a second. */
     public void tick() {
         long now = now();
@@ -818,25 +1003,34 @@ public final class ModuleEngine implements ModulePlatform.Listener {
             if (now - m.spentSince >= 1000) {
                 m.spentSince = now;
                 m.spent = 0;
+                m.used.clear();
             }
             for (int i = 0; i < m.def.timers.size() && m.state != State.OFF; i++) {
                 ModuleDef.Timer t = m.def.timers.get(i);
-                if (m.timerDue[i] == 0) {
+                if (!t.at().isEmpty()) {
+                    long minute = now / 60_000;
+                    if (m.timerDue[i] != minute) {
+                        boolean fresh = m.timerDue[i] == 0; // just switched on: not for the minute that already runs
+                        m.timerDue[i] = minute;
+                        java.time.ZonedDateTime at = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault());
+                        if (!fresh && t.at().contains(String.format(Locale.ROOT, "%02d:%02d", at.getHour(), at.getMinute()))
+                                && (t.days().isEmpty() || t.days().contains(at.getDayOfWeek().getValue()))) {
+                            due(m, t);
+                        }
+                    }
+                } else if (m.timerDue[i] == 0) {
                     m.timerDue[i] = now + (long) (t.seconds() * 1000);
                 } else if (now >= m.timerDue[i]) {
                     m.timerDue[i] = now + (long) (t.seconds() * 1000);
-                    if (t.perPlayer()) {
-                        for (UUID id : audience(m)) {
-                            if (m.spent > 2 * ModuleExpr.MAX_NANOS) {
-                                failed(m, "the timer took too long for all players");
-                                break;
-                            }
-                            new ModuleRun(this, m, id, null).begin(t.steps());
-                        }
-                    } else {
-                        new ModuleRun(this, m, null, null).begin(t.steps());
-                    }
+                    due(m, t);
                 }
+            }
+        }
+        watch();
+        for (String[] r = reported.poll(); r != null; r = reported.poll()) {
+            Installed m = modules.get(r[0]);
+            if (m != null) {
+                note(m, "error", r[1]);
             }
         }
         if (now - savedAt > 30_000) {

@@ -170,7 +170,7 @@ public final class ModuleText {
     }
 
     /** Without colours; also what makes text of players safe. */
-    static String strip(String text) {
+    public static String strip(String text) {
         return MARKED.matcher(text).replaceAll("$1").replaceAll("§x(§[0-9a-fA-F]){6}|§[0-9a-zA-Z]", "").replaceAll("[§\uE000-\uE002]", "");
     }
 

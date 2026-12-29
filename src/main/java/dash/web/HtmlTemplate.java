@@ -285,6 +285,12 @@ public class HtmlTemplate {
         return "/intelligence".equals(path) ? AutopilotUi.navBadge() : "/staff".equals(path) ? StaffPage.attentionBadge() : FeatureUi.navBadge(path);
     }
 
+    /** Only the entry that fits best is marked: on /modules/blocks the builder, not "All modules" as well. */
+    private static boolean navActive(List<String[]> nav, String itemPath, String currentPath) {
+        return navActive(itemPath, currentPath)
+                && nav.stream().noneMatch(o -> o[2].startsWith(itemPath + "/") && navActive(o[2], currentPath));
+    }
+
     private static boolean navActive(String itemPath, String currentPath) {
         if (currentPath == null) {
             return false;
@@ -308,7 +314,7 @@ public class HtmlTemplate {
         }
         for (String[] item : nav) {
             boolean inRail = "1".equals(item[5]);
-            boolean active = navActive(item[2], currentPath);
+            boolean active = navActive(nav, item[2], currentPath);
             html.append("<a href=\"").append(item[2]).append("\" data-m3-nav=\"").append(item[2]).append("\"").append(inRail ? "" : " data-m3-rail-extra").append(" class=\"m3b m3-rail-item")
                     .append(active ? " is-active" : "").append("\" title=\"").append(item[1]).append("\"")
                     .append(active ? " aria-current=\"page\"" : "").append("><span class=\"m3-ind\"><span class=\"material-symbols-rounded\">")
@@ -340,7 +346,7 @@ public class HtmlTemplate {
             StringBuilder items = new StringBuilder();
             for (String[] item : nav) {
                 if (!group.equals(item[4])) continue;
-                boolean active = navActive(item[2], currentPath);
+                boolean active = navActive(nav, item[2], currentPath);
                 items.append("<a href=\"").append(item[2]).append("\" data-m3-nav=\"").append(item[2]).append("\" class=\"m3b m3-drawer-item")
                         .append(active ? " is-active" : "").append("\"").append(active ? " aria-current=\"page\"" : "")
                         .append("><span class=\"material-symbols-rounded\">").append(item[0]).append("</span><span class=\"m3-lbl\">")

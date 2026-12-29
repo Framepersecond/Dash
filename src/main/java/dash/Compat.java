@@ -434,6 +434,33 @@ public final class Compat {
     }
 
     /** The language tag of the player's game, such as "de-DE". */
+    /** The shown name of an advancement, or null when players never see it. */
+    static String advancementTitle(org.bukkit.advancement.Advancement advancement) {
+        try {
+            Object display = advancement.getClass().getMethod("getDisplay").invoke(advancement);
+            if (display == null) {
+                return null;
+            }
+            if (PAPER && display instanceof io.papermc.paper.advancement.AdvancementDisplay shown) {
+                return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(shown.title());
+            }
+            java.lang.reflect.Method title = display.getClass().getMethod("getTitle");
+            title.setAccessible(true);
+            return String.valueOf(title.invoke(display));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ex) {
+            return advancement.getKey().getKey();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    static void respawnPoint(Player player, org.bukkit.Location at) {
+        try {
+            player.setRespawnLocation(at, true);
+        } catch (LinkageError ex) {
+            player.setBedSpawnLocation(at, true);
+        }
+    }
+
     static String locale(Player player) {
         return PAPER ? player.locale().toLanguageTag() : Locale.forLanguageTag(player.getLocale().replace('_', '-')).toLanguageTag();
     }
