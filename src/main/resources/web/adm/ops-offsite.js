@@ -86,7 +86,7 @@
       if (!wait.isConnected) return;
       left.textContent = T('The code is valid for ' + Math.max(1, Math.ceil((end - Date.now()) / 60000)) + ' more minutes.');
       fetch('/api/offsite/google', { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : { waiting: true }; }).then(function (j) {
-        if (!j.waiting && wait.isConnected) { wait.querySelector('[data-of-wait-t]').textContent = T('Google answered. One moment.'); location.replace('/offsite?step=details&target=drive&way=google'); }
+        if (!j.waiting && wait.isConnected) { wait.querySelector('[data-of-wait-t]').textContent = T('Google answered. One moment.'); location.replace((window.dashBasePath || '') + '/offsite?step=details&target=drive&way=google'); }
         else setTimeout(ask, 3000);
       }).catch(function () { setTimeout(ask, 6000); });
     };

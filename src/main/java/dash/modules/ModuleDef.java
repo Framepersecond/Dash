@@ -33,11 +33,11 @@ public final class ModuleDef {
     static final Set<String> ARGUMENTS = Set.of("word", "text", "number", "player", "account");
 
     /** How the panel lets people choose a value instead of typing it. */
-    static final Set<String> PICKS = Set.of("items", "item", "sound", "worlds", "command");
+    static final Set<String> PICKS = Set.of("items", "item", "sound", "worlds", "command", "group");
 
-    /** A value the admin can change. {@code columns} only for tables, {@code options} only for choices. */
+    /** A value the admin can change. {@code columns} only for tables, {@code options} only for choices, {@code names}: how the panel calls them. */
     public record Setting(String id, String type, String label, String help, Object standard, double min, double max, List<String> options,
-            List<Setting> columns, String pick) {
+            List<Setting> columns, String pick, List<String> names) {
     }
 
     public record Argument(String name, String type, boolean optional, ModuleExpr suggest) {
@@ -428,7 +428,7 @@ public final class ModuleDef {
         Set<String> seen = new LinkedHashSet<>();
         for (Object o : items) {
             Map<String, Object> s = object(o, at);
-            only(s, at, "id", "type", "label", "help", "default", "min", "max", "options", "columns", "pick");
+            only(s, at, "id", "type", "label", "help", "default", "min", "max", "options", "names", "columns", "pick");
             String id = match(s, "id", NAME, at);
             if (!seen.add(id)) {
                 throw new Problem(at + ": '" + id + "' exists twice");
@@ -442,17 +442,22 @@ public final class ModuleDef {
             if (type.equals("choice") && options.isEmpty()) {
                 throw new Problem(at + "." + id + ": a choice needs \"options\"");
             }
+            List<String> names = new ArrayList<>();
+            list(s, "names", 30, at).forEach(x -> names.add(String.valueOf(x)));
+            if (!names.isEmpty() && names.size() != options.size()) {
+                throw new Problem(at + "." + id + ": \"names\" needs one name for each option");
+            }
             List<Setting> columns = type.equals("table") ? settings(list(s, "columns", 8, at), at + "." + id, false) : List.of();
             if (type.equals("table") && columns.isEmpty()) {
                 throw new Problem(at + "." + id + ": a table needs \"columns\"");
             }
             String pick = line(s, "pick", 10, false, at + "." + id);
             if (!pick.isEmpty() && !PICKS.contains(pick)) {
-                throw new Problem(at + "." + id + ": \"pick\" is items, item, sound, worlds or command");
+                throw new Problem(at + "." + id + ": \"pick\" is items, item, sound, worlds, command or group");
             }
             Setting bare = new Setting(id, type, line(s, "label", 80, true, at + "." + id), line(s, "help", 300, false, at + "." + id), null,
-                    s.get("min") instanceof Number n ? n.doubleValue() : 0, s.get("max") instanceof Number n ? n.doubleValue() : 1_000_000, List.copyOf(options), columns, pick);
-            out.add(new Setting(bare.id, bare.type, bare.label, bare.help, clean(bare, s.get("default")), bare.min, bare.max, bare.options, bare.columns, pick));
+                    s.get("min") instanceof Number n ? n.doubleValue() : 0, s.get("max") instanceof Number n ? n.doubleValue() : 1_000_000, List.copyOf(options), columns, pick, List.copyOf(names));
+            out.add(new Setting(bare.id, bare.type, bare.label, bare.help, clean(bare, s.get("default")), bare.min, bare.max, bare.options, bare.columns, pick, bare.names));
         }
         return List.copyOf(out);
     }

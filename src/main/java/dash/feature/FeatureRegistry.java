@@ -219,7 +219,14 @@ public final class FeatureRegistry {
 
     /** The registry of this build: the modules listed in {@link #MODULES}. */
     public static FeatureRegistry production(Predicate<String> coreAction) {
-        return new FeatureRegistry(MODULES, coreAction);
+        return production(coreAction, List.of());
+    }
+
+    /** The same with modules only this platform has. */
+    public static FeatureRegistry production(Predicate<String> coreAction, List<Supplier<FeatureModule>> extra) {
+        List<Supplier<FeatureModule>> all = new ArrayList<>(MODULES);
+        all.addAll(extra);
+        return new FeatureRegistry(all, coreAction);
     }
 
     /**

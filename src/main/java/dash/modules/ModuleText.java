@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 /**
  * Text with formulas in braces and colours: {@code &aWelcome {player.name}!}. Colours are {@code &a}, {@code &l} and
  * {@code &#ff8800}. Only what the module or its settings wrote is coloured; text of players stays plain, because it never contains
- * the internal colour sign.
+ * the internal colour sign. A text that begins with {@code {?formula}} only exists while the formula is true.
  */
 public final class ModuleText {
     private static final String CODES = "0123456789abcdefklmnorABCDEFKLMNOR";
@@ -25,6 +25,7 @@ public final class ModuleText {
 
     private final String source;
     private final List<Object> parts; // String or ModuleExpr
+    private ModuleExpr when;
 
     private ModuleText(String source, List<Object> parts) {
         this.source = source;
@@ -38,6 +39,15 @@ public final class ModuleText {
         }
         String source = s;
         s = LINK.matcher(s).replaceAll("\uE000$1\uE001$2\uE002");
+        ModuleExpr when = null;
+        if (s.startsWith("{?")) {
+            int end = end(s, 2);
+            if (end < 0) {
+                throw new Problem("a '{' is not closed in '" + ModuleExpr.shorten(s) + "'");
+            }
+            when = ModuleExpr.parse(s.substring(2, end));
+            s = s.substring(end + 1);
+        }
         List<Object> parts = new ArrayList<>();
         StringBuilder plain = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
@@ -63,7 +73,9 @@ public final class ModuleText {
         if (!plain.isEmpty()) {
             parts.add(colors(plain.toString()));
         }
-        return new ModuleText(source, parts);
+        ModuleText out = new ModuleText(source, parts);
+        out.when = when;
+        return out;
     }
 
     /** The closing brace, skipping quoted texts. */
@@ -82,8 +94,24 @@ public final class ModuleText {
         return -1;
     }
 
+    /** False: the condition in front of this text is not met, so the whole line is left out. */
+    boolean shown(ModuleExpr.Scope scope) {
+        if (when == null) {
+            return true;
+        }
+        long before = ModuleExpr.startClock(false);
+        try {
+            return ModuleExpr.truthy(when.eval(scope));
+        } finally {
+            ModuleExpr.stopClock(before);
+        }
+    }
+
     public List<ModuleExpr> formulas() {
         List<ModuleExpr> out = new ArrayList<>();
+        if (when != null) {
+            out.add(when);
+        }
         for (Object part : parts) {
             if (part instanceof ModuleExpr e) {
                 out.add(e);
@@ -120,6 +148,9 @@ public final class ModuleText {
 
     private String fill(ModuleExpr.Scope scope, boolean command) {
         StringBuilder out = new StringBuilder();
+        if (when != null && !ModuleExpr.truthy(when.eval(scope))) {
+            return "";
+        }
         for (Object part : parts) {
             ModuleExpr.work();
             if (part instanceof ModuleExpr e) {

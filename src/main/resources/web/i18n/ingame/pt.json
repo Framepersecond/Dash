@@ -297,5 +297,9 @@
 "Please write a message.":"Escreva uma mensagem.",
 "The message is too long (limit 1500 characters).":"A mensagem é longa demais (limite de 1500 caracteres).",
 "You wrote a lot in a short time. Please wait a few minutes.":"Você escreveu muito em pouco tempo. Espere alguns minutos.",
-"Staff wrote to you. Answer below if they asked for more information.":"A equipe escreveu para você. Responda abaixo se pediram mais informações."
+"Staff wrote to you. Answer below if they asked for more information.":"A equipe escreveu para você. Responda abaixo se pediram mais informações.",
+"This needs a Dash account that is linked to your Minecraft name.":"Para isso você precisa de uma conta do Dash vinculada ao seu nome do Minecraft.",
+"Your Dash account may not do this.":"Sua conta do Dash não pode fazer isso.",
+"This is not available right now.":"Isso não está disponível no momento.",
+"Write on, off or nothing.":"Escreva on, off ou nada."
 }

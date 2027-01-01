@@ -1,6 +1,6 @@
 # Use modules
 
-Modules add features to the game, such as vanish, homes, warps, kits, money or a shop. 23 of them are inside Dash. All are off until you switch them on, and nothing needs a restart. You find them at the end of the sidebar under **All modules**.
+Modules add features to the game, such as vanish, homes, warps, kits, money or a shop. 26 of them are inside Dash. All are off until you switch them on, and nothing needs a restart. You find them at the end of the sidebar under **All modules**.
 
 ## Steps
 
@@ -12,6 +12,14 @@ Modules add features to the game, such as vanish, homes, warps, kits, money or a
 ## Money, Vault and EssentialsX
 
 The module **Economy** keeps the money of your players. With Vault on the server, other plugins can use it. If another plugin already keeps the money, for example EssentialsX, Dash uses those accounts instead. Balances are not copied when you change from one to the other.
+
+## Ranks, prefixes and nicknames
+
+**Ranks** gives players ranks with a prefix and rights. The highest rank is at the top; when two ranks disagree, the higher one counts. While LuckPerms is on the server, it keeps deciding: take its data over on the page of the module, then take LuckPerms off and restart.
+
+**Chat Format** decides which prefix a player has. The first line that fits counts, and a line can ask for a permission, a rank or a role in Dash. For a role in Dash, the Dash account must be linked to the Minecraft name. Without a line, the prefix of the rank counts.
+
+**Nicknames and Skins** never shows the real prefix, rank or team tag of a player with another name. The team still sees who it is. Players with a changed game client may find out too.
 
 ## The same on several servers
 

@@ -9,41 +9,76 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.List;
-import net.kyori.adventure.audience.Audience;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class SetupNotifier implements Listener {
 
     private final JavaPlugin plugin;
-    private final WebAuth auth;
     private final RegistrationManager registrationManager;
 
 
-    public SetupNotifier(JavaPlugin plugin, WebAuth auth, RegistrationManager registrationManager) {
+    public SetupNotifier(JavaPlugin plugin, RegistrationManager registrationManager) {
         this.plugin = plugin;
-        this.auth = auth;
         this.registrationManager = registrationManager;
     }
 
+    /** Milliseconds after a join before the chat of the player is ready; Pumpkin reports a join before it can send anything. */
+    private static final long CHAT_READY = 2000;
+    private final Map<UUID, Long> joined = new ConcurrentHashMap<>();
+    private final Set<UUID> told = ConcurrentHashMap.newKeySet();
+    private BukkitTask watch;
+
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
-        Player player = event.getPlayer();
-        if (!auth.isSetupRequired() || !player.isOp()) {
-            return;
-        }
+        joined.put(event.getPlayer().getUniqueId(), System.currentTimeMillis());
+        told.remove(event.getPlayer().getUniqueId());
+    }
 
+    /** Looks for operators who do not have the link yet, also those who became one while they were online. Ends once there is an owner. */
+    public void start() {
+        watch = Bukkit.getScheduler().runTaskTimer(plugin, this::look, 40L, 20L);
+    }
+
+    private void look() {
+        Set<UUID> online = new HashSet<>();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            UUID id = player.getUniqueId();
+            online.add(id);
+            if (told.contains(id) || !player.isOp() || System.currentTimeMillis() - joined.getOrDefault(id, 0L) < CHAT_READY) {
+                continue;
+            }
+            if (!new WebAuth(plugin).isSetupRequired()) { // the web server has its own copy of the accounts, so read them again
+                watch.cancel();
+                HandlerList.unregisterAll(this);
+                return;
+            }
+            told.add(id);
+            send(player);
+        }
+        told.retainAll(online);
+        joined.keySet().retainAll(online);
+    }
+
+    private void send(Player player) {
         String code = registrationManager.generateCode(player.getUniqueId().toString(), player.getName(), "ADMIN", List.of());
-        String setupUrl = buildSetupUrl(player, code);
-        String baseUrl = buildSetupUrl(player, null);
+        String setupUrl = ownerSetupUrl(plugin, player, code);
+        String baseUrl = ownerSetupUrl(plugin, player, null);
 
         Component message = Component.text()
                 .append(Component.text("[Dash] ", NamedTextColor.AQUA))
@@ -52,24 +87,17 @@ public class SetupNotifier implements Listener {
                         .hoverEvent(HoverEvent.showText(Component.text("Click to authenticate server!"))))
                 .build();
 
-        // Delay by one tick so Spigot has fully initialized the player's chat connection.
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (!player.isOnline()) {
-                return;
-            }
-            Audience playerAudience = ((Dash) plugin).adventure().player(player);
-            playerAudience.sendMessage(Component.empty());
-            playerAudience.sendMessage(message);
-            playerAudience.sendMessage(Component.text("Setup URL: " + setupUrl, NamedTextColor.GRAY));
-            playerAudience.sendMessage(Component.text("Code expires in 5 minutes.", NamedTextColor.RED));
-            playerAudience.sendMessage(Component.empty());
-            playerAudience.sendMessage(Component.text("If clicking the link doesn't work:", NamedTextColor.GRAY));
-            playerAudience.sendMessage(Component.text("1. Go to: ", NamedTextColor.GRAY)
-                    .append(Component.text(baseUrl, NamedTextColor.WHITE)));
-            playerAudience.sendMessage(Component.text("2. Enter code: ", NamedTextColor.GRAY)
-                    .append(Component.text(code, NamedTextColor.GREEN, TextDecoration.BOLD)));
-            playerAudience.sendMessage(Component.empty());
-        }, 1L);
+        Compat.send(player, Component.empty());
+        Compat.send(player, message);
+        Compat.send(player, Component.text("Setup URL: " + setupUrl, NamedTextColor.GRAY));
+        Compat.send(player, Component.text("Code expires in 5 minutes.", NamedTextColor.RED));
+        Compat.send(player, Component.empty());
+        Compat.send(player, Component.text("If clicking the link doesn't work:", NamedTextColor.GRAY));
+        Compat.send(player, Component.text("1. Go to: ", NamedTextColor.GRAY)
+                .append(Component.text(baseUrl, NamedTextColor.WHITE)));
+        Compat.send(player, Component.text("2. Enter code: ", NamedTextColor.GRAY)
+                .append(Component.text(code, NamedTextColor.GREEN, TextDecoration.BOLD)));
+        Compat.send(player, Component.empty());
 
         WebActionLogger.log("SETUP_CODE_GENERATED", "Player " + player.getName() + " received setup link");
     }
@@ -82,7 +110,7 @@ public class SetupNotifier implements Listener {
 
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             try {
-                String setupUrl = buildSetupUrl(null);
+                String setupUrl = ownerSetupUrl(plugin, null, null);
                 String payload = "{\"content\":\"Dash setup required on server **" + escapeJson(Bukkit.getServer().getName())
                         + "**. Open: " + escapeJson(setupUrl) + "\"}";
 
@@ -104,12 +132,26 @@ public class SetupNotifier implements Listener {
         });
     }
 
-    private String buildSetupUrl(String code) {
-        return buildSetupUrl(null, code);
+    /** The link for the first owner: when NeoDash started this server, the address it opens the panel with. */
+    public static String ownerSetupUrl(JavaPlugin plugin, Player player, String code) {
+        String neoDash = dash.restart.NeoDashRestart.panelUrl();
+        if (neoDash.isEmpty() || !plugin.getConfig().getString("panel-url", "").isBlank() || !plugin.getConfig().getString("server-ip", "").isBlank()) {
+            return buildSetupUrl(plugin, player, code);
+        }
+        return neoDash + "/setup" + (code == null || code.isBlank() ? "" : "?code=" + code);
     }
 
-    private String buildSetupUrl(Player player, String code) {
-        return buildSetupUrl(plugin, player, code);
+    /** The host the player typed to join, or "". Pumpkin does not pass it on: there it is the host NeoDash is opened with. */
+    static String joinHost(Player player) {
+        if (dash.pumpkin.Pumpkin.active()) {
+            return dash.restart.NeoDashRestart.panelHost();
+        }
+        try {
+            InetSocketAddress virtualHost = player == null ? null : Compat.virtualHost(player);
+            return virtualHost == null || virtualHost.getHostString() == null ? "" : virtualHost.getHostString();
+        } catch (RuntimeException | LinkageError ignored) {
+            return "";
+        }
     }
 
     public static String buildSetupUrl(JavaPlugin plugin, Player player, String code) {
@@ -118,14 +160,8 @@ public class SetupNotifier implements Listener {
                 plugin.getConfig().getBoolean("ssl.enabled", false));
         String host = plugin.getConfig().getString("server-ip", "").trim();
 
-        if (host.isBlank() && player != null) {
-            try {
-                InetSocketAddress virtualHost = Compat.virtualHost(player);
-                if (virtualHost != null && virtualHost.getHostString() != null && !virtualHost.getHostString().isBlank()) {
-                    host = virtualHost.getHostString();
-                }
-            } catch (Throwable ignored) {
-            }
+        if (host.isBlank()) {
+            host = joinHost(player);
         }
 
         if (host.isBlank()) {
@@ -163,13 +199,7 @@ public class SetupNotifier implements Listener {
             return "";
         } else {
             String host = plugin.getConfig().getString("server-ip", "").trim();
-            if (host.isBlank() && player != null) {
-                try {
-                    InetSocketAddress virtualHost = Compat.virtualHost(player);
-                    if (virtualHost != null) host = virtualHost.getHostString();
-                } catch (Throwable ignored) {
-                }
-            }
+            if (host.isBlank()) host = joinHost(player);
             if (host.isBlank()) host = Bukkit.getIp();
             if (host == null || host.isBlank()) host = "localhost";
             host = normalizeHost(host);

@@ -35,7 +35,7 @@ public final class DashIngameUi implements Listener {
         inventory.setItem(10, item(Material.LIME_CONCRETE, "Server online",
                 "TPS: " + String.format("%.1f", Compat.tps()[0]), "Uptime management is available in Dash."));
         inventory.setItem(12, item(Material.PLAYER_HEAD, "Online players",
-                Bukkit.getOnlinePlayers().size() + " / " + Bukkit.getMaxPlayers(), "Click to refresh this view."));
+                Bukkit.getOnlinePlayers().size() + " / " + ServerActions.maxPlayers(), "Click to refresh this view."));
         inventory.setItem(14, item(Material.WRITABLE_BOOK, "Tickets and reports",
                 "Open the private staff inbox in your browser.", "Public reports never gain dashboard access."));
         inventory.setItem(16, item(Material.COMPARATOR, "Open web dashboard",
@@ -43,7 +43,7 @@ public final class DashIngameUi implements Listener {
         inventory.setItem(20, item(Material.CLOCK, "Refresh", "Reload live server information."));
         inventory.setItem(24, item(Material.REDSTONE_BLOCK, "Restart server",
                 "Requires a second explicit confirmation.", "All actions are written to the Dash audit log."));
-        player.openInventory(inventory);
+        dash.pumpkin.PumpkinMenus.open(player, inventory, Component.text(TITLE));
     }
 
     @EventHandler
@@ -54,6 +54,7 @@ public final class DashIngameUi implements Listener {
         boolean confirm = title.contains(CONFIRM_TITLE);
         if (!main && !confirm) return;
         event.setCancelled(true);
+        dash.pumpkin.PumpkinMenus.refresh(player);
         if (!authorized(player)) {
             player.closeInventory();
             Compat.send(player, Component.text("Dash MAIN_ADMIN link verification failed.", NamedTextColor.RED));
@@ -83,7 +84,7 @@ public final class DashIngameUi implements Listener {
         inventory.setItem(11, item(Material.LIME_CONCRETE, "Confirm restart",
                 "Restart the server in two seconds."));
         inventory.setItem(15, item(Material.RED_CONCRETE, "Cancel", "Return without changing the server."));
-        player.openInventory(inventory);
+        dash.pumpkin.PumpkinMenus.open(player, inventory, Component.text(CONFIRM_TITLE));
     }
 
     private void sendPanelLink(Player player, String path) {
@@ -93,6 +94,7 @@ public final class DashIngameUi implements Listener {
             base = configured.replaceAll("/+$", "");
         } else {
             String host = plugin.getConfig().getString("server-ip", "").trim();
+            if (host.isBlank()) host = SetupNotifier.joinHost(player);
             if (host.isBlank()) host = Bukkit.getIp();
             if (host == null || host.isBlank()) host = "localhost";
             boolean ssl = plugin.getConfig().getBoolean("ssl-enabled", plugin.getConfig().getBoolean("ssl.enabled", false));

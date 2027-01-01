@@ -41,6 +41,11 @@ public class Dash extends JavaPlugin {
     private BukkitTask updaterScanTask;
 
     @Override
+    public void onLoad() {
+        dash.pumpkin.Pumpkin.prepareCore(getLogger());
+    }
+
+    @Override
     public void onEnable() {
         instance = this;
         saveDefaultConfig();
@@ -110,8 +115,9 @@ public class Dash extends JavaPlugin {
 
         WebAuth webAuth = new WebAuth(this);
         if (webAuth.isSetupRequired()) {
-            SetupNotifier setupNotifier = new SetupNotifier(this, webAuth, registrationManager);
+            SetupNotifier setupNotifier = new SetupNotifier(this, registrationManager);
             getServer().getPluginManager().registerEvents(setupNotifier, this);
+            setupNotifier.start();
             setupNotifier.sendDiscordSetupNotificationIfConfigured();
         }
 
@@ -136,6 +142,13 @@ public class Dash extends JavaPlugin {
 
         startUpdaterSchedule();
 
+        if (dash.pumpkin.Pumpkin.active()) {
+            dash.pumpkin.PumpkinTeleports.start(this);
+            dash.pumpkin.PumpkinMenus.start(this);
+            dash.pumpkin.PumpkinItems.start(this);
+            dash.pumpkin.PumpkinStore.start(this);
+            dash.pumpkin.Pumpkin.watchConnections(this);
+        }
         getServer().getPluginManager().registerEvents(new FreezeManager(), this);
         DiscordWebhookChatListener.register(this);
         getServer().getPluginManager().registerEvents(new GuardianBukkitListener(guardianDataManager), this);
@@ -256,6 +269,9 @@ public class Dash extends JavaPlugin {
     @Override
     public void onDisable() {
         dash.cmd.CmdPlatform.Holder.clear();
+        if (dash.pumpkin.Pumpkin.active()) {
+            shutdownStep("plugin watch", () -> dash.pumpkin.PumpkinStore.stop(this));
+        }
         // Stop the web panel first. If any later step throws, the HTTP server must not stay online as a zombie that
         // still accepts connections but can no longer answer them. Every step is isolated for the same reason.
         shutdownStep("feature modules", () -> {

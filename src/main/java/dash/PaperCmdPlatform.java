@@ -57,7 +57,7 @@ final class PaperCmdPlatform implements CmdPlatform {
 
     @Override
     public int maxPlayers() {
-        return Bukkit.getMaxPlayers();
+        return ServerActions.maxPlayers();
     }
 
     @Override
@@ -113,7 +113,7 @@ final class PaperCmdPlatform implements CmdPlatform {
     public List<OnlinePlayer> onlinePlayers() {
         List<OnlinePlayer> out = new ArrayList<>();
         for (Player p : Bukkit.getOnlinePlayers()) {
-            out.add(new OnlinePlayer(p.getName(), p.getUniqueId().toString(), p.getPing(), p.getWorld().getName(),
+            out.add(new OnlinePlayer(p.getName(), p.getUniqueId().toString(), p.getPing(), Worlds.name(p.getWorld()),
                     p.getGameMode().name().toLowerCase(java.util.Locale.ROOT)));
         }
         out.sort(Comparator.comparing(OnlinePlayer::name, String.CASE_INSENSITIVE_ORDER));
@@ -130,7 +130,7 @@ final class PaperCmdPlatform implements CmdPlatform {
             long playtime = stored == null ? 0L : stored.totalPlaytime();
             long first = stored == null ? online.getFirstPlayed() : stored.firstJoin();
             return Optional.of(new PlayerCard(online.getName(), online.getUniqueId().toString(), true, online.getPing(),
-                    online.getWorld().getName(), l.getBlockX() + " " + l.getBlockY() + " " + l.getBlockZ(),
+                    Worlds.name(online.getWorld()), l.getBlockX() + " " + l.getBlockY() + " " + l.getBlockZ(),
                     online.getGameMode().name().toLowerCase(java.util.Locale.ROOT), online.getHealth(), online.getFoodLevel(),
                     online.getLevel(), playtime, first, System.currentTimeMillis()));
         }

@@ -13,7 +13,26 @@ import java.nio.file.Path;
 public final class NeoDashRestart {
     public static final String ENV = "NEODASH_RESTART_FILE";
 
+    /** Address under which the NeoDash that started this server opens this panel. */
+    public static final String PANEL_ENV = "NEODASH_PANEL_URL";
+
     private NeoDashRestart() {
+    }
+
+    /** That address without a trailing slash, or "". It may ask for a NeoDash sign-in, so it is for the owner and not for players. */
+    public static String panelUrl() {
+        return panelUrl(System.getenv(PANEL_ENV));
+    }
+
+    static String panelUrl(String raw) {
+        String url = raw == null ? "" : raw.trim();
+        return url.matches("https?://(\\[[0-9A-Fa-f:]{2,45}]|[A-Za-z0-9.-]{1,253})(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]{0,200})?") ? url.replaceAll("/+$", "") : "";
+    }
+
+    /** The host name of that address, or "": for platforms that cannot tell which address a player used. */
+    public static String panelHost() {
+        String url = panelUrl();
+        return url.isEmpty() ? "" : url.replaceFirst("^https?://", "").replaceFirst("/.*$", "").replaceFirst(":[0-9]{1,5}$", "");
     }
 
     /** True when the NeoDash that started this server also brings it back after a requested restart. */

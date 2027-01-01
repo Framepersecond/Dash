@@ -23,6 +23,7 @@ final class ModulesPage {
             {"chat", "chat", "Changes chat, join and leave messages"}, {"inventory", "backpack", "Reads what players carry"},
             {"money", "payments", "Gives and takes the money of the server"}, {"take", "backpack", "Takes items from players"},
             {"menu", "grid_view", "Shows menus to click on"},
+            {"dash", "dashboard", "Lets players use Dash, only with the rights of their own Dash account"},
             {"block", "deployed_code", "Changes blocks in the world"}, {"fill", "deployed_code", "Changes blocks in the world"}, {"summon", "pets", "Creates animals and monsters"},
             {"drop", "redeem", "Gives items"}, {"explode", "explosion", "Makes explosions"}, {"lightning", "bolt", "Makes lightning"},
             {"weather", "partly_cloudy_day", "Changes the weather and the time"}, {"clock", "partly_cloudy_day", "Changes the weather and the time"},
@@ -30,6 +31,8 @@ final class ModulesPage {
             {"food", "stars", "Changes levels, hearts and hunger"}, {"hurt", "heart_broken", "Hurts players"}, {"burn", "heart_broken", "Hurts players"},
             {"push", "open_with", "Throws players through the air"}, {"clearitems", "backpack", "Takes items from players"}, {"equip", "redeem", "Gives items"},
             {"respawnpoint", "bed", "Changes where players respawn"}, {"particle", "auto_awesome", "Shows particles and bars"}, {"bossbar", "auto_awesome", "Shows particles and bars"},
+            {"rank", "military_tech", "Gives players ranks and takes them away"}, {"nametag", "badge", "Changes what stands around the names of players"},
+            {"nick", "theater_comedy", "Shows players with another name or another skin"}, {"skin", "theater_comedy", "Shows players with another name or another skin"},
             {"discord", "forum", "Writes to a Discord channel you enter in the settings"}, {"typed", "keyboard", "Reads the commands players type (never passwords)"}};
 
     /** Sets of modules that belong together: name, about, icon, modules. */
@@ -79,7 +82,10 @@ final class ModulesPage {
                 "NeoDash refuses the connection. Please connect this server again in NeoDash.", "Same on all your servers", "Players have the same money on every server where this is on. When you switch it on, the higher amount counts.",
                 "What players did here also counts on every server where this is on.", "Only this server", "Switch on", "The data is now the same on all your servers.", "This server keeps its own data again.",
                 "Guide", "This page is for experts. The builder does the same without a file.", "Open the builder", "Block builder", "Cards joined by lines. You follow the trail from the start to the result and see at once what happens. Everything is possible.", "Open Trails", "Advanced builder", "Copy into the advanced builder", "For experts: everything is possible, with blocks to put together like in Scratch.", "Open the block builder", "Open in the block builder", "Copy into the block builder", "Started. The log shows what happens.",
-                "This player is not online.", "This cannot be started.", "Start the test first.", "This command is made from the settings. Type it in the game.", "In Discord: channel settings, Integrations, Webhooks, copy the address."));
+                "This player is not online.", "This cannot be started.", "Start the test first.", "This command is made from the settings. Type it in the game.", "In Discord: channel settings, Integrations, Webhooks, copy the address.",
+                "Up to " + ModuleRanks.MAX_RANKS + " ranks are possible.", "Up to " + ModuleRanks.MAX_RIGHTS + " rights are possible.", "The short name can have up to 32 letters, numbers, - and _.", "Enter a name with up to 40 characters.",
+                "The text before and after the name can have up to 100 characters.", "Two ranks cannot build on each other.", "Everybody has this rank. Choose another one for that first.",
+                "The ranks have changed in the meantime. Please reload the page.", "This rank does not exist."));
         for (Pack p : PACKS) {
             out.add(p.name());
             out.add(p.about());
@@ -88,7 +94,7 @@ final class ModulesPage {
             out.add(c[2]);
         }
         // the script marks every text it shows with t('...')
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\bt\\('((?:[^'\\\\]|\\\\.)+)'").matcher(OpsUi.asset("modules-edit.js") + OpsUi.asset("modules-blocks.js") + OpsUi.asset("modules-trails.js"));
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\bt\\('((?:[^'\\\\]|\\\\.)+)'").matcher(OpsUi.asset("modules-edit.js") + OpsUi.asset("modules-blocks.js") + OpsUi.asset("modules-trails.js") + OpsUi.asset("modules-ranks.js") + OpsUi.asset("modules-sidebar.js"));
         while (m.find()) {
             out.add(m.group(1).replace("\\'", "'"));
         }
@@ -297,7 +303,7 @@ final class ModulesPage {
 
     // ------------------------------------------------------------------ one module
 
-    static String detail(ModuleEngine e, Installed m, ModuleDef def, ModuleCatalog.Community community, boolean manage, boolean admin, List<String> online) {
+    static String detail(ModuleEngine e, Installed m, ModuleDef def, ModuleCatalog.Community community, boolean manage, boolean admin, boolean ranks, List<String> online) {
         boolean official = m == null ? true : m.official;
         String skip = official ? "" : " translate=\"no\" data-i18n-skip";
         String self = ModulesModule.PAGE + "/" + def.id;
@@ -359,6 +365,10 @@ final class ModulesPage {
         }
 
         StringBuilder main = new StringBuilder();
+        boolean editor = official && def.id.equals(ModuleEngine.RANKS);
+        if (editor) {
+            main.append("<div data-mod-ranks><script type=\"application/json\">").append(McpJson.write(ranks(e, ranks)).replace("<", "\\u003c")).append("</script></div>");
+        }
         if (m == null) {
             main.append(game(def, null, false, skip));
         } else {
@@ -395,7 +405,37 @@ final class ModulesPage {
             }
         }
         b.append(main.isEmpty() ? "<div class=\"ops-stack\">" + side + "</div>" : "<div class=\"ops-cols\"><div class=\"ops-main\">" + main + "</div><div class=\"ops-side\">" + side + "</div></div>");
-        return page(b.toString(), e.platform.server("worlds"));
+        return page(b + groups(e), e.platform.server("worlds")) + (editor ? "<style>" + OpsUi.asset("modules-ranks.css") + "</style><script>" + OpsUi.asset("modules-ranks.js") + "</script>" : "")
+                + (official && m != null && def.id.equals("sidebar") ? "<style>" + OpsUi.asset("modules-sidebar.css") + "</style><script>" + OpsUi.asset("modules-sidebar.js") + "</script>" : "");
+    }
+
+    /** Names for the fields where an admin picks a role of the panel or a rank. */
+    private static String groups(ModuleEngine e) {
+        dash.cmd.PanelBridge.Link link = dash.cmd.PanelBridge.link();
+        return "<i hidden data-groups=\"" + M3.esc(McpJson.write(McpJson.obj("role", link == null ? List.of() : java.util.stream.Stream.concat(java.util.stream.Stream.of(ModuleEngine.MAIN), link.roles().stream()).toList(), "rank", e.ranks.all().stream().map(ModuleRanks.Rank::name).toList(), "id", e.ranks.all().stream().map(ModuleRanks.Rank::id).toList()))) + "\"></i>";
+    }
+
+    /** Everything the editor of the ranks shows; {@code edit}: this account may change them. */
+    static Map<String, Object> ranks(ModuleEngine e, boolean edit) {
+        Map<String, Map<String, Object>> known = new java.util.LinkedHashMap<>();
+        for (Installed m : e.all()) {
+            for (ModuleDef.Permission p : m.def.permissions) {
+                known(known, "dash.module." + m.def.id + "." + p.node(), m.def.name + ": " + p.label(), "Dash", m.accessOf(p));
+            }
+        }
+        e.platform.knownRights().forEach(k -> known(known, k.node(), k.about(), k.by(), k.who()));
+        Map<String, Object> counts = new java.util.HashMap<>();
+        for (ModuleRanks.Person p : e.ranks.people()) {
+            p.ranks().forEach(x -> counts.merge(x.rank(), 1, (a, b) -> (Integer) a + (Integer) b));
+        }
+        List<Object> worlds = McpJson.asArray(e.platform.server("worlds"));
+        return McpJson.obj("ranks", e.ranks.all().stream().map(ModuleRanks::json).toList(), "standard", e.ranks.standard(), "known", new ArrayList<Object>(known.values()), "counts", counts,
+                "worlds", worlds == null ? List.of() : worlds, "other", e.platform.otherRights(), "edit", edit);
+    }
+
+    private static void known(Map<String, Map<String, Object>> to, String node, String about, String by, String who) {
+        String name = node.toLowerCase(java.util.Locale.ROOT);
+        to.putIfAbsent(name, McpJson.obj("node", name, "about", about == null ? "" : about, "by", by, "who", who));
     }
 
     private static String arguments(ModuleDef.Command c) {
@@ -550,7 +590,10 @@ final class ModulesPage {
             }
             case "choice" -> {
                 StringBuilder o = new StringBuilder();
-                s.options().forEach(x -> o.append("<option").append(x.equals(value) ? " selected" : "").append('>').append(M3.esc(x)).append("</option>"));
+                for (int i = 0; i < s.options().size(); i++) {
+                    String x = s.options().get(i);
+                    o.append("<option value=\"").append(M3.esc(x)).append('"').append(x.equals(value) ? " selected" : "").append('>').append(M3.esc(s.names().isEmpty() ? x : s.names().get(i))).append("</option>");
+                }
                 return "<label class=\"mod-field\">" + head + "<select" + n + off + ">" + o + "</select>" + help + "</label>";
             }
             case "lines", "words", "commands" -> {

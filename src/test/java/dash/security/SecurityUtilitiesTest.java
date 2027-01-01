@@ -88,6 +88,7 @@ GuideTest.run();
         SkinModuleTest.run();
         InGameCmdTest.run();
         dash.modules.ModulesTest.run();
+        dash.pumpkin.PumpkinTest.run();
         System.out.println("Dash security utility tests passed.");
     }
 

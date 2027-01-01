@@ -1,9 +1,12 @@
+ranks
 vanish
 freeze
 fly
 heal
 staffchat
 spawn
+teams
+nick
 homes
 warps
 tpa

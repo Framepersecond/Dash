@@ -119,15 +119,16 @@ final class OwnerLinkView {
                 .append("<p class=\"sx-note\">").append(M3.esc("Enter the Dash password of " + mainAdmin + ".")).append("</p>")
                 .append(SecUi.passwordField("Your Dash password", "password", null));
         if (hasCodes) {
-            form.append(SecUi.field(hasApp ? "Code from the app or a recovery code" : "One of your recovery codes",
-                    "<input name=\"code\" required autocomplete=\"one-time-code\" autocapitalize=\"off\" spellcheck=\"false\" maxlength=\"40\">"));
+            form.append(SecUi.field(hasApp ? "Code from the app" : "One of your recovery codes",
+                    "<input name=\"code\" required autocomplete=\"" + (hasApp ? "one-time-code" : "off") + "\" autocapitalize=\"off\" spellcheck=\"false\" maxlength=\"40\">"));
             if (!hasApp) {
                 form.append("<p class=\"sx-small\">You use a passkey. Here a recovery code stands in for it and is used up.</p>");
             }
         }
         form.append(SecUi.button("filled", "link", "Link the accounts", M3.confirm("link", "Delete " + name + " and link it with your account?",
                 "That NeoDash user gets full control of this server. You can remove the link at any time, the deleted account does not come back.",
-                "Link", true))).append("</form>");
+                "Link", true)))
+                .append(hasApp ? "<p class=\"sx-small\">A recovery code works here too.</p>" : "").append("</form>");
         b.append("<div class=\"sx-steps\">").append(SecUi.card("looks_one", "What changes", "info", null, changes))
                 .append(SecUi.card("looks_two", "Confirm it is you", "ok", null, form.toString())).append("</div>").append(SecUi.close());
         return b.toString();

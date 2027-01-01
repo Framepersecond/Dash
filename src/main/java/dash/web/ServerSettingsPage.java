@@ -74,6 +74,9 @@ public final class ServerSettingsPage {
     }
 
     public static List<String> getConfigFilesForType(ServerType type) {
+        if (dash.pumpkin.Pumpkin.active()) {
+            return List.of("pumpkin.toml");
+        }
         List<String> files = new ArrayList<>();
         files.add("server.properties");
         files.add("bukkit.yml");
@@ -90,7 +93,7 @@ public final class ServerSettingsPage {
     }
 
     public static Properties loadServerPropertiesSafe() {
-        File file = new File(Bukkit.getWorldContainer(), "server.properties");
+        File file = new File(dash.Compat.serverRoot(), "server.properties");
         Properties props = new Properties();
         if (!file.exists() || !file.isFile()) {
             return props;
@@ -118,7 +121,7 @@ public final class ServerSettingsPage {
 
     private static FileSummary readSummary(String fileName) {
         try {
-            File file = new File(Bukkit.getWorldContainer(), fileName);
+            File file = new File(dash.Compat.serverRoot(), fileName);
             if (!file.exists() || !file.isFile()) {
                 return new FileSummary(false, "File missing");
             }

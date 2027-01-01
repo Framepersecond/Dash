@@ -461,3 +461,7 @@ html[data-m3-density="compact"] :where(#dash-content) :is(div,ul,ol)[style*="fle
 .m3-swatch .material-symbols-rounded{font-size:20px}
 .m3-swatch.is-custom[style*="--sw"] .material-symbols-rounded{color:#fff;mix-blend-mode:difference}
 .m3-swatch input[type=color]{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none;border:0;padding:0}
+
+/* phone keyboard is open (see the end of dash-m3.js) */
+html.m3-keys #m3-root{height:var(--m3-keys-h);top:var(--m3-keys-y,0)}
+html.m3-keys :is(#m3-bottom,#m3-mobile-fab){display:none!important}

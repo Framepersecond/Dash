@@ -207,7 +207,7 @@ final class PaperUpdateBackend implements UpdateBackend {
             Compat.broadcast(Component.text("[Dash] The server restarts in 10 seconds: " + reason, NamedTextColor.YELLOW));
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (stopOnly) {
-                    Bukkit.shutdown();
+                    ServerActions.stop();
                 } else {
                     Compat.restart();
                 }

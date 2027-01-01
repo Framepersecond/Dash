@@ -155,7 +155,8 @@ public class DashCommand implements CommandExecutor, TabCompleter {
 
         if (args.length == 1) {
             String code = regManager.generateCode(player.getUniqueId().toString(), player.getName());
-            String setupUrl = SetupNotifier.buildSetupUrl(plugin, player, code);
+            String setupUrl = new WebAuth(plugin).isSetupRequired() ? SetupNotifier.ownerSetupUrl(plugin, player, code)
+                    : SetupNotifier.buildSetupUrl(plugin, player, code);
 
             Compat.send(player, Component.empty());
             Compat.send(player, Component.text("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━", NamedTextColor.AQUA));

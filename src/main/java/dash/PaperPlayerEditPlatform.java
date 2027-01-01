@@ -152,7 +152,7 @@ final class PaperPlayerEditPlatform implements PlayerEditPlatform {
             int dropped = 0;
             for (ItemStack r : rest.values()) {
                 left += r.getAmount();
-                if (dropRest && !enderChest) {
+                if (dropRest && !enderChest && !dash.pumpkin.Pumpkin.active()) {
                     p.getWorld().dropItemNaturally(p.getLocation(), r);
                     dropped += r.getAmount();
                 }
@@ -325,7 +325,7 @@ final class PaperPlayerEditPlatform implements PlayerEditPlatform {
                 slots.add(view("armor.feet", inv.getBoots()));
                 slots.add(view("offhand", inv.getItemInOffHand()));
             }
-            return new Snapshot(p.getName(), p.getUniqueId().toString(), p.getWorld().getName(), slots);
+            return new Snapshot(p.getName(), p.getUniqueId().toString(), Worlds.name(p.getWorld()), slots);
         }, null);
     }
 
@@ -639,7 +639,7 @@ final class PaperPlayerEditPlatform implements PlayerEditPlatform {
         int dropped = 0;
         for (ItemStack r : rest.values()) {
             left += r.getAmount();
-            if (dropRest && !enderChest) {
+            if (dropRest && !enderChest && !dash.pumpkin.Pumpkin.active()) {
                 p.getWorld().dropItemNaturally(p.getLocation(), r);
                 dropped += r.getAmount();
             }
@@ -960,7 +960,7 @@ final class PaperPlayerEditPlatform implements PlayerEditPlatform {
             Location target = e.getLocation();
             target.setYaw(p.getLocation().getYaw());
             target.setPitch(p.getLocation().getPitch());
-            if (!p.teleport(target)) {
+            if (!Worlds.teleport(p, target)) {
                 return Change.fail("The server refused the teleport.");
             }
             return Change.ok("Teleported.", before, where(target));
@@ -973,6 +973,9 @@ final class PaperPlayerEditPlatform implements PlayerEditPlatform {
             Entity e = Bukkit.getEntity(UUID.fromString(entityId));
             if (e == null) {
                 return Change.fail("Entity not found.");
+            }
+            if (dash.pumpkin.Pumpkin.active()) {
+                return Change.fail(dash.pumpkin.PumpkinItems.NO_REMOVE);
             }
             if (e instanceof Player) {
                 return Change.fail("Players cannot be removed.");
@@ -1020,7 +1023,7 @@ final class PaperPlayerEditPlatform implements PlayerEditPlatform {
             for (Player p : Bukkit.getOnlinePlayers()) {
                 Location l = p.getLastDeathLocation();
                 if (l != null && l.getWorld() != null) {
-                    out.add(new DeathSpot(p.getName(), l.getWorld().getName(), l.getX(), l.getY(), l.getZ()));
+                    out.add(new DeathSpot(p.getName(), Worlds.name(l.getWorld()), l.getX(), l.getY(), l.getZ()));
                 }
             }
             return out;
@@ -1028,7 +1031,7 @@ final class PaperPlayerEditPlatform implements PlayerEditPlatform {
     }
 
     private static String where(Location l) {
-        return (l.getWorld() == null ? "?" : l.getWorld().getName()) + "," + Math.round(l.getX()) + "," + Math.round(l.getY()) + "," + Math.round(l.getZ());
+        return (l.getWorld() == null ? "?" : Worlds.name(l.getWorld())) + "," + Math.round(l.getX()) + "," + Math.round(l.getY()) + "," + Math.round(l.getZ());
     }
 
     // ------------------------------------------------------------------ thread hop

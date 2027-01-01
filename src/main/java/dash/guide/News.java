@@ -29,6 +29,13 @@ public final class News {
     }
 
     static final List<Release> RELEASES = List.of(
+            new Release("5.5.0", "Ranks, teams and nicknames", List.of(
+                    change("military_tech", "Ranks and rights", "Ranks with colours, rights and an end date, all with clicks. Dash explains why a player may do something and takes over your data from LuckPerms.", "/modules/ranks", "dash.web.modules.read"),
+                    change("sell", "Prefixes from Dash", "The prefix can come from a rank or from the role in Dash. A nickname never shows the real one.", "/modules/chat", "dash.web.modules.read"),
+                    change("theater_comedy", "Nicknames and skins", "Players appear with another name or another skin. Your team still sees who it is.", "/modules/nick", "dash.web.modules.read"),
+                    change("groups", "Teams for players", "Players found teams, invite friends and have their own chat and home.", "/modules/teams", "dash.web.modules.read"),
+                    change("view_sidebar", "A sidebar that moves", "Several boards for worlds and ranks, moving titles, lines with conditions and a live preview.", "/modules/sidebar", "dash.web.modules.read"),
+                    change("terminal", "Commands that control Dash", "Your own commands can start a backup, a restart or the maintenance mode. The rights of the Dash account count.", "/modules/commands", "dash.web.modules.read"))),
             new Release("5.4.0", "Build what you imagine", List.of(
                     change("route", "Trails: cards and lines", "Follow the trail from the start to the result and see at once what your module does.", "/modules/blocks?view=trails", "dash.web.modules.manage"),
                     change("extension", "Blocks like in Scratch", "The same module as blocks to put together. Change the view whenever you want.", "/modules/blocks?view=blocks", "dash.web.modules.manage"),

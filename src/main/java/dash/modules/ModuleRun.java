@@ -330,10 +330,24 @@ final class ModuleRun implements ModuleExpr.Scope {
                 yield id == null ? null : engine.view(id);
             }
             case "can" -> x != null && engine.can(module, id(x), ModuleExpr.text(a.get(1)));
+            case "known" -> {
+                UUID id = engine.account(ModuleText.strip(ModuleExpr.text(x)).trim());
+                yield id == null ? null : engine.view(id);
+            }
             case "dataof" -> module.data.player(id(x));
             case "sessionof" -> module.session(id(x));
             case "inventory" -> engine.platform.inventory(online(x));
             case "money" -> engine.bank(module).get(id(x));
+            case "ranks" -> {
+                List<Object> out = new ArrayList<>();
+                engine.ranks.all().forEach(r -> out.add(map("id", r.id(), "name", ModuleText.colors(r.name()), "prefix", ModuleText.colors(r.prefix()), "standard", r.id().equals(engine.ranks.standard()))));
+                yield out;
+            }
+            case "hasrank" -> {
+                ModuleRanks.Rank r = engine.ranks.find(ModuleExpr.text(a.get(1)));
+                yield x != null && r != null && engine.ranks.of(id(x)).contains(r);
+            }
+            case "mayrank" -> x == null || ModuleExpr.truthy(engine.platform.property(id(x), "op")) || engine.ranks.below(id(x), ModuleExpr.text(a.get(1)));
             case "price" -> engine.price(ModuleExpr.number(x));
             case "block", "biome", "surface" -> x instanceof Map<?, ?> ? engine.platform.look(function, place(x), 0, "") : null;
             case "mobs" -> {
@@ -401,7 +415,11 @@ final class ModuleRun implements ModuleExpr.Scope {
                 case "text" -> render((String) value);
                 case "lines" -> {
                     List<Object> out = new ArrayList<>();
-                    ((List<?>) value).forEach(line -> out.add(render((String) line)));
+                    ((List<?>) value).forEach(line -> {
+                        if (module.compiled((String) line).shown(this)) {
+                            out.add(render((String) line));
+                        }
+                    });
                     yield out;
                 }
                 case "commands" -> new Commands((List<?>) value);
@@ -466,6 +484,10 @@ final class ModuleRun implements ModuleExpr.Scope {
     }
 
     /** Renders a text in the language of the one who reads it. */
+    UUID viewer() {
+        return viewer;
+    }
+
     private String renderFor(UUID reader, ModuleText text) {
         UUID before = viewer;
         viewer = reader;
@@ -494,11 +516,16 @@ final class ModuleRun implements ModuleExpr.Scope {
     }
 
     private List<UUID> targets(Object value) {
+        return targets(value, false);
+    }
+
+    /** {@code away}: also players who are not online. */
+    private List<UUID> targets(Object value, boolean away) {
         List<UUID> out = new ArrayList<>();
         Collection<?> items = value instanceof Collection<?> c ? c : value == null ? List.of() : List.of(value);
         for (Object item : items) {
             UUID id = id(item);
-            if (engine.platform.property(id, "name") != null) {
+            if (away || engine.platform.property(id, "name") != null) {
                 out.add(id);
             }
         }
@@ -621,6 +648,21 @@ final class ModuleRun implements ModuleExpr.Scope {
         }
     }
 
+    /** Starts something in Dash with the Dash account of the player. Only their own command or click can do that. */
+    void dash(ModuleText text) {
+        if (player == null || !direct) {
+            throw new Problem("'dash' only works for a player who typed the command or clicked");
+        }
+        String line = ModuleText.strip(renderFor(player, text)).replace('\n', ' ').trim();
+        String action = ModuleDash.action(line);
+        if (module.state == ModuleEngine.State.TEST) {
+            log("Would do in Dash as " + engine.platform.property(player, "name") + ": " + line);
+        } else if (!ModuleDash.run(engine.platform, player, line)) {
+            log("Refused in Dash for " + engine.platform.property(player, "name") + ": " + action);
+            stop();
+        }
+    }
+
     void menu(ModuleMenu.Def menu) {
         if (player == null || engine.platform.property(player, "name") == null) {
             throw new Problem("'menu' needs a player");
@@ -695,6 +737,72 @@ final class ModuleRun implements ModuleExpr.Scope {
         effect(null, effect, values);
     }
 
+    /** Gives a rank for some days (0: for ever) or takes it away. */
+    void rank(Object who, boolean given, String rank, boolean give, double days) {
+        for (UUID id : given ? targets(who, true) : List.of(one(null, false, "rank"))) {
+            ModuleRanks.Rank r = engine.ranks.find(rank);
+            if (r == null) {
+                throw new Problem("the rank '" + ModuleExpr.shorten(rank) + "' does not exist");
+            }
+            String name = ModuleExpr.text(engine.view(id).get("name"));
+            if (module.state == ModuleEngine.State.TEST) {
+                log((give ? "Would give " : "Would take from ") + name + ": " + r.id());
+            } else if (give) {
+                engine.ranks.give(id, name, r.id(), (long) (Math.max(0, Math.min(36500, days)) * 86_400_000));
+            } else {
+                engine.ranks.take(id, r.id());
+            }
+        }
+    }
+
+    /** Another name for everyone who may not see the real one; empty gives back the own name. */
+    void nick(Object who, boolean given, String shown) {
+        for (UUID id : given ? targets(who) : List.of(one(null, false, "nick"))) {
+            String name = ModuleText.strip(shown).trim();
+            if (!name.isEmpty() && !name.matches("[A-Za-z0-9_]{2,16}")) {
+                throw new Problem("the name '" + ModuleExpr.shorten(name) + "' needs 2 to 16 letters, digits or _");
+            }
+            engine.nick(id, name.isEmpty() ? null : shown.trim());
+            effect(id, "nick", name.isEmpty() ? map("reset", "") : map("name", name, "shown", shown.trim()));
+        }
+    }
+
+    /** The skin of a Minecraft account, or a signed one; both empty gives back the own skin. The run waits for Mojang. */
+    void skin(Object who, boolean given, String account, String value, String signature, ModuleSteps.Block no) {
+        List<UUID> players = given ? targets(who) : List.of(one(null, false, "skin"));
+        if (account.isEmpty() && value.isEmpty()) {
+            players.forEach(id -> effect(id, "skin", map("reset", "")));
+            return;
+        }
+        if (!value.isEmpty()) {
+            if (signature.isEmpty()) {
+                throw new Problem("a skin needs its signature");
+            }
+            players.forEach(id -> effect(id, "skin", map("value", ModuleText.strip(value).trim(), "signature", ModuleText.strip(signature).trim())));
+            return;
+        }
+        java.util.concurrent.CompletableFuture<ModuleSkins.Skin> found = engine.skins.find(ModuleText.strip(account).trim());
+        long last = engine.now() + 20_000;
+        Runnable look = new Runnable() {
+            @Override
+            public void run() {
+                if (!found.isDone() && engine.now() < last) {
+                    dueAt = engine.now() + 200;
+                    onDue = this;
+                    return;
+                }
+                ModuleSkins.Skin skin = found.getNow(null);
+                if (skin == null) {
+                    frames.clear();
+                    enter(no);
+                    return;
+                }
+                players.stream().filter(id -> engine.platform.property(id, "name") != null).forEach(id -> effect(id, "skin", map("value", skin.value(), "signature", skin.signature())));
+            }
+        };
+        look.run();
+    }
+
     void effect(UUID who, String effect, Map<String, Object> values) {
         if (!engine.platform.supports(effect)) {
             throw new Problem("'" + effect + "' does not work on this server");
@@ -707,6 +815,13 @@ final class ModuleRun implements ModuleExpr.Scope {
             all.put("value", place(all.get("value")));
         }
         if (effect.equals("sidebar") && !engine.board(who, module.def.id, all.containsKey("title"))) {
+            return;
+        }
+        if (effect.equals("sidebar")) {
+            engine.moving(who, all);
+        }
+        if (effect.equals("nametag")) {
+            engine.tag(who, module.def.id, values.isEmpty() ? null : values);
             return;
         }
         engine.platform.effect(who, effect, all);

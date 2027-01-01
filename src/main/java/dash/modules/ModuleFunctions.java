@@ -26,6 +26,7 @@ final class ModuleFunctions {
                 title 1 1|times 2 2|bar 3 3|commas 1 1|short 1 1|isnumber 1 1|area 2 2|around 2 2|inside 2 2|offset 4 4|ahead 2 2|center 1 1
                 block 1 1 server|biome 1 1 server|surface 1 1 server|mobs 2 3 server|near 2 2 server|carries 2 2 server
                 online 0 0 server|player 1 1 server|can 2 2 server|dataof 1 1 server|sessionof 1 1 server|inventory 1 1 server|money 1 1 server|price 1 1 server|richest 1 1 server|command 1 1 server
+                known 1 1 server|ranks 0 0 server|hasrank 2 2 server|mayrank 2 2 server
                 """.split("[|\\n]")) {
             String[] p = line.trim().split(" ");
             if (p.length > 2) {

@@ -35,7 +35,7 @@
 
 `{"id": "max", "type": "number", "label": "Homes per player", "help": "...", "default": 3, "min": 1, "max": 100}`
 
-类型：`text`（一行，可用颜色和值）、`lines`（多行）、`number`、`toggle`、`choice`（配合 `options`）、`word`、`words`（不含值的纯文本）、`commands`（控制台命令，仅用于步骤 `run`）和 `table`（多行数据，配合 `columns`）。`webhook` 是 Discord 频道的秘密网址，仅用于步骤 `discord`。`"pick": "items"`（或 `item`、`sound`、`worlds`）让管理员从图片或名称中选择，而不用手动输入。
+类型：`text`（一行，可用颜色和值）、`lines`（多行）、`number`、`toggle`、`choice`（可配合 `options` 和 `names`）、`word`、`words`（不含值的纯文本）、`commands`（控制台命令，仅用于步骤 `run`）和 `table`（多行条目，配合 `columns`）。`webhook` 是 Discord 频道的秘密网址，仅用于步骤 `discord`。`"pick": "items"`（或 `item`、`sound`、`worlds`、`group`）让管理员从图片或名称中选择，无需输入。
 
 ## 命令、事件和计时器
 
@@ -108,8 +108,13 @@
 | `{"sound": "entity.player.levelup", "volume": "1", "pitch": "1"}` | 声音。 |
 | `{"bossbar": "text", "color": "red", "progress": "50"}`, `{"bossbar": false}` | 顶部状态条。 |
 | `{"particle": "heart", "at": "player.place", "count": "10", "spread": "0.5", "motion": "0"}` | 粒子。 |
-| `{"sidebar": "title", "lines": "settings.lines"}`, `{"sidebar": false}` | 右侧的面板。 |
+| `{"sidebar": "title", "lines": "settings.lines", "animation": "wave"}`, `{"sidebar": false}` | 右侧的面板。标题可以有动画：`wave`、`rainbow`、`blink` 或 `type`。 |
 | `{"tablist": "text above", "footer": "text below"}`, `{"tabname": "text"}` | 玩家列表。 |
+| `{"nametag": "&6[VIP] ", "suffix": "text", "order": "10"}`, `{"nametag": false}` | 名字前后的文字，显示在头顶和玩家列表中。`order` 越小，在列表中越靠上。 |
+| `{"nick": "&dFoxy"}`, `{"nick": false}` | 让其他人看到该玩家使用另一个名字。 |
+| `{"skin": "Notch", "else": [...]}`, `{"skin": false}` | Minecraft 账户的皮肤，或用 `value` 和 `signature` 指定的自定义皮肤。如果没有这样的账户，则执行 `else`。 |
+| `{"rank": "vip", "days": "30"}`, `{"unrank": "vip"}` | 给予或移除模块**Ranks**中的等级。玩家只能给予低于自己的等级。 |
+| `{"dash": "maintenance on"}` | 在 Dash 中执行操作：`maintenance`、`restart`、`backup`、`announce`、`switch`、`kick` 或 `ticket`。玩家需要一个已关联且拥有相应权限的 Dash 账户。 |
 | `{"open": "workbench"}` | 也可以是 `enderchest` 和 `trash`。 |
 | `{"menu": "title", "items": [{"item": "'diamond'", "name": "text", "lore": "text", "do": [...]}]}` | 可点击的菜单。按钮还可以带有 `"each": "row", "in": "settings.goods"`（每个条目一个按钮）、`"slot": "5"`、`"when"` 和 `"close": true`。`click` 表示左键、右键或 Shift 点击。 |
 | `{"earn": "100"}`, `{"charge": "50", "else": [...]}` | 金钱。钱不够时会执行 `else`，然后流程结束。 |
@@ -128,19 +133,19 @@
 
 ## 文本和公式
 
-文本可以包含颜色（`&a`、`&#ff8800`）、值（`{player.name}`）和链接：`[[Click me|/spawn]]`。花括号请写成 `{{`。玩家输入的内容始终作为纯文本插入。
+文字可以包含颜色（`&a`、`&#ff8800`）、值（`{player.name}`）和链接：`[[Click me|/spawn]]`。要输入花括号，请写 `{{`。玩家输入的内容始终作为纯文本插入。以 `{?player.op}` 开头的文字或行只在该公式成立时显示。
 
 公式支持 `+ - * / %`、`== != < <= > >=`、`&& || !`、`a ? b : c`、`'text'`、`[lists]`、`a.b` 和 `a[b]`。
 
 | 名称 | 包含 |
 | --- | --- |
-| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills` |
+| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills rank rankid ranks rankplace prefix suffix role team teamtag nick nickname realname` |
 | `settings`, `texts` | 你的设置和文本。 |
 | `data.player`, `data.server`, `data.all` | 保存的值：玩家的、服务器的，以及所有人的（每行包含 `id`、`name` 和 `data`）。 |
 | `session.player`, `session.server` | 在玩家离开或模块停止之前有效的值。 |
 | `server` | `online max tps world worlds time night weather bank` |
 
-函数：`count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command`
+函数：`count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command known ranks hasrank mayrank`
 
 数字和文本：`ceil sqrt power sin cos sum average commas short bar times title isnumber`。列表：`range reverse shuffle unique without find part map luck`。地点：`offset ahead center area around inside block biome surface mobs near`。物品：`carries`。
 

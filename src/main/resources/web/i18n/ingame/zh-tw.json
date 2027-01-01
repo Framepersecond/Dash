@@ -297,5 +297,9 @@
 "Please write a message.":"請寫一則訊息。",
 "The message is too long (limit 1500 characters).":"訊息太長（上限 1500 個字元）。",
 "You wrote a lot in a short time. Please wait a few minutes.":"你在短時間內寫了很多。請等幾分鐘。",
-"Staff wrote to you. Answer below if they asked for more information.":"員工寫訊息給你了。如果他們要求更多資訊，請在下方回覆。"
+"Staff wrote to you. Answer below if they asked for more information.":"員工寫訊息給你了。如果他們要求更多資訊，請在下方回覆。",
+"This needs a Dash account that is linked to your Minecraft name.":"這需要一個與你的 Minecraft 名稱關聯的 Dash 帳號。",
+"Your Dash account may not do this.":"你的 Dash 帳號沒有這項權限。",
+"This is not available right now.":"此功能目前無法使用。",
+"Write on, off or nothing.":"請輸入 on、off 或留空。"
 }

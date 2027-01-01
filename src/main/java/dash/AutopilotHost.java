@@ -209,7 +209,7 @@ public final class AutopilotHost {
         @Override
         public OptionalLong usableDiskBytes() {
             try {
-                return OptionalLong.of(Bukkit.getWorldContainer().getUsableSpace());
+                return OptionalLong.of(dash.Compat.serverRoot().getUsableSpace());
             } catch (RuntimeException ex) {
                 return OptionalLong.empty();
             }

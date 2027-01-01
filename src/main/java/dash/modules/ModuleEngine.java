@@ -76,6 +76,12 @@ public final class ModuleEngine implements ModulePlatform.Listener {
             this.timerDue = new long[40];
         }
 
+        /** What the admin chose, else the standard. */
+        Object setting(String key) {
+            Object own = settings.get(key);
+            return own != null ? own : def.settings.stream().filter(s -> s.id().equals(key)).map(ModuleDef.Setting::standard).findFirst().orElse(null);
+        }
+
         Map<String, Object> session(UUID id) {
             return sessions.computeIfAbsent(id, k -> new LinkedHashMap<>());
         }
@@ -140,6 +146,15 @@ public final class ModuleEngine implements ModulePlatform.Listener {
     private ModuleShare share;
     /** Money of the test mode: never saved, never mixed with the real one. */
     private ModuleBank testBank;
+    final ModuleRanks ranks;
+    /** For whom the ranks count right now; read from any thread. */
+    private volatile java.util.function.Predicate<UUID> ranked = id -> false;
+    private volatile boolean rankedAll;
+    private Object rankedBefore;
+    private long insideAt;
+    /** What modules show around the name of a player: player → module → prefix, suffix and order. */
+    private final Map<UUID, Map<String, Map<String, Object>>> tags = new HashMap<>();
+    private final Map<UUID, Map<String, Object>> shownTags = new HashMap<>();
     private final Map<UUID, ModuleMenu> menus = new HashMap<>();
     /** Which modules show a board at the side to a player; the first one is visible. */
     private final Map<UUID, List<String>> boards = new HashMap<>();
@@ -159,6 +174,8 @@ public final class ModuleEngine implements ModulePlatform.Listener {
         this.clock = clock;
         this.bank = new ModuleBank(folder.resolve("money.json"), platform::money, warn);
         this.testBank = new ModuleBank(null, () -> null, warn);
+        this.ranks = new ModuleRanks(folder.resolve("ranks.json"), clock, warn);
+        this.skins = new ModuleSkins(folder.resolve("skins.json"), warn);
     }
 
     long now() {
@@ -181,6 +198,10 @@ public final class ModuleEngine implements ModulePlatform.Listener {
         if (money != null) {
             out.put("money", money);
         }
+        String rank = ranks.personal(id, erase);
+        if (rank != null) {
+            out.put(RANKS, rank);
+        }
         if (erase) {
             if (share != null) {
                 share.forget(id);
@@ -202,6 +223,220 @@ public final class ModuleEngine implements ModulePlatform.Listener {
     }
 
     // ------------------------------------------------------------------ money and menus
+
+    // ------------------------------------------------------------------ ranks
+
+    static final String RANKS = "ranks";
+
+    @Override
+    public Boolean right(UUID player, String world, String node) {
+        return ranked.test(player) ? ranks.decide(player, world, node) : null;
+    }
+
+    @Override
+    public ModuleRanks ranks() {
+        return rankedAll ? ranks : null;
+    }
+
+    boolean ranked(UUID player) {
+        return ranked.test(player);
+    }
+
+    /** Notices changes of the ranks and of who they count for, and tells the platform once. */
+    private void rankTick() {
+        Installed m = modules.get(RANKS);
+        State state = m == null || !m.official ? State.OFF : m.state;
+        java.util.Set<UUID> only = state == State.TEST ? java.util.Set.copyOf(audience(m)) : java.util.Set.of();
+        if (state != State.OFF && now() - insideAt > 60_000) {
+            insideAt = now(); // plugins may come later than Dash
+            ranks.inside(platform.insideRights());
+        }
+        ranks.tick();
+        Object now = List.of(state, only, ranks.version());
+        if (now.equals(rankedBefore)) {
+            return;
+        }
+        boolean used = rankedBefore != null && !((List<?>) rankedBefore).get(0).equals(State.OFF) || state != State.OFF;
+        rankedBefore = now;
+        ranked = state == State.ON ? id -> true : state == State.TEST ? only::contains : id -> false;
+        rankedAll = state == State.ON;
+        if (used) {
+            platform.rights();
+            refreshed.run();
+        }
+    }
+
+    /** Called after the ranks changed. */
+    private Runnable refreshed = () -> { };
+
+    void refreshed(Runnable r) {
+        refreshed = r;
+    }
+
+    /** What one module wants around the name; null takes it away. The text of the ranks comes first. */
+    void tag(UUID player, String module, Map<String, Object> values) {
+        Map<String, Map<String, Object>> all = tags.computeIfAbsent(player, id -> new java.util.TreeMap<>(
+                java.util.Comparator.comparing((String x) -> !x.equals(RANKS)).thenComparing(x -> x)));
+        if (values == null) {
+            all.remove(module);
+        } else {
+            all.put(module, values);
+        }
+        Map<String, Object> shown = new LinkedHashMap<>();
+        if (all.isEmpty()) {
+            tags.remove(player);
+        } else {
+            StringBuilder before = new StringBuilder();
+            StringBuilder after = new StringBuilder();
+            all.values().forEach(v -> {
+                before.append(v.get("prefix"));
+                after.append(v.get("suffix"));
+            });
+            shown.put("prefix", before.toString());
+            shown.put("suffix", after.toString());
+            shown.put("order", all.values().iterator().next().get("order"));
+        }
+        Map<String, Object> was = shown.isEmpty() ? shownTags.remove(player) : shownTags.put(player, shown);
+        if (!shown.equals(was) && !(shown.isEmpty() && was == null)) {
+            platform.effect(player, "nametag", shown.isEmpty() ? Map.of("reset", module) : shown);
+        }
+    }
+
+    /** The team of a player in the official module "Teams", or null. */
+    private Map<String, Object> team(UUID player) {
+        Installed m = modules.get("teams");
+        if (m == null || !m.official || !reaches(m, player)) {
+            return null;
+        }
+        Map<String, Object> teams = McpJson.asObject(m.data.server().get("teams"));
+        Object key = m.data.player(player).get("team");
+        return teams == null || key == null ? null : McpJson.asObject(teams.get(ModuleExpr.text(key)));
+    }
+
+    // ------------------------------------------------------------------ other names
+
+    static final String NICK = "nick";
+    final ModuleSkins skins;
+    /** player → the coloured name others see */
+    private final Map<UUID, String> nicks = new HashMap<>();
+    /** A text for players is being made: the run it belongs to, and whether everyone gets the same text. */
+    private ModuleRun masking;
+    private boolean forAll;
+
+    void nick(UUID player, String shown) {
+        if (shown == null) {
+            nicks.remove(player);
+        } else {
+            nicks.put(player, shown);
+        }
+    }
+
+    /** What a player without any rank of their own has. */
+    private List<ModuleRanks.Rank> plain() {
+        ModuleRanks.Rank r = ranks.standard().isEmpty() ? null : ranks.find(ranks.standard());
+        return r == null ? List.of() : List.of(r);
+    }
+
+    static final String MAIN = "MAIN_ADMIN";
+
+    private record Role(String name, long until) {
+    }
+
+    private final Map<UUID, Role> roles = new HashMap<>();
+    /** The role of the panel account a player is linked to; replaced in tests. */
+    java.util.function.BiFunction<String, UUID, String> panelRole = (name, id) -> {
+        dash.cmd.PanelBridge.Link link = dash.cmd.PanelBridge.link();
+        String user = link == null ? null : link.linkedUser(name, id.toString());
+        return user == null || user.isEmpty() ? "" : link.mainAdmin(user) ? MAIN : link.roleOf(user);
+    };
+
+    /** The role in Dash, or "" without a linked account; asked again every ten seconds. */
+    String role(UUID id) {
+        Role known = roles.get(id);
+        if (known == null || known.until() < now()) {
+            Object name = platform.property(id, "name");
+            String role = "";
+            try {
+                role = name == null ? "" : panelRole.apply(name.toString(), id);
+            } catch (RuntimeException ex) {
+                warn.accept("The role of a player could not be read: " + ex);
+            }
+            known = new Role(role == null ? "" : role, now() + 10_000);
+            roles.put(id, known);
+        }
+        return known.name();
+    }
+
+    /**
+     * The prefix of a player everywhere: the first fitting line of the module "Chat Format", then the one of the rank, then the one for
+     * the team. A player with another name never has the own one.
+     */
+    String prefix(UUID id) {
+        boolean hidden = nicks.containsKey(id);
+        Installed nick = modules.get(NICK);
+        if (hidden && nick != null && !ModuleExpr.text(nick.setting("prefix")).isBlank()) {
+            return ModuleText.colors(ModuleExpr.text(nick.setting("prefix")));
+        }
+        boolean counts = ranked(id);
+        List<ModuleRanks.Rank> has = !counts ? List.of() : hidden ? plain() : ranks.of(id);
+        Installed chat = modules.get("chat");
+        boolean on = chat != null && chat.official && reaches(chat, id);
+        if (on && chat.setting("groups") instanceof List<?> rows) {
+            for (Object o : rows) {
+                Map<String, Object> row = McpJson.asObject(o);
+                String group = row == null ? "" : ModuleText.strip(ModuleExpr.text(row.get("group"))).trim();
+                if (group.isEmpty()) {
+                    continue;
+                }
+                boolean fits = switch (ModuleExpr.text(row.get("from"))) {
+                    case "role" -> !hidden && (group.replace(' ', '_').equalsIgnoreCase(role(id).replace(' ', '_')) || role(id).equals(MAIN) && group.equalsIgnoreCase("ADMIN"));
+                    case "rank" -> has.stream().anyMatch(r -> r.id().equalsIgnoreCase(group) || ModuleText.strip(ModuleText.colors(r.name())).equalsIgnoreCase(group));
+                    default -> !hidden && (group.contains(".") ? holds(id, group.toLowerCase(Locale.ROOT)) : can(chat, id, group.toLowerCase(Locale.ROOT)));
+                };
+                if (fits) {
+                    return ModuleText.colors(ModuleExpr.text(row.get("prefix")));
+                }
+            }
+        }
+        String own = has.isEmpty() ? "" : hidden ? ModuleText.colors(has.get(0).prefix()) : ranks.prefix(id);
+        return !own.isEmpty() || hidden || !on || !can(chat, id, "prefix") ? own : ModuleText.colors(ModuleExpr.text(chat.setting("team")));
+    }
+
+    private boolean holds(UUID id, String node) {
+        Boolean set = right(id, ModuleExpr.text(platform.property(id, "world")), node);
+        return Boolean.TRUE.equals(set != null ? set : platform.permission(id, node));
+    }
+
+    /** Whether this player sees the real names of others. */
+    @Override
+    public boolean knows(UUID player) {
+        Installed m = modules.get(NICK);
+        return m != null && m.state != State.OFF && can(m, player, "see");
+    }
+
+    /** Runs a step whose text players read. */
+    void masked(ModuleRun run, String kind, ModuleSteps.Step step) {
+        ModuleRun before = masking;
+        boolean all = forAll;
+        masking = run;
+        forAll = kind.equals("format") || kind.equals("message");
+        try {
+            step.run(run);
+        } finally {
+            masking = before;
+            forAll = all;
+        }
+    }
+
+    /** The name a text may show: the other one, except for the console and for players who see the real names. */
+    private String mask(UUID player) {
+        String nick = masking == null ? null : nicks.get(player);
+        return nick == null || !forAll && (masking.viewer() == null || knows(masking.viewer())) ? null : ModuleText.strip(nick);
+    }
+
+    private UUID byNick(String name) {
+        return nicks.entrySet().stream().filter(e -> ModuleText.strip(e.getValue()).equalsIgnoreCase(name)).map(Map.Entry::getKey).findFirst().orElse(null);
+    }
 
     static final String ECONOMY = "economy";
 
@@ -267,6 +502,45 @@ public final class ModuleEngine implements ModulePlatform.Listener {
             order.add(module.equals("sidebar") ? order.size() : 0, module);
         }
         return order.get(0).equals(module);
+    }
+
+    /** Boards with a moving title: player → what was shown last. */
+    private final Map<UUID, Map<String, Object>> moving = new HashMap<>();
+    private long step;
+
+    /** Remembers a board whose title moves and puts its picture of now into the values. */
+    void moving(UUID player, Map<String, Object> values) {
+        Object kind = values.remove("animation");
+        if (!values.containsKey("title") || kind == null || kind.equals("none") || !ModuleAnimation.KINDS.contains(kind.toString())) {
+            moving.remove(player);
+            return;
+        }
+        Map<String, Object> kept = new LinkedHashMap<>(values);
+        kept.put("animation", kind.toString());
+        moving.put(player, kept);
+        values.put("title", ModuleAnimation.frame(values.get("title").toString(), kind.toString(), step));
+    }
+
+    private void move() {
+        step++;
+        moving.entrySet().removeIf(e -> {
+            List<String> order = boards.get(e.getKey());
+            return order == null || order.isEmpty() || !order.get(0).equals(e.getValue().get("module"));
+        });
+        for (Map.Entry<UUID, Map<String, Object>> e : new ArrayList<>(moving.entrySet())) {
+            Map<String, Object> values = new LinkedHashMap<>(e.getValue());
+            String kind = values.remove("animation").toString();
+            String title = values.get("title").toString();
+            String now = ModuleAnimation.frame(title, kind, step);
+            if (!now.equals(ModuleAnimation.frame(title, kind, step - 1))) {
+                values.put("title", now);
+                try {
+                    platform.effect(e.getKey(), "sidebar", values);
+                } catch (Problem ex) {
+                    moving.remove(e.getKey()); // the module says why at its next turn
+                }
+            }
+        }
     }
 
     @Override
@@ -370,6 +644,7 @@ public final class ModuleEngine implements ModulePlatform.Listener {
         }
         parked.clear();
         discord.stop();
+        skins.stop();
         platform.stop();
         if (share != null) {
             share.stop();
@@ -519,14 +794,22 @@ public final class ModuleEngine implements ModulePlatform.Listener {
     /** Takes back what the module changed on players and forgets waiting runs. */
     private void leave(Installed m) {
         parked.removeIf(r -> r.module == m);
+        for (Map.Entry<UUID, Map<String, Map<String, Object>>> t : new ArrayList<>(tags.entrySet())) {
+            if (t.getValue().containsKey(m.def.id)) {
+                tag(t.getKey(), m.def.id, null);
+            }
+        }
         for (Map.Entry<UUID, ModuleMenu> open : new ArrayList<>(menus.entrySet())) {
             if (open.getValue().module == m) {
                 platform.menu(open.getKey(), "", null);
                 menus.remove(open.getKey());
             }
         }
-        for (String effect : List.of("vanish", "freeze", "god", "fly", "sidebar", "tablist", "tabname", "speed", "bossbar")) {
+        for (String effect : List.of("vanish", "freeze", "god", "fly", "sidebar", "tablist", "tabname", "speed", "bossbar", "nick", "skin")) {
             if (m.def.effects.contains(effect) && platform.supports(effect)) {
+                if (effect.equals("nick")) {
+                    nicks.clear();
+                }
                 for (UUID id : platform.online()) {
                     if (effect.equals("sidebar") && !board(id, m.def.id, false)) {
                         continue;
@@ -543,6 +826,7 @@ public final class ModuleEngine implements ModulePlatform.Listener {
 
     public void remove(Installed m, boolean withData) throws IOException {
         state(m, State.OFF, null);
+        rankTick();
         if (share != null) {
             share.turn(m, false);
         }
@@ -566,6 +850,7 @@ public final class ModuleEngine implements ModulePlatform.Listener {
     }
 
     private void changed() {
+        rankTick();
         refresh();
         save(false);
     }
@@ -637,6 +922,7 @@ public final class ModuleEngine implements ModulePlatform.Listener {
         }
         if (now) {
             bank.save(warn);
+            ranks.write(warn);
             modules.values().forEach(this::writeData);
         }
     }
@@ -683,9 +969,53 @@ public final class ModuleEngine implements ModulePlatform.Listener {
             if (key.equals("balance")) {
                 return engine.price(engine.bank.get(id));
             }
-            Object value = engine.platform.property(id, key);
-            if (value == null && key.equals("name")) {
+            switch (key) {
+                case "prefix" -> {
+                    return engine.prefix(id);
+                }
+                case "role" -> {
+                    return engine.role(id);
+                }
+                case "rank", "rankid", "suffix", "ranks" -> {
+                    List<ModuleRanks.Rank> has = engine.ranked(id) ? engine.ranks.of(id) : List.of();
+                    if (engine.ranked(id) && engine.nicks.containsKey(id) && (key.equals("rank") || key.equals("suffix"))) {
+                        has = engine.plain(); // the real one would give the player away
+                    }
+                    return switch (key) {
+                        case "suffix" -> has.isEmpty() ? "" : engine.nicks.containsKey(id) ? ModuleText.colors(has.get(0).suffix()) : engine.ranks.suffix(id);
+                        case "ranks" -> new ArrayList<Object>(has.stream().map(ModuleRanks.Rank::id).toList());
+                        case "rankid" -> has.isEmpty() ? "" : has.get(0).id();
+                        default -> has.isEmpty() ? "" : ModuleText.colors(has.get(0).name());
+                    };
+                }
+                case "nick" -> {
+                    String nick = engine.nicks.get(id);
+                    return nick == null ? get("realname") : nick;
+                }
+                case "nickname" -> {
+                    return engine.nicks.containsKey(id) ? ModuleText.strip(engine.nicks.get(id)) : "";
+                }
+                case "name" -> {
+                    String other = engine.mask(id);
+                    return other == null ? get("realname") : other;
+                }
+                case "team", "teamtag" -> {
+                    Map<String, Object> team = engine.nicks.containsKey(id) ? null : engine.team(id);
+                    return team == null ? "" : key.equals("team") ? ModuleText.strip(ModuleExpr.text(team.get("name")))
+                            : ModuleText.colors(ModuleExpr.text(team.get("color"))) + "[" + ModuleText.strip(ModuleExpr.text(team.get("tag"))) + "]§r ";
+                }
+                case "rankplace" -> {
+                    return (double) (engine.nicks.containsKey(id) ? Math.max(0, engine.ranks.all().indexOf(engine.ranks.find(engine.ranks.standard()))) : engine.ranks.place(id));
+                }
+                default -> {
+                }
+            }
+            Object value = engine.platform.property(id, key.equals("realname") ? "name" : key);
+            if (value == null && key.equals("realname")) {
                 value = engine.bank.nameOf(id); // somebody who is not online
+                if (value.toString().isEmpty()) {
+                    value = engine.ranks.person(id, "").name();
+                }
             }
             return value instanceof String s ? ModuleText.strip(s) : value;
         }
@@ -712,13 +1042,37 @@ public final class ModuleEngine implements ModulePlatform.Listener {
     }
 
     UUID find(Installed m, String name) {
-        UUID id = name.isEmpty() ? null : platform.find(name);
+        UUID other = byNick(name);
+        UUID id = name.isEmpty() ? null : other != null ? other : platform.find(name);
         return id != null && reaches(m, id) ? id : null;
+    }
+
+    /** A player by name (or id), online or known from the ranks or the money; null when nobody knows the player. */
+    UUID account(String name) {
+        if (name.isEmpty()) {
+            return null;
+        }
+        UUID id = platform.find(name);
+        if (id == null) {
+            id = ranks.byName(name);
+        }
+        if (id == null) {
+            id = bank().byName(name);
+        }
+        try {
+            return id != null || name.length() != 36 ? id : UUID.fromString(name);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 
     /** A permission plugin decides first, then the choice in the panel. */
     boolean can(Installed m, UUID id, String node) {
-        Boolean set = platform.permission(id, "dash.module." + m.def.id + "." + node);
+        String name = "dash.module." + m.def.id + "." + node;
+        Boolean set = right(id, ModuleExpr.text(platform.property(id, "world")), name);
+        if (set == null) {
+            set = platform.permission(id, name);
+        }
         if (set != null) {
             return set;
         }
@@ -741,6 +1095,9 @@ public final class ModuleEngine implements ModulePlatform.Listener {
         if (key.equals("bank")) { // "Dash" or the plugin that keeps the money
             ModuleBank.Outside other = bank(m).other();
             return other == null ? "Dash" : other.name();
+        }
+        if (key.equals("ranks")) {
+            return new ArrayList<Object>(ranks.all().stream().map(ModuleRanks.Rank::id).toList());
         }
         return key.equals("online") ? (Object) (double) audience(m).stream().filter(id -> !Boolean.TRUE.equals(platform.property(id, "vanished"))).count() : platform.server(key);
     }
@@ -879,12 +1236,18 @@ public final class ModuleEngine implements ModulePlatform.Listener {
     }
 
     private void pass(String type, UUID player, Map<String, Object> values) {
+        if (type.equals("join") && player != null) {
+            ranks.name(player, String.valueOf(platform.property(player, "name")));
+        }
         if (type.equals("join") && player != null && economy()) {
             bank.name(player, String.valueOf(platform.property(player, "name")));
         }
         if (type.equals("quit")) {
             menus.remove(player);
             boards.remove(player);
+            moving.remove(player);
+            tags.remove(player);
+            shownTags.remove(player);
             watched.remove(player);
             modules.values().forEach(m -> m.within.removeIf(k -> k.endsWith("/" + player)));
         }
@@ -894,7 +1257,11 @@ public final class ModuleEngine implements ModulePlatform.Listener {
                 share.arrives(player, now());
             }
         }
-        for (Installed m : new ArrayList<>(modules.values())) {
+        List<Installed> order = new ArrayList<>(modules.values());
+        if (type.equals("join")) {
+            order.sort(java.util.Comparator.comparing(m -> !m.def.id.equals(NICK))); // before another module says the real name
+        }
+        for (Installed m : order) {
             if (!reaches(m, player)) {
                 continue;
             }
@@ -909,6 +1276,10 @@ public final class ModuleEngine implements ModulePlatform.Listener {
             if (type.equals("quit")) {
                 m.sessions.remove(player);
             }
+        }
+        if (type.equals("quit")) {
+            nicks.remove(player); // now that all modules have said goodbye
+            roles.remove(player);
         }
     }
 
@@ -1026,7 +1397,9 @@ public final class ModuleEngine implements ModulePlatform.Listener {
                 }
             }
         }
+        rankTick();
         watch();
+        move();
         for (String[] r = reported.poll(); r != null; r = reported.poll()) {
             Installed m = modules.get(r[0]);
             if (m != null) {
@@ -1036,6 +1409,8 @@ public final class ModuleEngine implements ModulePlatform.Listener {
         if (now - savedAt > 30_000) {
             savedAt = now;
             bank.save(warn);
+            skins.write();
+            ranks.write(warn);
             modules.values().forEach(this::writeData);
             if (share != null) {
                 share.save();
@@ -1112,7 +1487,7 @@ public final class ModuleEngine implements ModulePlatform.Listener {
                 } else if (a.type().equals("player") || a.type().equals("account")) {
                     UUID id = find(m, text);
                     if (id == null && a.type().equals("account")) { // not online, but known to the bank; money can still arrive
-                        id = bank(m).byName(text);
+                        id = bank(m).byName(text) != null ? bank(m).byName(text) : ranks.byName(text);
                         if (id != null) {
                             run.local(a.name(), view(id));
                             continue;
@@ -1127,6 +1502,9 @@ public final class ModuleEngine implements ModulePlatform.Listener {
                     value = view(id);
                 }
                 run.local(a.name(), value);
+            }
+            if (c.repeat() != null) { // once more: the texts of the row may use what was typed
+                run.local("item", row == null ? null : ModuleExpr.member(c.repeat().eval(run), (double) row));
             }
             if (c.cooldown() != null && player != null && !can(m, player, "nowait")) {
                 double seconds = ModuleExpr.number(c.cooldown().eval(run));
@@ -1182,9 +1560,10 @@ public final class ModuleEngine implements ModulePlatform.Listener {
             }
         } else if (a.type().equals("player") || a.type().equals("account")) {
             boolean op = Boolean.TRUE.equals(platform.property(player, "op"));
+            boolean knows = player == null || knows(player);
             for (UUID id : audience(m)) {
                 if (op || !Boolean.TRUE.equals(platform.property(id, "vanished"))) {
-                    out.add(String.valueOf(platform.property(id, "name")));
+                    out.add(!knows && nicks.containsKey(id) ? ModuleText.strip(nicks.get(id)) : String.valueOf(platform.property(id, "name")));
                 }
             }
         }

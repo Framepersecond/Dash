@@ -297,5 +297,9 @@
 "Please write a message.":"메시지를 작성하세요.",
 "The message is too long (limit 1500 characters).":"메시지가 너무 깁니다(제한 1500자).",
 "You wrote a lot in a short time. Please wait a few minutes.":"짧은 시간에 너무 많이 작성했습니다. 몇 분 기다려 주세요.",
-"Staff wrote to you. Answer below if they asked for more information.":"스태프가 메시지를 보냈습니다. 추가 정보를 요청했다면 아래에 답해 주세요."
+"Staff wrote to you. Answer below if they asked for more information.":"스태프가 메시지를 보냈습니다. 추가 정보를 요청했다면 아래에 답해 주세요.",
+"This needs a Dash account that is linked to your Minecraft name.":"이 기능에는 내 Minecraft 이름과 연결된 Dash 계정이 필요합니다.",
+"Your Dash account may not do this.":"내 Dash 계정에는 이 권한이 없습니다.",
+"This is not available right now.":"지금은 사용할 수 없습니다.",
+"Write on, off or nothing.":"on이나 off를 쓰거나 비워 두세요."
 }

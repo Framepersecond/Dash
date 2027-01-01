@@ -36,7 +36,7 @@ public final class MaintenancePage {
     }
 
     public static String render(String message) {
-        Path root = Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
+        Path root = dash.Compat.serverRoot().toPath().toAbsolutePath().normalize();
         BackupManager backupManager = Dash.getBackupManager();
         List<BackupManager.BackupInfo> backups = backupManager == null ? List.of() : backupManager.listBackups();
         List<StatsCollector.StatsSample> stats = Dash.getStatsCollector() == null
@@ -305,7 +305,7 @@ public final class MaintenancePage {
             return true;
         } catch (Throwable ignored) {
         }
-        Path latestLog = Bukkit.getWorldContainer().toPath().resolve("logs").resolve("latest.log");
+        Path latestLog = dash.Compat.serverRoot().toPath().resolve("logs").resolve("latest.log");
         for (String line : tail(latestLog, 120)) {
             String lower = line == null ? "" : line.toLowerCase(Locale.ROOT);
             if (lower.contains("bundles the spark profiler") || lower.contains("[spark]")) {

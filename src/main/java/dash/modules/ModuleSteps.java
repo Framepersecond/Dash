@@ -23,6 +23,8 @@ final class ModuleSteps {
             "xp", "levels", "health", "food", "hurt", "burn", "push", "clearitems", "respawnpoint", "equip");
     /** Effects on the world instead of a player; the first value is a text, except for the ones in {@link #WORLD_FORMULA}. */
     static final Set<String> WORLD = Set.of("block", "fill", "summon", "drop", "explode", "lightning", "weather", "clock");
+    /** Steps whose text players read: there a player with another name has that name. */
+    private static final Set<String> SEEN = Set.of("tell", "fail", "broadcast", "message", "format", "title", "actionbar", "sidebar", "tablist", "tabname", "bossbar", "kick", "menu");
     private static final Set<String> WORLD_FORMULA = Set.of("drop", "explode", "lightning");
 
     static {
@@ -30,12 +32,13 @@ final class ModuleSteps {
                 let be|set to|add by|remove|if then else|each in do|stop|fail|wait|tell for|broadcast node|command|run|cancel|message|format|log
                 teleport who warmup warmupText movedText|spread who min world|heal for|feed for|fly for|speed for|god for|freeze for|vanish for|give for
                 mode for|effect for seconds level|kick for|sound for volume pitch|title for subtitle seconds|actionbar for|tabname for|open for
-                sidebar lines for|tablist footer for|skipnight
+                sidebar lines animation for|tablist footer for|skipnight
                 repeat as do|while do|break|next|later do|send with|call with into|answer|discord to name
+                rank for days|unrank for|nametag suffix order for|nick for|skin value signature for else
                 block at|fill from to|summon at count name|drop at|explode at breaks|lightning harm|weather world|clock world
                 xp for|levels for|health for|food for|hurt for|burn for|push for forward|clearitems for|respawnpoint for|equip slot for
                 particle at count spread motion for|bossbar color progress for
-                earn for|charge for else|take for else|perform for|menu rows items
+                earn for|charge for else|take for else|perform for|dash|menu rows items
                 """.split("[|\\n]")) {
             String[] p = line.trim().split(" ");
             if (!p[0].isEmpty()) {
@@ -202,7 +205,9 @@ final class ModuleSteps {
                 throw new Problem(at + ": the step " + s.keySet() + " does not exist");
             }
             ModuleDef.only(s, at + " (" + kind + ")", java.util.stream.Stream.concat(STEPS.get(kind).stream(), java.util.stream.Stream.of("when")).toArray(String[]::new));
-            Step step = compile(kind, s, at + " (" + kind + ")");
+            Step made = compile(kind, s, at + " (" + kind + ")");
+            String what = kind;
+            Step step = SEEN.contains(kind) ? run -> run.engine.masked(run, what, made) : made;
             if (s.get("when") == null) {
                 return step;
             }
@@ -413,6 +418,45 @@ final class ModuleSteps {
                     performs.add(text.formulas().isEmpty() ? ConsoleCommandPolicy.rootOf(text.fixedStart()) : "*");
                     return run -> run.perform(target == null ? null : target.eval(run), target != null, text);
                 }
+                case "rank", "unrank" -> {
+                    effects.add("rank");
+                    ModuleText name = text(first, at);
+                    ModuleExpr days = optional(s, "days", at);
+                    return run -> run.rank(target == null ? null : target.eval(run), target != null, name.render(run), kind.equals("rank"), days == null ? 0 : ModuleExpr.number(days.eval(run)));
+                }
+                case "nick" -> {
+                    effects.add(kind);
+                    boolean off = first == null || Boolean.FALSE.equals(first);
+                    ModuleText name = off ? null : text(first, at);
+                    return run -> run.nick(target == null ? null : target.eval(run), target != null, off ? "" : name.render(run));
+                }
+                case "skin" -> {
+                    effects.add(kind);
+                    boolean off = first == null || Boolean.FALSE.equals(first);
+                    ModuleText account = off ? null : text(first, at);
+                    ModuleExpr value = optional(s, "value", at);
+                    ModuleExpr signature = optional(s, "signature", at);
+                    Block no = s.get("else") == null ? Block.EMPTY : block(s.get("else"), at);
+                    return run -> run.skin(target == null ? null : target.eval(run), target != null, off ? "" : account.render(run),
+                            value == null ? "" : ModuleExpr.text(value.eval(run)), signature == null ? "" : ModuleExpr.text(signature.eval(run)), no);
+                }
+                case "nametag" -> {
+                    effects.add(kind);
+                    boolean hide = first == null || Boolean.FALSE.equals(first);
+                    ModuleText before = hide ? null : text(first, at);
+                    ModuleText after = s.get("suffix") == null ? null : text(s.get("suffix"), at);
+                    ModuleExpr order = optional(s, "order", at);
+                    return run -> run.each(target, id -> hide ? Map.of() : ModuleRun.map("prefix", before.render(run), "suffix", after == null ? "" : after.render(run),
+                            "order", order == null ? 0.0 : ModuleExpr.number(order.eval(run))), kind);
+                }
+                case "dash" -> {
+                    effects.add(kind);
+                    ModuleText text = text(first, at);
+                    if (!text.fixedStart().isBlank()) {
+                        ModuleDash.action(text.fixedStart());
+                    }
+                    return run -> run.dash(text);
+                }
                 case "menu" -> {
                     effects.add(kind);
                     ModuleText title = text(first, at);
@@ -438,7 +482,8 @@ final class ModuleSteps {
                     boolean hide = first == null || Boolean.FALSE.equals(first);
                     ModuleText title = hide ? null : text(first, at);
                     ModuleExpr lines = hide ? null : formula(s.get("lines"), at);
-                    return run -> run.each(target, id -> hide ? Map.of() : ModuleRun.map("title", title.render(run), "lines", lines.eval(run)), kind);
+                    ModuleText animation = hide || s.get("animation") == null ? null : text(s.get("animation"), at);
+                    return run -> run.each(target, id -> hide ? Map.of() : ModuleRun.map("title", title.render(run), "lines", lines.eval(run), "animation", animation == null ? "none" : animation.render(run)), kind);
                 }
                 case "bossbar" -> {
                     effects.add(kind);

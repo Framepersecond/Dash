@@ -297,5 +297,9 @@
 "Please write a message.":"Lütfen bir mesaj yaz.",
 "The message is too long (limit 1500 characters).":"Mesaj çok uzun (sınır 1500 karakter).",
 "You wrote a lot in a short time. Please wait a few minutes.":"Kısa sürede çok şey yazdın. Lütfen birkaç dakika bekle.",
-"Staff wrote to you. Answer below if they asked for more information.":"Ekip sana yazdı. Daha fazla bilgi istedilerse aşağıdan yanıtla."
+"Staff wrote to you. Answer below if they asked for more information.":"Ekip sana yazdı. Daha fazla bilgi istedilerse aşağıdan yanıtla.",
+"This needs a Dash account that is linked to your Minecraft name.":"Bunun için Minecraft adına bağlı bir Dash hesabı gerekir.",
+"Your Dash account may not do this.":"Dash hesabının buna yetkisi yok.",
+"This is not available right now.":"Bu şu anda kullanılamıyor.",
+"Write on, off or nothing.":"on, off yaz veya boş bırak."
 }

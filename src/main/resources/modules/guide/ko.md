@@ -35,7 +35,7 @@
 
 `{"id": "max", "type": "number", "label": "Homes per player", "help": "...", "default": 3, "min": 1, "max": 100}`
 
-종류: `text`(색상과 값을 쓸 수 있는 한 줄), `lines`(여러 줄), `number`, `toggle`, `choice`(`options` 사용), `word`, `words`(값이 없는 일반 텍스트), `commands`(콘솔 명령어, `run` 단계 전용), `table`(행, `columns` 사용). `webhook`은(는) Discord 채널의 비밀 주소이며 `discord` 단계 전용입니다. `"pick": "items"`(또는 `item`, `sound`, `worlds`) 종류를 쓰면 관리자가 직접 입력하지 않고 그림이나 이름에서 고를 수 있습니다.
+종류: `text`(색과 값이 있는 한 줄), `lines`(여러 줄), `number`, `toggle`, `choice`(`options` 및 `names` 사용), `word`, `words`(값이 없는 일반 글자), `commands`(콘솔 명령어, `run` 단계에서만), `table`(여러 행, `columns` 사용). `webhook`은(는) Discord 채널의 비밀 주소이며 `discord` 단계에서만 씁니다. `"pick": "items"`(또는 `item`, `sound`, `worlds`, `group`)을(를) 쓰면 관리자가 직접 입력하는 대신 그림이나 이름에서 고를 수 있습니다.
 
 ## 명령어, 이벤트, 타이머
 
@@ -108,8 +108,13 @@
 | `{"sound": "entity.player.levelup", "volume": "1", "pitch": "1"}` | 소리. |
 | `{"bossbar": "text", "color": "red", "progress": "50"}`, `{"bossbar": false}` | 화면 위 막대. |
 | `{"particle": "heart", "at": "player.place", "count": "10", "spread": "0.5", "motion": "0"}` | 입자. |
-| `{"sidebar": "title", "lines": "settings.lines"}`, `{"sidebar": false}` | 오른쪽 보드. |
+| `{"sidebar": "title", "lines": "settings.lines", "animation": "wave"}`, `{"sidebar": false}` | 오른쪽의 사이드바입니다. 제목을 움직일 수 있습니다: `wave`, `rainbow`, `blink` 또는 `type`. |
 | `{"tablist": "text above", "footer": "text below"}`, `{"tabname": "text"}` | 플레이어 목록. |
+| `{"nametag": "&6[VIP] ", "suffix": "text", "order": "10"}`, `{"nametag": false}` | 머리 위와 플레이어 목록에서 이름 앞뒤에 붙는 글자입니다. `order` 값이 작을수록 목록에서 위에 나옵니다. |
+| `{"nick": "&dFoxy"}`, `{"nick": false}` | 다른 사람들에게 플레이어를 다른 이름으로 보여 줍니다. |
+| `{"skin": "Notch", "else": [...]}`, `{"skin": false}` | Minecraft 계정의 스킨 또는 `value` 및 `signature`(으)로 지정한 스킨입니다. 해당 계정이 없으면 `else`이(가) 실행됩니다. |
+| `{"rank": "vip", "days": "30"}`, `{"unrank": "vip"}` | **Ranks** 모듈의 랭크를 주거나 뺍니다. 플레이어는 자신보다 낮은 랭크만 줄 수 있습니다. |
+| `{"dash": "maintenance on"}` | Dash에서 하는 작업: `maintenance`, `restart`, `backup`, `announce`, `switch`, `kick` 또는 `ticket`. 플레이어에게는 해당 권한이 있는 연결된 Dash 계정이 필요합니다. |
 | `{"open": "workbench"}` | `enderchest`, `trash` 값도 가능합니다. |
 | `{"menu": "title", "items": [{"item": "'diamond'", "name": "text", "lore": "text", "do": [...]}]}` | 클릭할 수 있는 메뉴입니다. 버튼에는 `"each": "row", "in": "settings.goods"`(항목마다 버튼 하나), `"slot": "5"`, `"when"`, `"close": true` 값도 넣을 수 있습니다. `click` 값은 왼쪽, 오른쪽 또는 Shift 클릭입니다. |
 | `{"earn": "100"}`, `{"charge": "50", "else": [...]}` | 돈입니다. 돈이 부족하면 `else` 단계가 실행되고 실행이 끝납니다. |
@@ -128,19 +133,19 @@
 
 ## 텍스트와 수식
 
-텍스트에는 색상(`&a`, `&#ff8800`), 값(`{player.name}`), 링크를 넣을 수 있습니다: `[[Click me|/spawn]]`. 중괄호는 `{{` 형태로 쓰세요. 플레이어가 입력한 내용은 항상 일반 텍스트로 삽입됩니다.
+글자에는 색(`&a`, `&#ff8800`), 값(`{player.name}`), 링크(`[[Click me|/spawn]]`)를 넣을 수 있습니다. 중괄호는 `{{`(으)로 쓰세요. 플레이어가 입력한 내용은 항상 일반 글자로 들어갑니다. `{?player.op}`(으)로 시작하는 글자나 줄은 이 수식이 참인 동안에만 표시됩니다.
 
 수식에서 쓸 수 있는 기호: `+ - * / %`, `== != < <= > >=`, `&& || !`, `a ? b : c`, `'text'`, `[lists]`, `a.b`, `a[b]`.
 
 | 이름 | 내용 |
 | --- | --- |
-| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills` |
+| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills rank rankid ranks rankplace prefix suffix role team teamtag nick nickname realname` |
 | `settings`, `texts` | 내 설정과 텍스트. |
 | `data.player`, `data.server`, `data.all` | 저장된 값: 플레이어, 서버, 모든 사람(`id`, `name`, `data` 값이 있는 행). |
 | `session.player`, `session.server` | 플레이어가 나가거나 모듈이 멈출 때까지 유지되는 값. |
 | `server` | `online max tps world worlds time night weather bank` |
 
-함수: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command`
+함수: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command known ranks hasrank mayrank`
 
 숫자와 텍스트: `ceil sqrt power sin cos sum average commas short bar times title isnumber`. 목록: `range reverse shuffle unique without find part map luck`. 장소: `offset ahead center area around inside block biome surface mobs near`. 아이템: `carries`.
 

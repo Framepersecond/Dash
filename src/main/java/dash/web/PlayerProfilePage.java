@@ -20,7 +20,8 @@ public class PlayerProfilePage {
 
     private static boolean isWhitelisted(String uuid) {
         try {
-            return Bukkit.getOfflinePlayer(UUID.fromString(uuid)).isWhitelisted();
+            UUID id = UUID.fromString(uuid);
+            return dash.pumpkin.Pumpkin.active() ? dash.pumpkin.Pumpkin.allowed().stream().anyMatch(p -> p.id().equals(id)) : Bukkit.getOfflinePlayer(id).isWhitelisted();
         } catch (Exception ignored) {
             return false;
         }
@@ -28,11 +29,11 @@ public class PlayerProfilePage {
 
     private static ProfileView.Ban banOf(String name) {
         try {
-            BanEntry<?> e = Bukkit.getBanList(org.bukkit.BanList.Type.NAME).getBanEntry(name);
+            dash.ServerActions.Ban e = dash.ServerActions.banOf(name);
             if (e == null) {
                 return null;
             }
-            return new ProfileView.Ban(e.getReason(), e.getSource(), e.getCreated() == null ? 0 : e.getCreated().getTime(), e.getExpiration() == null ? 0 : e.getExpiration().getTime());
+            return new ProfileView.Ban(e.reason(), e.source(), e.created(), e.expires());
         } catch (Throwable ignored) {
             return null;
         }
@@ -81,7 +82,7 @@ public class PlayerProfilePage {
         int x = 0, y = 0, z = 0, ping = 0;
         String ip = "";
         if (live != null) {
-            world = live.getWorld().getName();
+            world = dash.Worlds.name(live.getWorld());
             x = live.getLocation().getBlockX();
             y = live.getLocation().getBlockY();
             z = live.getLocation().getBlockZ();

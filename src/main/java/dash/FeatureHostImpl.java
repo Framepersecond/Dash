@@ -127,7 +127,7 @@ public final class FeatureHostImpl implements FeatureHost {
 
     @Override
     public Path serverRoot() {
-        return Bukkit.getWorldContainer().toPath();
+        return dash.Compat.serverRoot().toPath();
     }
 
     // ------------------------------------------------------------------ audit and notifications
@@ -294,7 +294,7 @@ public final class FeatureHostImpl implements FeatureHost {
         final String finalText = text;
         runOnServerThread(() -> {
             ConsoleLogAppender.recordCommand(finalText);
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalText);
+            ServerActions.console(finalText);
             WebActionLogger.log("COMMAND", "cmd=" + ConsoleCommandPolicy.maskForLog(finalText) + " via feature module",
                     actor == null || actor.isBlank() ? null : actor, null);
         });

@@ -297,5 +297,9 @@
 "Please write a message.":"Schrijf een bericht.",
 "The message is too long (limit 1500 characters).":"Het bericht is te lang (limiet 1500 tekens).",
 "You wrote a lot in a short time. Please wait a few minutes.":"Je hebt in korte tijd veel geschreven. Wacht een paar minuten.",
-"Staff wrote to you. Answer below if they asked for more information.":"Het team heeft je geschreven. Antwoord hieronder als om meer informatie wordt gevraagd."
+"Staff wrote to you. Answer below if they asked for more information.":"Het team heeft je geschreven. Antwoord hieronder als om meer informatie wordt gevraagd.",
+"This needs a Dash account that is linked to your Minecraft name.":"Hiervoor heb je een Dash-account nodig dat aan je Minecraft-naam gekoppeld is.",
+"Your Dash account may not do this.":"Je Dash-account mag dit niet.",
+"This is not available right now.":"Dit is nu niet beschikbaar.",
+"Write on, off or nothing.":"Typ on, off of niets."
 }

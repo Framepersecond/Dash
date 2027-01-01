@@ -21,15 +21,15 @@ public class SettingsPage {
 
     private static List<String> whitelisted() {
         List<String> names = new ArrayList<>();
-        for (OfflinePlayer op : Bukkit.getWhitelistedPlayers()) {
-            if (op.getName() != null) names.add(op.getName());
+        for (dash.pumpkin.Pumpkin.Named op : dash.ServerActions.whitelisted()) {
+            if (op.name() != null) names.add(op.name());
         }
         names.sort(String.CASE_INSENSITIVE_ORDER);
         return names;
     }
 
     private static File serverRoot() {
-        return Bukkit.getWorldContainer();
+        return dash.Compat.serverRoot();
     }
 
     public static String render(String sessionUser, boolean isMainAdmin, String message) {
@@ -64,18 +64,18 @@ public class SettingsPage {
 
         cut[1] = html.length();
         // View distance
-        int viewDistance = Bukkit.getViewDistance();
-        int simDistance = getSimulationDistanceSafe();
+        int viewDistance = dash.ServerActions.viewDistance();
+        int simDistance = dash.pumpkin.Pumpkin.active() ? dash.pumpkin.Pumpkin.simulationDistance() : getSimulationDistanceSafe();
         boolean simSupported = supportsPaperExtras && simDistance >= 0;
         html.append("<section style=\"break-inside:avoid;margin-bottom:16px;background:var(--scl);border-radius:32px;padding:20px;display:flex;flex-direction:column;gap:16px\">")
                 .append(head("visibility", "View distance", null))
                 .append(slider("vd", "Render distance", viewDistance, canDistanceViewWrite, null))
                 .append(slider("sd", "Simulation distance", simSupported ? simDistance : 2, canDistanceSimulationWrite && simSupported,
                         simSupported ? null : "Needs Paper or Purpur; plain Spigot/Bukkit has no separate simulation distance."))
-                .append("<div style=\"font-size:12px;color:var(--onv)\">Saved to server.properties · applies after a restart</div></section>");
+                .append("<div style=\"font-size:12px;color:var(--onv)\">Saved to " + (dash.pumpkin.Pumpkin.active() ? "pumpkin.toml" : "server.properties") + " · applies after a restart</div></section>");
 
         // MOTD & server icon
-        String currentMotd = ServerSettingsPage.readServerPropertySafe("motd", "");
+        String currentMotd = dash.pumpkin.Pumpkin.active() ? dash.pumpkin.Pumpkin.motd() : ServerSettingsPage.readServerPropertySafe("motd", "");
         String iconPreview = "";
         File iconFile = new File(serverRoot(), "server-icon.png");
         if (iconFile.exists()) {
@@ -104,7 +104,7 @@ public class SettingsPage {
         html.append("</div></section>");
 
         // Whitelist
-        boolean whitelistEnabled = Bukkit.hasWhitelist();
+        boolean whitelistEnabled = dash.ServerActions.whitelistOn();
         html.append("<section style=\"break-inside:avoid;margin-bottom:16px;background:var(--scl);border-radius:32px;padding:20px 8px 8px\">")
                 .append("<div style=\"display:flex;align-items:center;gap:10px;padding:0 12px 8px\"><span class=\"material-symbols-rounded\" style=\"color:var(--p)\">verified_user</span><span style=\"font-size:16px;font-weight:600;flex:1\">Whitelist</span>");
         if (canWhitelistManage) {

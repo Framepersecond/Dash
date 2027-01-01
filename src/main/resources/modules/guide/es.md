@@ -35,7 +35,7 @@ La clave `"//"` puede contener un comentario en cualquier lugar.
 
 `{"id": "max", "type": "number", "label": "Homes per player", "help": "...", "default": 3, "min": 1, "max": 100}`
 
-Tipos: `text` (una línea con colores y valores), `lines` (varias), `number`, `toggle`, `choice` (con `options`), `word`, `words` (texto simple sin valores), `commands` (comandos de consola, solo para el paso `run`) y `table` (filas, con `columns`). `webhook` es la dirección secreta de un canal de Discord, solo para el paso `discord`. `"pick": "items"` (o `item`, `sound`, `worlds`) permite a los administradores elegir entre imágenes o nombres en vez de escribir.
+Tipos: `text` (una línea con colores y valores), `lines` (varias), `number`, `toggle`, `choice` (con `options` y `names`), `word`, `words` (texto simple sin valores), `commands` (comandos de consola, solo para el paso `run`) y `table` (filas, con `columns`). `webhook` es la dirección secreta de un canal de Discord, solo para el paso `discord`. `"pick": "items"` (o `item`, `sound`, `worlds`, `group`) permite a los administradores elegir entre imágenes o nombres en vez de escribir.
 
 ## Comandos, eventos y temporizadores
 
@@ -108,8 +108,13 @@ Cada paso puede tener `"when": "formula"`. Los pasos para jugadores actúan sobr
 | `{"sound": "entity.player.levelup", "volume": "1", "pitch": "1"}` | Sonido. |
 | `{"bossbar": "text", "color": "red", "progress": "50"}`, `{"bossbar": false}` | Barra de arriba. |
 | `{"particle": "heart", "at": "player.place", "count": "10", "spread": "0.5", "motion": "0"}` | Partículas. |
-| `{"sidebar": "title", "lines": "settings.lines"}`, `{"sidebar": false}` | Panel a la derecha. |
+| `{"sidebar": "title", "lines": "settings.lines", "animation": "wave"}`, `{"sidebar": false}` | Panel a la derecha. El título puede moverse: `wave`, `rainbow`, `blink` o `type`. |
 | `{"tablist": "text above", "footer": "text below"}`, `{"tabname": "text"}` | Lista de jugadores. |
+| `{"nametag": "&6[VIP] ", "suffix": "text", "order": "10"}`, `{"nametag": false}` | Texto alrededor del nombre, sobre la cabeza y en la lista de jugadores. Un `order` más bajo está más arriba en la lista. |
+| `{"nick": "&dFoxy"}`, `{"nick": false}` | Muestra el jugador a los demás con otro nombre. |
+| `{"skin": "Notch", "else": [...]}`, `{"skin": false}` | Skin de una cuenta de Minecraft, o una propia con `value` y `signature`. Si no existe esa cuenta, se ejecuta `else`. |
+| `{"rank": "vip", "days": "30"}`, `{"unrank": "vip"}` | Da o quita un rango del módulo **Ranks**. Un jugador solo puede dar rangos por debajo del suyo. |
+| `{"dash": "maintenance on"}` | Algo en Dash: `maintenance`, `restart`, `backup`, `announce`, `switch`, `kick` o `ticket`. El jugador necesita una cuenta de Dash vinculada que pueda hacerlo. |
 | `{"open": "workbench"}` | También `enderchest` y `trash`. |
 | `{"menu": "title", "items": [{"item": "'diamond'", "name": "text", "lore": "text", "do": [...]}]}` | Un menú en el que hacer clic. Un botón también puede tener `"each": "row", "in": "settings.goods"` (un botón por entrada), `"slot": "5"`, `"when"` y `"close": true`. `click` es left, right o shift. |
 | `{"earn": "100"}`, `{"charge": "50", "else": [...]}` | Dinero. Si no hay suficiente, se ejecuta `else` y la ejecución termina. |
@@ -128,19 +133,19 @@ Cada paso puede tener `"when": "formula"`. Los pasos para jugadores actúan sobr
 
 ## Textos y fórmulas
 
-Los textos pueden contener colores (`&a`, `&#ff8800`), valores (`{player.name}`) y enlaces: `[[Click me|/spawn]]`. Escribe `{{` para una llave. Lo que escriben los jugadores siempre se inserta como texto simple.
+Los textos pueden contener colores (`&a`, `&#ff8800`), valores (`{player.name}`) y enlaces: `[[Click me|/spawn]]`. Escribe `{{` para una llave. Lo que escriben los jugadores se inserta siempre como texto simple. Un texto o una línea que empieza por `{?player.op}` solo aparece mientras se cumple esa fórmula.
 
 Las fórmulas conocen `+ - * / %`, `== != < <= > >=`, `&& || !`, `a ? b : c`, `'text'`, `[lists]`, `a.b` y `a[b]`.
 
 | Nombre | Contiene |
 | --- | --- |
-| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills` |
+| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills rank rankid ranks rankplace prefix suffix role team teamtag nick nickname realname` |
 | `settings`, `texts` | Tus ajustes y textos. |
 | `data.player`, `data.server`, `data.all` | Valores guardados: del jugador, del servidor y de todos (filas con `id`, `name` y `data`). |
 | `session.player`, `session.server` | Valores hasta que el jugador se va o el módulo se detiene. |
 | `server` | `online max tps world worlds time night weather bank` |
 
-Funciones: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command`
+Funciones: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command known ranks hasrank mayrank`
 
 Números y textos: `ceil sqrt power sin cos sum average commas short bar times title isnumber`. Listas: `range reverse shuffle unique without find part map luck`. Lugares: `offset ahead center area around inside block biome surface mobs near`. Objetos: `carries`.
 

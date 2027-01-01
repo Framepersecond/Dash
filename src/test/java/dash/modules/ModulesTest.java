@@ -275,6 +275,12 @@ public final class ModulesTest {
         texts();
         files();
         panelFiles();
+        dash();
+        ranks();
+        teams();
+        nicks();
+        prefixes();
+        sidebars();
         guides();
         engine();
         boards();
@@ -350,6 +356,318 @@ public final class ModulesTest {
     }
 
     /** The guide and the example must really reach the browser: the panel only sends the types it knows. */
+    /** The step "dash": only the player's own Dash account decides, never the operator flag or the module. */
+    private static void dash() throws Exception {
+        Map<String, java.util.Set<String>> rights = new HashMap<>(Map.of("mia", new java.util.HashSet<>(List.of("dash.web.backups.create"))));
+        List<String> audit = new ArrayList<>();
+        dash.feature.FeatureHost host = (dash.feature.FeatureHost) java.lang.reflect.Proxy.newProxyInstance(ModulesTest.class.getClassLoader(), new Class<?>[]{dash.feature.FeatureHost.class}, (p, m, a) -> {
+            if (m.getName().equals("hasPermission")) {
+                return rights.getOrDefault(a[0], java.util.Set.of()).contains(a[1]);
+            }
+            if (m.getName().equals("audit")) {
+                audit.add(a[0] + " " + a[2]);
+            }
+            return m.getReturnType() == boolean.class ? (Object) false : null;
+        });
+        World w = new World();
+        Installed m = w.on("commands");
+        m.settings.put("commands", ModuleDef.clean(m.def.settings.get(0), List.of(values("name", "save", "dash", "backup"), values("name", "news", "dash", "announce", "text", List.of("sent")),
+                values("name", "plain", "text", List.of("hi {player.name}")))));
+        w.engine.configure(m, m.settings, m.texts, m.access);
+        w.server.take();
+        dash.cmd.PanelBridge.install(host, (name, uuid) -> name.equals("Alex") ? "mia" : "");
+        try {
+            same("Alex / dash backup now", w.run(m, w.alex, "save"), "a right of the Dash account is enough");
+            check(w.run(m, w.boss, "save").startsWith("Boss< This needs a Dash account"), "an operator without a Dash account gets nothing");
+            String no = w.run(m, w.alex, "news Hello all");
+            check(no.startsWith("Alex< Your Dash account may not") && !no.contains("sent"), "a missing right stops the command: " + no);
+            check(audit.contains("ACCESS_DENIED mia"), "a refusal is in the audit log");
+            rights.get("mia").add("dash.web.chat.send");
+            same("Alex / dash announce Hello {all}\nAlex< sent", w.run(m, w.alex, "news Hello {all}"), "what was typed is handed on");
+            same("Alex< hi Alex", w.run(m, w.alex, "plain"), "commands without Dash stay as they were");
+            w.engine.state(m, State.TEST, List.of("Alex"));
+            w.server.take();
+            check(!w.run(m, w.alex, "save").contains("/ dash"), "a test does nothing in Dash");
+            Installed joins = w.on(w.engine.install(ModuleDef.parse(module("\"events\":[{\"on\":\"join\",\"do\":[{\"dash\":\"backup\"}]}]")), false));
+            w.engine.event("join", w.alex, values());
+            check(!w.server.take().contains("/ dash"), "a module cannot use the account of a player who did nothing");
+            refused(() -> ModuleDef.parse(module("\"commands\":[{\"name\":\"x\",\"do\":[{\"dash\":\"register me\"}]}]")), "register");
+        } finally {
+            dash.cmd.PanelBridge.uninstall(host);
+        }
+    }
+
+    private static ModuleRanks.Rank rank(String id, String parent, String... rights) {
+        List<Object> r = new ArrayList<>();
+        for (String x : rights) {
+            String[] p = x.split("@");
+            r.add(values("node", p[0].replaceFirst("^-", ""), "allow", !x.startsWith("-"), "world", p.length > 1 ? p[1] : ""));
+        }
+        return ModuleRanks.rank(values("id", id, "name", id.toUpperCase(java.util.Locale.ROOT), "prefix", "&6[" + id + "] ", "suffix", "", "parents", parent.isEmpty() ? List.of() : List.of(parent), "rights", r));
+    }
+
+    /** Ranks: who decides about a right, times, worlds, commands, saving and the file of LuckPerms. */
+    private static void nicks() throws Exception {
+        World w = new World();
+        Installed m = w.on("nick");
+        Installed tpa = w.on("tpa");
+        UUID mia = w.server.join("Mia", false);
+        String none = w.run(m, mia, "nick Fox");
+        check(!none.contains("nick {"), "players without the right cannot take a name");
+        has(w.run(m, w.boss, "nick Ad"), "3 to 16", "too short");
+        has(w.run(m, w.boss, "nick TheAdmin"), "not allowed", "a forbidden word");
+        has(w.run(m, w.boss, "nick alex"), "belongs to another", "the name of a player");
+        has(w.run(m, w.boss, "nick &dFoxy"), "Boss! nick {name=Foxy, shown=Foxy}", "/nick");
+        has(w.run(tpa, mia, "tpa foxy"), "wants to teleport to you", "commands find the other name");
+        String sent = w.run(tpa, w.boss, "tpa Mia");
+        check(sent.contains("Mia") && sent.contains("Foxy wants to teleport") && !sent.contains("Boss wants"), "texts show the other name: " + sent);
+        has(w.run(tpa, w.boss, "tpa Alex"), "wants to teleport", "to an operator");
+        same("[Foxy]", w.engine.complete("tpa", "tpa", mia, List.of("Fo")).toString(), "suggestions show the other name");
+        same("[]", w.engine.complete("tpa", "tpa", mia, List.of("Bo")).toString(), "and not the real one");
+        same("[Boss]", w.engine.complete("tpa", "tpa", w.boss, List.of("Bo")).toString(), "but the team sees it");
+        has(w.run(m, w.boss, "realname foxy"), "Foxy is Boss", "/realname");
+        has(w.pass(m, 1.5), "Boss! nametag", "the colour above the head");
+        Map<String, Object> chat = values("message", "hi");
+        w.engine.event("chat", w.boss, chat);
+        has(ModuleText.strip(String.valueOf(chat.get("format"))), "<Foxy> hi", "the chat");
+        Map<String, Object> death = values("text", "Boss was slain by Zombie");
+        w.engine.event("death", w.boss, death);
+        same("Foxy was slain by Zombie", death.get("message"), "deaths");
+        w.engine.event("quit", w.boss, values());
+        same("", ModuleExpr.text(w.engine.view(w.boss).get("nickname")), "gone after leaving");
+        has(w.event(m, "join", w.boss, values("first", false)), "Boss! nick {name=Foxy", "back after joining");
+        has(w.run(m, w.boss, "nick off"), "Boss! nick {reset=}", "/nick off");
+        check(w.run(m, w.boss, "nick random").contains("nick {name="), "/nick random");
+
+        // skins
+        w.engine.skins.web = address -> address.contains("/minecraft/notch") ? "{\"id\":\"069a79f444e94726a5befca90e38aaf5\",\"name\":\"Notch\"}"
+                : address.contains("069a79f4") ? "{\"properties\":[{\"name\":\"textures\",\"value\":\"VALUE\",\"signature\":\"SIGN\"}]}" : null;
+        String skin = w.run(m, w.boss, "skin Notch");
+        for (int i = 0; i < 20 && !skin.contains("skin {"); i++) {
+            Thread.sleep(20);
+            skin += w.pass(m, 0.5);
+        }
+        has(skin, "Boss! skin {signature=SIGN, value=VALUE}", "/skin");
+        w.now += 6000;
+        String no = w.run(m, w.boss, "skin Nobody99");
+        for (int i = 0; i < 20 && !no.contains("no Minecraft"); i++) {
+            Thread.sleep(20);
+            no += w.pass(m, 0.5);
+        }
+        has(no, "no Minecraft account", "an unknown account");
+        w.now += 6000;
+        has(w.run(m, w.boss, "skin off"), "Boss! skin {reset=}", "/skin off");
+        w.engine.stop();
+    }
+
+    private static void prefixes() throws Exception {
+        World w = new World();
+        w.engine.panelRole = (name, id) -> name.equals("Alex") ? "HEAD_ADMIN" : "";
+        Installed chat = w.on("chat");
+        chat.settings.put("groups", new ArrayList<Object>(List.of(values("from", "role", "group", "head admin", "prefix", "&4[Boss] "), values("from", "rank", "group", "VIP", "prefix", "&6[V] "))));
+        same("§4[Boss] ", ModuleExpr.text(w.engine.view(w.alex).get("prefix")), "a role in Dash");
+        same("§c[Team] ", ModuleExpr.text(w.engine.view(w.boss).get("prefix")), "the team");
+        has(w.pass(chat, 1.5), "Alex! nametag", "also above the head");
+        ModuleRanks r = w.engine.ranks;
+        r.save(new ModuleRanks.Rank("player", "Player", "&7", "", List.of(), List.of()));
+        r.save(new ModuleRanks.Rank("vip", "VIP", "&eReal ", "&e*", List.of("player"), List.of()));
+        r.order(List.of("vip", "player"));
+        w.on("ranks");
+        w.on("teams");
+        Installed nick = w.on("nick");
+        w.pass(chat, 1);
+        r.give(w.boss, "Boss", "vip", 0);
+        same("§6[V] ", ModuleExpr.text(w.engine.view(w.boss).get("prefix")), "a rank");
+        w.run(w.engine.get("teams"), w.boss, "teams create Foxes");
+        w.run(nick, w.boss, "nick Foxy");
+        for (String key : List.of("prefix", "suffix", "rank", "teamtag", "team")) {
+            String shown = ModuleExpr.text(w.engine.view(w.boss).get(key));
+            same(Map.of("prefix", "§7", "rank", "Player").getOrDefault(key, ""), shown, "another name hides the real " + key);
+        }
+        same(1.0, w.engine.view(w.boss).get("rankplace"), "and the place in the player list");
+        Map<String, Object> said = values("message", "hi");
+        w.engine.event("chat", w.boss, said);
+        String line = ModuleText.strip(String.valueOf(said.get("format")));
+        check(line.contains("Foxy") && !line.contains("[V]") && !line.contains("Real") && !line.contains("Boss") && !line.contains("FOXE"), "the chat gives nothing away: " + line);
+        w.engine.state(w.engine.get("ranks"), State.OFF, null);
+        w.pass(chat, 1);
+        same("", ModuleExpr.text(w.engine.view(w.boss).get("rank")), "no rank while the ranks are off");
+        w.on(w.engine.get("ranks"));
+        w.pass(chat, 1);
+        w.engine.nick(w.alex, "Wolf");
+        same("§7", ModuleExpr.text(w.engine.view(w.alex).get("prefix")), "nor the role in Dash");
+        nick.settings.put("prefix", "&a[New] ");
+        same("§a[New] ", ModuleExpr.text(w.engine.view(w.alex).get("prefix")), "an own prefix for other names");
+        w.engine.nick(w.alex, null);
+        same("§4[Boss] ", ModuleExpr.text(w.engine.view(w.alex).get("prefix")), "the real one is back");
+        w.engine.stop();
+    }
+
+    private static void sidebars() throws Exception {
+        World w = new World();
+        Installed m = w.on("sidebar");
+        m.settings.put("title", "&b&lHi");
+        m.settings.put("lines", new ArrayList<Object>(List.of("&7Always", "{?player.op}&cTeam", "{?player.world == 'nowhere'}Never", "")));
+        String log = w.pass(m, 1.5);
+        has(log, "Alex! sidebar {lines=Always, , title", "a line with a condition is left out");
+        has(log, "Boss! sidebar {lines=Always, Team, , title", "or it is there");
+        w.engine.ranks.save(new ModuleRanks.Rank("player", "Player", "", "", List.of(), List.of())); // the first one is for everybody
+        w.engine.ranks.save(new ModuleRanks.Rank("vip", "VIP", "", "", List.of(), List.of()));
+        w.on("ranks");
+        w.engine.ranks.give(w.alex, "Alex", "vip", 0);
+        m.settings.put("boards", new ArrayList<Object>(List.of(values("name", "x", "worlds", List.of("nowhere"), "rank", "", "title", "X", "animation", "none", "lines", List.of("x")),
+                values("name", "v", "worlds", List.of(), "rank", "vip", "title", "&eVip", "animation", "type", "lines", List.of("v")))));
+        log = w.pass(m, 1.5);
+        has(log, "Alex! sidebar {lines=v, title", "the board of the rank");
+        check(!log.contains("Boss! sidebar {lines=v") && !log.contains("lines=x"), "only for the rank: " + log);
+        java.util.Set<String> titles = new java.util.HashSet<>();
+        for (int i = 0; i < 12; i++) {
+            java.util.regex.Matcher t = java.util.regex.Pattern.compile("Alex! sidebar \\{lines=v, title=([^}]*)}").matcher(w.pass(m, 0.25));
+            while (t.find()) {
+                titles.add(t.group(1));
+            }
+        }
+        check(titles.containsAll(List.of("V", "Vi", "Vip")), "the title moves: " + titles);
+        for (String kind : ModuleAnimation.KINDS) {
+            for (int i = 0; i < 40; i++) {
+                String plain = ModuleText.strip(ModuleAnimation.frame("§x§1§2§3§4§5§6§lAb \uD83D\uDE00", kind, i));
+                check(kind.equals("type") ? "Ab \uD83D\uDE00".startsWith(plain) && !plain.isEmpty() : plain.equals("Ab \uD83D\uDE00"), kind + " keeps the text: " + plain);
+            }
+        }
+        refused(() -> ModuleText.parse("{?player.op"), "not closed");
+        w.engine.stop();
+    }
+
+    private static void teams() throws Exception {
+        World w = new World();
+        Installed m = w.on("teams");
+        UUID mia = w.server.join("Mia", false);
+        has(w.run(m, w.alex, "teams"), "/teams create", "no team yet");
+        has(w.run(m, w.alex, "teams create !"), "3 to 20", "a bad name");
+        has(w.run(m, w.alex, "teams create Red Foxes"), "Red Foxes", "/teams create");
+        has(w.run(m, w.alex, "teams create Two"), "already in a team", "one team only");
+        has(w.run(m, mia, "teams create red foxes"), "already a team", "the same name");
+        has(w.run(m, mia, "teams join red-foxes"), "no invitation", "nobody joins without an invitation");
+        has(w.run(m, w.alex, "teams invite Mia"), "invites you", "/teams invite");
+        has(w.run(m, w.alex, "teams invite Mia"), "already has an invitation", "no spam");
+        has(w.run(m, mia, "teams join"), "Mia is now in the team", "/teams join");
+        String chat = w.run(m, mia, "tc hello");
+        check(chat.contains("Alex") && chat.contains("hello") && !chat.contains("Boss <"), "the team chat");
+        has(w.run(m, mia, "teams tag FOX"), "Only the leader", "only the leader");
+        has(w.run(m, w.alex, "teams tag fox") + w.run(m, w.alex, "teams color red"), "[FOX]", "tag and colour");
+        same("§c[FOX]§r ", ModuleExpr.text(w.engine.view(mia).get("teamtag")), "the tag as a value");
+        same("Red Foxes", ModuleExpr.text(w.engine.view(mia).get("team")), "the team as a value");
+        has(w.pass(m, 1.5), "[FOX]", "the name tag");
+        check(Boolean.TRUE.equals(attack(w, mia, w.alex)) && !Boolean.TRUE.equals(attack(w, mia, w.boss)), "members cannot hurt each other");
+        has(w.run(m, mia, "teams home"), "no home yet", "no home");
+        has(w.run(m, w.alex, "teams sethome") + w.run(m, mia, "teams home"), "Teleporting", "/teams home");
+        has(w.run(m, w.alex, "teams"), "menu", "the menu");
+        has(w.run(m, w.boss, "teams list") + w.run(m, w.boss, "teams info red foxes"), "Alex, Mia", "list and info");
+        has(w.run(m, w.alex, "teams leave"), "You are the leader", "the leader stays");
+        has(w.run(m, w.alex, "teams kick mia"), "was removed", "/teams kick");
+        same("", ModuleExpr.text(w.engine.view(mia).get("team")), "no longer in the team");
+        w.run(m, w.alex, "teams invite Mia");
+        w.run(m, mia, "teams join");
+        has(w.run(m, w.alex, "teams leader Mia") + w.run(m, w.alex, "teams leave"), "Alex left", "a new leader");
+        has(w.run(m, mia, "teams disband"), "Delete it", "asks first");
+        has(w.run(m, mia, "teams disband yes"), "no longer exists", "/teams disband");
+        same("", ModuleExpr.text(w.engine.view(mia).get("teamtag")), "the team is gone");
+    }
+
+    private static Object attack(World w, UUID who, UUID victim) {
+        Map<String, Object> v = values("player", w.engine.view(victim));
+        w.engine.event("attack", who, v);
+        return v.get("cancelled");
+    }
+
+    private static void ranks() throws Exception {
+        World w = new World();
+        ModuleRanks r = w.engine.ranks;
+        r.save(rank("player", "", "warp.use", "-fly.use", "chat.*"));
+        r.save(rank("vip", "player", "fly.use", "kit.*", "-kit.admin", "build@nether"));
+        r.save(rank("mod", "", "*", "-server.stop", "pack.all"));
+        r.order(List.of("mod", "vip", "player"));
+        same("player", r.standard(), "the first rank is the one everybody has");
+        same(null, w.engine.right(w.alex, "world", "warp.use"), "nothing counts while the module is off");
+        Installed m = w.on("ranks");
+        w.pass(m, 1);
+        same(true, w.engine.right(w.alex, "world", "Warp.Use"), "the standard rank");
+        same(false, w.engine.right(w.alex, "world", "fly.use"), "a forbidden right");
+        same(null, w.engine.right(w.alex, "world", "other"), "nobody said anything");
+        r.give(w.alex, "Alex", "VIP", 0);
+        same(true, w.engine.right(w.alex, "world", "fly.use"), "the higher rank decides");
+        same(true, w.engine.right(w.alex, "world", "kit.food.big"), "a star");
+        same(false, w.engine.right(w.alex, "world", "kit.admin"), "the exact name counts more than a star");
+        same(null, w.engine.right(w.alex, "world", "build"), "only in one world");
+        same(true, w.engine.right(w.alex, "nether", "build"), "only in one world");
+        check(r.worlds(), "some rights depend on the world");
+        List<ModuleRanks.Reason> why = r.why(w.alex, "world", "fly.use");
+        same("[vip true, player false]", why.stream().map(x -> x.rank() + " " + x.right().allow()).toList().toString(), "why");
+        r.inside(Map.of("pack.one", Map.of("pack.all", true), "pack.not", Map.of("pack.all", false)));
+        r.give(w.boss, "Boss", "mod", 0);
+        same(true, r.decide(w.boss, "world", "pack.one"), "a right inside another one");
+        same(false, r.decide(w.boss, "world", "pack.not"), "a right another one takes away");
+        same(false, r.decide(w.boss, "world", "server.stop"), "not everything");
+        same(true, r.decide(w.boss, "world", "what.ever"), "the star for everything");
+
+        // times
+        r.take(w.alex, "vip");
+        r.give(w.alex, "Alex", "vip", 60_000);
+        r.give(w.alex, "Alex", "vip", 60_000);
+        w.now += 90_000;
+        same(true, w.engine.right(w.alex, "world", "fly.use"), "more time was added");
+        w.now += 40_000;
+        same(false, w.engine.right(w.alex, "world", "fly.use"), "the time is over");
+        w.pass(m, 1);
+        check(r.people().stream().noneMatch(p -> p.id().equals(w.alex)), "what has run out is cleared away");
+
+        // the name tag and the commands
+        has(w.pass(m, 1.5) + w.run(m, w.boss, "rank Alex vip 3"), "Alex now has|Alex has the rank VIP for 3 days".split("\\|")[1], "/rank");
+        has(w.pass(m, 1.5), "Alex! nametag {order=1, prefix=[vip] , suffix=}", "the name tag");
+        same("", w.pass(m, 3), "an unchanged name tag is sent once");
+        has(w.run(m, w.boss, "rank Alex"), "vip, player", "/rank shows the ranks");
+        UUID mia = w.server.join("Mia", false);
+        r.give(mia, "Mia", "vip", 0);
+        r.save(new ModuleRanks.Person(mia, "Mia", r.person(mia, "Mia").ranks(), ModuleRanks.rights(List.of(values("node", "dash.module.ranks.rank", "allow", true)))));
+        has(w.run(m, mia, "rank Alex mod"), "below your own", "nobody can give a rank above their own");
+        has(w.run(m, mia, "rank Mia vip"), "below your own", "nor the own one");
+        has(w.run(m, w.boss, "unrank Alex vip"), "no longer has", "/unrank");
+        same("VIP", ModuleText.strip(ModuleExpr.text(w.engine.view(mia).get("rank"))), "the rank as a value");
+        has(w.event(m, "chat", mia, values("message", "hi")) + w.server.take(), "", "chat");
+
+        // other modules ask the ranks first
+        Installed fly = w.on("fly");
+        String no = w.run(fly, mia, "fly");
+        r.save(rank("vip", "player", "dash.module.fly.*"));
+        check(!no.contains("! fly") && w.run(fly, mia, "fly").contains("! fly"), "ranks decide about the commands of modules");
+
+        refused(() -> r.save(rank("player", "vip")), "build on each other");
+        refused(() -> r.save(rank("bad", "", "a*b")), "name of a right");
+        refused(() -> r.delete("player"), "Everybody");
+        r.delete("mod");
+        same(null, r.decide(w.boss, "world", "what.ever"), "a deleted rank gives nothing");
+        w.engine.stop();
+        World again = new World(w.folder);
+        same("[vip, player]", again.engine.ranks.all().stream().map(ModuleRanks.Rank::id).toList().toString(), "saved");
+        check(again.engine.personal(mia, true).get("ranks").contains("Mia") && again.engine.personal(mia, false).get("ranks") == null, "personal data can be shown and deleted");
+
+        // the file of LuckPerms
+        String id = "c06f8906-4c8a-4911-9c29-ea1dbd1aab82";
+        ModuleRanks.Imported in = again.engine.ranks.luckPerms(dash.mcp.McpJson.parseObject("""
+                {"groups":{"default":{"nodes":[{"type":"permission","key":"essentials.spawn","value":true}]},
+                 "Admin":{"nodes":[{"type":"weight","key":"weight.100","value":true},{"type":"inheritance","key":"group.default","value":true},{"type":"prefix","key":"prefix.100.&c[Admin\\\\.] ","value":true},{"type":"permission","key":"*","value":true},
+                   {"type":"permission","key":"worldedit.*","value":false,"context":{"world":"spawn"}},{"type":"permission","key":"x.y","value":true,"context":{"server":"lobby"}},{"type":"meta","key":"meta.a.b","value":true}]}},
+                 "users":{"%s":{"username":"Notch","primaryGroup":"admin","nodes":[{"type":"inheritance","key":"group.default","value":true},{"type":"inheritance","key":"group.admin","value":true,"expiry":4102444800},{"type":"permission","key":"fly","value":false}]}}}
+                """.formatted(id)));
+        same("2 1 2", in.ranks() + " " + in.people() + " " + in.skipped(), "what was taken over");
+        ModuleRanks l = again.engine.ranks;
+        same("admin", l.all().get(0).id(), "the heaviest group is the highest");
+        same("&c[Admin.] ", l.all().get(0).prefix(), "the prefix");
+        UUID notch = UUID.fromString(id);
+        same("true false false", l.decide(notch, "world", "worldedit.set") + " " + l.decide(notch, "spawn", "worldedit.set") + " " + l.decide(notch, "world", "fly"), "the rights");
+        same(4102444800000L, l.person(notch, "").ranks().get(0).until(), "until when");
+    }
+
     private static void panelFiles() throws Exception {
         // Trails needs a card for every step and a name for every event, or a module could not be shown
         String trails = dash.ops.OpsUi.asset("modules-trails.js");
@@ -575,7 +893,7 @@ public final class ModulesTest {
 
     private static void official() throws Exception {
         World w = new World();
-        same(23, w.engine.bundled().size(), "official modules");
+        same(26, w.engine.bundled().size(), "official modules");
         for (ModuleDef d : w.engine.bundled().values()) {
             check(d.texts.isEmpty() || d.languages.containsKey("de"), d.id + " has German texts");
             d.languages.forEach((l, t) -> same(new TreeSet<>(d.texts.keySet()), new TreeSet<>(t.keySet()), d.id + " " + l + " has all texts"));

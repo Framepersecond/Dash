@@ -67,7 +67,7 @@
   /** Draws a text the way the game shows it. */
   function mc(text, own) {
     var out = h('span.mod-mc-l'), color = '#FFFFFF', st = {};
-    var s = text.replace(/\{\{/g, '\u0001').replace(/\{([^{}]*)\}/g, function (m, f) { return sample(f, own); }).replace(/\u0001/g, '{');
+    var s = text.replace(/^\{\?[^}]*\}/, '').replace(/\{\{/g, '\u0001').replace(/\{([^{}]*)\}/g, function (m, f) { return sample(f, own); }).replace(/\u0001/g, '{');
     s.split(/(\[\[.*?\]\])/).forEach(function (part) {
       var link = /^\[\[(.*?)\|(.*)\]\]$/.exec(part), re = /[&§](#[0-9a-fA-F]{6}|[0-9a-fk-orA-FK-OR])/g, m, from = 0, src = link ? link[1] : part;
       function put(x) {
@@ -221,6 +221,14 @@
     field.before(sel);
   }
   var worldNames = (root.querySelector('[data-worlds]') || { dataset: {} }).dataset.worlds; worldNames = worldNames ? JSON.parse(worldNames) : [];
+  var groupNames = (root.querySelector('[data-groups]') || { dataset: {} }).dataset.groups; groupNames = groupNames ? JSON.parse(groupNames) : {};
+  /** A role of Dash or a rank, offered while typing; which ones depends on the choice in the same row. */
+  function group(field) {
+    if (field.__group) return; field.__group = true;
+    var row = field.closest('.mod-rowbox'), from = row && row.querySelector('[data-col=from]'), list = h('datalist', { id: 'mod-g' + Math.random().toString(36).slice(2) });
+    function fill() { clear(list); (groupNames[from ? from.value : 'rank'] || []).forEach(function (n) { list.append(h('option', { value: n })); }); }
+    field.after(list); field.setAttribute('list', list.id); field.setAttribute('autocomplete', 'off'); fill(); if (from) from.addEventListener('change', fill);
+  }
   function worlds(field) {
     if (field.__worlds || !worldNames.length) return; field.__worlds = true;
     var on = field.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean), box = h('div.mod-cats', { 'data-i18n-skip': true, translate: 'no' });
@@ -239,7 +247,7 @@
     all('[data-pick]', from).forEach(function (f) {
       if (f.closest('template')) return;
       var kind = f.getAttribute('data-pick');
-      if (kind === 'items' || kind === 'item') items(f, kind === 'item'); else if (kind === 'sound') sound(f); else if (kind === 'worlds') worlds(f); else if (kind === 'rich') rich(f, { values: own(f) });
+      if (kind === 'items' || kind === 'item') items(f, kind === 'item'); else if (kind === 'sound') sound(f); else if (kind === 'worlds') worlds(f); else if (kind === 'group') group(f); else if (kind === 'rich') rich(f, { values: own(f) });
     });
     selects(from);
   }
@@ -248,7 +256,7 @@
 
   /** For the block builder in modules-blocks.js. */
   root.__tools = { t: t, h: h, ico: ico, all: all, toast: toast, clear: clear, iconButton: iconButton, button: button, selects: selects, dialog: dialog, mc: mc, rich: rich, picture: picture, pretty: pretty, pickItem: pickItem, readItem: readItem, items: items,
-    SOUNDS: SOUNDS, VALUES: VALUES, worlds: worldNames };
+    SOUNDS: SOUNDS, VALUES: VALUES, worlds: worldNames, groups: groupNames, insert: insert, COLORS: COLORS };
 
   // ================================================================== the builder
   var stage = root.querySelector('[data-mod-builder]');
@@ -347,6 +355,8 @@
     burn: { g: 'player', icon: 'local_fire_department', label: t('Set on fire'), fields: [['seconds', 'number', t('Seconds'), 3], WHOM], to: function (s, x) { x.add({ burn: String(num(s.seconds, 0, 600)) }); } },
     respawnpoint: { g: 'player', per: 1, icon: 'bed', label: t('Set the respawn point here'), to: function (s, x) { x.put({ respawnpoint: 'player.place' }); } },
     perform: { g: 'player', per: 1, icon: 'keyboard_command_key', label: t('The player runs a command'), fields: [['command', 'command', t('Command'), 'spawn']], to: function (s, x) { var line = String(s.command).trim().replace(/^\/+/, ''); if (line) x.put({ perform: line }); } },
+    rank: { g: 'player', per: 1, icon: 'military_tech', label: t('Give a rank'), fields: [['rank', 'line', t('Rank'), 'vip'], ['days', 'number', t('For how many days (0 is for ever)'), 0]], note: t('Ranks are made on the page of the module Ranks.'), to: function (s, x) { var o = { rank: String(s.rank).trim() || 'vip' }; if (+s.days > 0) o.days = String(num(s.days, 0, 36500)); x.put(o); } },
+    dash: { g: 'player', per: 1, icon: 'dashboard', label: t('Do something in Dash'), fields: [['what', 'choice', t('What'), 'maintenance', [['maintenance', t('Maintenance mode on or off')], ['restart', t('Restart the server')], ['restart cancel', t('Cancel the restart')], ['backup', t('Make a backup')], ['announce', t('Send an announcement')], ['switch', t('Use a switch')], ['kick', t('Kick a player')], ['ticket', t('Write a ticket')]]], ['details', 'line', t('Details'), '']], note: t('Works only for players whose own Dash account may do it.'), to: function (s, x) { x.put({ dash: (s.what + ' ' + String(s.details || '').trim()).trim() }); } },
     kick: { g: 'player', per: 1, icon: 'logout', label: t('Kick from the server'), fields: [['text', 'richline', t('Reason'), '&cSee you soon!']], to: function (s, x) { x.put({ kick: s.text }); } },
     give: { g: 'items', icon: 'redeem', label: t('Give items'), fields: [['items', 'items', t('Items'), 'bread 5'], WHOM], to: function (s, x) { var l = goods(s.items); if (l) x.add({ give: l }); } },
     take: { g: 'items', per: 1, icon: 'remove_shopping_cart', label: t('Costs items'), fields: [['items', 'items', t('Items'), 'diamond 1'], ['poor', 'richline', t('Message when the player has too little. Then it stops here.'), '&cYou need more items.']], to: function (s, x) { var l = goods(s.items); if (l) x.put({ take: l, 'else': [{ tell: s.poor || '&c…' }] }); } },
@@ -633,7 +643,7 @@
     }).then(function (r) {
       if (!r.ok) throw r.message;
       try { localStorage.removeItem(KEY); } catch (e) { /* private window */ }
-      dirty = false; location.href = url + '?msg=' + encodeURIComponent(r.message);
+      dirty = false; location.href = (window.dashBasePath || '') + url + '?msg=' + encodeURIComponent(r.message);
     }).catch(function (m) { all('.mod-send button').forEach(function (b) { b.disabled = false; }); toast(typeof m === 'string' ? m : t('That did not work. Please try again.')); });
   }
 
@@ -641,7 +651,7 @@
   function blocks() {
     var m = compile(); if (!m.name) m.name = t('My module'); if (!m.about) m.about = m.name; if (edited) m.id = stage.dataset.id;
     try { sessionStorage.setItem('dash-studio-open', JSON.stringify({ module: m, id: edited ? stage.dataset.id : '' })); } catch (e) { return; }
-    dirty = false; location.href = '/modules/blocks';
+    dirty = false; location.href = window.dashUrl ? window.dashUrl('/modules/blocks') : '/modules/blocks';
   }
   var tester = h('input', { value: stage.dataset.user, autocomplete: 'off', 'data-i18n-skip': true });
   function draw() {

@@ -36,9 +36,9 @@ public final class RestoreCheck {
     private static final int MAX_ENTRIES = 500_000;
     private static final long ESSENTIAL_BUDGET = 128L << 20;
     private static final long ESSENTIAL_FILE = 8L << 20;
-    private static final Pattern ESSENTIAL = Pattern.compile("(server\\.properties|bukkit\\.yml|spigot\\.yml|paper\\.yml|ops\\.json|whitelist\\.json|banned-[a-z-]+\\.json"
+    private static final Pattern ESSENTIAL = Pattern.compile("(server\\.properties|pumpkin\\.toml|bukkit\\.yml|spigot\\.yml|paper\\.yml|ops\\.json|whitelist\\.json|banned-[a-z-]+\\.json"
             + "|[^/]+/level\\.dat|config/[^/]+(/[^/]+)*\\.(yml|yaml|json|properties|toml)|plugins/[^/]+/config\\.ya?ml)");
-    private static final Pattern REGION = Pattern.compile("([^/]+)/(?:.+/)?region/r\\.-?\\d+\\.-?\\d+\\.mc[ar]");
+    private static final Pattern REGION = Pattern.compile("([^/]+)/(?:.+/)?region/r\\.-?\\d+\\.-?\\d+\\.(?:mc[ar]|pump)");
 
     private RestoreCheck() {
     }
@@ -129,7 +129,15 @@ public final class RestoreCheck {
         // server.properties and the level name
         String level = "world";
         Path props = workDir.resolve("server.properties");
-        if (extracted.contains("server.properties")) {
+        if (extracted.contains("pumpkin.toml")) {
+            try {
+                dash.pumpkin.PumpkinToml config = dash.pumpkin.PumpkinToml.read(workDir.resolve("pumpkin.toml"));
+                level = config.get("", "default_level_name", "world");
+                steps.add(new Step("pumpkin.toml", true, "level-name=" + clip(level)));
+            } catch (IOException | RuntimeException ex) {
+                steps.add(new Step("pumpkin.toml", false, "Cannot be parsed: " + clip(ex.getMessage())));
+            }
+        } else if (extracted.contains("server.properties")) {
             try (InputStream in = Files.newInputStream(props)) {
                 Properties p = new Properties();
                 p.load(in);
@@ -166,7 +174,7 @@ public final class RestoreCheck {
         List<String> bad = new ArrayList<>();
         for (String name : new java.util.TreeSet<>(extracted)) {
             String lower = name.toLowerCase(java.util.Locale.ROOT);
-            if (name.equals("server.properties") || lower.endsWith("level.dat")) {
+            if (name.equals("server.properties") || name.equals("pumpkin.toml") || lower.endsWith("level.dat")) {
                 continue;
             }
             try {

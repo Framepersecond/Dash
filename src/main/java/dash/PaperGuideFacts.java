@@ -8,7 +8,7 @@ final class PaperGuideFacts implements GuideFacts {
     @Override
     public Boolean whitelistEnforced() {
         try {
-            return Bukkit.hasWhitelist();
+            return ServerActions.whitelistOn();
         } catch (RuntimeException ex) {
             return null;
         }
@@ -27,23 +27,30 @@ final class PaperGuideFacts implements GuideFacts {
             return "";
         }
         String script = Compat.restartScript();
-        return dash.restart.RestartMode.detect(self.getConfig().getString("bridge.restart_url", ""), script, Bukkit.getWorldContainer());
+        return dash.restart.RestartMode.detect(self.getConfig().getString("bridge.restart_url", ""), script, dash.Compat.serverRoot());
     }
 
     @Override
     public void whitelist(boolean on) {
         Dash self = Dash.getInstance();
         if (Bukkit.isPrimaryThread()) {
-            Bukkit.setWhitelist(on);
+            switchWhitelist(on);
         } else {
             try {
                 Bukkit.getScheduler().callSyncMethod(self, () -> {
-                    Bukkit.setWhitelist(on);
+                    switchWhitelist(on);
                     return null;
                 }).get(10, java.util.concurrent.TimeUnit.SECONDS);
             } catch (Exception ex) {
                 throw new IllegalStateException("The whitelist could not be switched", ex);
             }
+        }
+    }
+
+    private static void switchWhitelist(boolean on) {
+        String problem = ServerActions.whitelist(on);
+        if (problem != null) {
+            throw new IllegalStateException(problem);
         }
     }
 

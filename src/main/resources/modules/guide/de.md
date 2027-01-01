@@ -35,7 +35,7 @@ Der Schlüssel `"//"` kann überall einen Kommentar enthalten.
 
 `{"id": "max", "type": "number", "label": "Homes per player", "help": "...", "default": 3, "min": 1, "max": 100}`
 
-Arten: `text` (eine Zeile mit Farben und Werten), `lines` (mehrere), `number`, `toggle`, `choice` (mit `options`), `word`, `words` (einfacher Text ohne Werte), `commands` (Konsolenbefehle, nur für den Schritt `run`) und `table` (Zeilen, mit `columns`). `webhook` ist die geheime Adresse eines Discord-Kanals, nur für den Schritt `discord`. Mit `"pick": "items"` (oder `item`, `sound`, `worlds`) wählen Admins aus Bildern oder Namen aus, statt zu tippen.
+Arten: `text` (eine Zeile mit Farben und Werten), `lines` (mehrere), `number`, `toggle`, `choice` (mit `options` und `names`), `word`, `words` (einfacher Text ohne Werte), `commands` (Konsolenbefehle, nur für den Schritt `run`) und `table` (Zeilen, mit `columns`). `webhook` ist die geheime Adresse eines Discord-Kanals, nur für den Schritt `discord`. Mit `"pick": "items"` (oder `item`, `sound`, `worlds`, `group`) wählen Admins aus Bildern oder Namen aus, statt zu tippen.
 
 ## Befehle, Ereignisse und Zeitgeber
 
@@ -108,8 +108,13 @@ Jeder Schritt kann `"when": "formula"` haben. Schritte für Spieler wirken auf d
 | `{"sound": "entity.player.levelup", "volume": "1", "pitch": "1"}` | Ton. |
 | `{"bossbar": "text", "color": "red", "progress": "50"}`, `{"bossbar": false}` | Leiste oben. |
 | `{"particle": "heart", "at": "player.place", "count": "10", "spread": "0.5", "motion": "0"}` | Partikel. |
-| `{"sidebar": "title", "lines": "settings.lines"}`, `{"sidebar": false}` | Anzeigetafel rechts. |
+| `{"sidebar": "title", "lines": "settings.lines", "animation": "wave"}`, `{"sidebar": false}` | Anzeigetafel rechts. Der Titel kann sich bewegen: `wave`, `rainbow`, `blink` oder `type`. |
 | `{"tablist": "text above", "footer": "text below"}`, `{"tabname": "text"}` | Spielerliste. |
+| `{"nametag": "&6[VIP] ", "suffix": "text", "order": "10"}`, `{"nametag": false}` | Text um den Namen, über dem Kopf und in der Spielerliste. Ein kleinerer Wert bei `order` steht weiter oben in der Liste. |
+| `{"nick": "&dFoxy"}`, `{"nick": false}` | Zeigt den Spieler anderen mit einem anderen Namen. |
+| `{"skin": "Notch", "else": [...]}`, `{"skin": false}` | Skin eines Minecraft-Kontos oder ein eigener mit `value` und `signature`. Gibt es das Konto nicht, läuft `else`. |
+| `{"rank": "vip", "days": "30"}`, `{"unrank": "vip"}` | Gibt oder nimmt einen Rang des Moduls **Ranks**. Ein Spieler kann nur Ränge unter seinem eigenen geben. |
+| `{"dash": "maintenance on"}` | Etwas in Dash: `maintenance`, `restart`, `backup`, `announce`, `switch`, `kick` oder `ticket`. Der Spieler braucht ein verknüpftes Dash-Konto, das es darf. |
 | `{"open": "workbench"}` | Auch `enderchest` und `trash`. |
 | `{"menu": "title", "items": [{"item": "'diamond'", "name": "text", "lore": "text", "do": [...]}]}` | Ein Menü zum Anklicken. Ein Knopf kann auch `"each": "row", "in": "settings.goods"` haben (ein Knopf pro Eintrag), `"slot": "5"`, `"when"` und `"close": true`. `click` ist left, right oder shift. |
 | `{"earn": "100"}`, `{"charge": "50", "else": [...]}` | Geld. Reicht es nicht, läuft `else`, und danach ist Schluss. |
@@ -128,19 +133,19 @@ Jeder Schritt kann `"when": "formula"` haben. Schritte für Spieler wirken auf d
 
 ## Texte und Formeln
 
-Texte können Farben (`&a`, `&#ff8800`), Werte (`{player.name}`) und Links enthalten: `[[Click me|/spawn]]`. Schreibe `{{` für eine geschweifte Klammer. Was Spieler tippen, wird immer als einfacher Text eingefügt.
+Texte können Farben (`&a`, `&#ff8800`), Werte (`{player.name}`) und Links enthalten: `[[Click me|/spawn]]`. Schreib `{{` für eine geschweifte Klammer. Was Spieler eingeben, wird immer als einfacher Text eingefügt. Ein Text oder eine Zeile, die mit `{?player.op}` beginnt, ist nur da, solange diese Formel wahr ist.
 
 Formeln kennen `+ - * / %`, `== != < <= > >=`, `&& || !`, `a ? b : c`, `'text'`, `[lists]`, `a.b` und `a[b]`.
 
 | Name | Enthält |
 | --- | --- |
-| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills` |
+| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills rank rankid ranks rankplace prefix suffix role team teamtag nick nickname realname` |
 | `settings`, `texts` | Deine Einstellungen und Texte. |
 | `data.player`, `data.server`, `data.all` | Gespeicherte Werte: des Spielers, des Servers und von allen (Zeilen mit `id`, `name` und `data`). |
 | `session.player`, `session.server` | Werte, bis der Spieler geht oder das Modul stoppt. |
 | `server` | `online max tps world worlds time night weather bank` |
 
-Funktionen: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command`
+Funktionen: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command known ranks hasrank mayrank`
 
 Zahlen und Texte: `ceil sqrt power sin cos sum average commas short bar times title isnumber`. Listen: `range reverse shuffle unique without find part map luck`. Orte: `offset ahead center area around inside block biome surface mobs near`. Gegenstände: `carries`.
 

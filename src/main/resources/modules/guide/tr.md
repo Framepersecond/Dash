@@ -35,7 +35,7 @@ Dosyayı kendin yazmak zorunda değilsin: **gelişmiş oluşturucu** her modül�
 
 `{"id": "max", "type": "number", "label": "Homes per player", "help": "...", "default": 3, "min": 1, "max": 100}`
 
-Türler: `text` (renk ve değer içeren tek satır), `lines` (birden çok satır), `number`, `toggle`, `choice` (`options` ile), `word`, `words` (değer içermeyen düz metin), `commands` (konsol komutları, yalnızca `run` adımı için) ve `table` (satırlar, `columns` ile). `webhook`, bir Discord kanalının gizli adresidir, yalnızca `discord` adımı içindir. `"pick": "items"` (veya `item`, `sound`, `worlds`), yöneticilerin yazmak yerine resimlerden veya adlardan seçmesini sağlar.
+Türler: `text` (renkli ve değerli tek satır), `lines` (birkaç satır), `number`, `toggle`, `choice` (`options` ve `names` ile), `word`, `words` (değersiz düz metin), `commands` (konsol komutları, yalnızca `run` adımı için) ve `table` (tablo satırları, `columns` ile). `webhook` bir Discord kanalının gizli adresidir, yalnızca `discord` adımı için. `"pick": "items"` (veya `item`, `sound`, `worlds`, `group`) yöneticilerin yazmak yerine resimlerden veya adlardan seçmesini sağlar.
 
 ## Komutlar, olaylar ve zamanlayıcılar
 
@@ -108,8 +108,13 @@ Her adımda `"when": "formula"` olabilir. Oyuncu adımları, onları başlatan o
 | `{"sound": "entity.player.levelup", "volume": "1", "pitch": "1"}` | Ses. |
 | `{"bossbar": "text", "color": "red", "progress": "50"}`, `{"bossbar": false}` | Üstteki çubuk. |
 | `{"particle": "heart", "at": "player.place", "count": "10", "spread": "0.5", "motion": "0"}` | Parçacıklar. |
-| `{"sidebar": "title", "lines": "settings.lines"}`, `{"sidebar": false}` | Sağdaki pano. |
+| `{"sidebar": "title", "lines": "settings.lines", "animation": "wave"}`, `{"sidebar": false}` | Sağdaki pano. Başlık hareket edebilir: `wave`, `rainbow`, `blink` veya `type`. |
 | `{"tablist": "text above", "footer": "text below"}`, `{"tabname": "text"}` | Oyuncu listesi. |
+| `{"nametag": "&6[VIP] ", "suffix": "text", "order": "10"}`, `{"nametag": false}` | Adın çevresinde, başın üstünde ve oyuncu listesinde metin. Daha düşük `order` listede daha yukarıdadır. |
+| `{"nick": "&dFoxy"}`, `{"nick": false}` | Oyuncuyu diğerlerine başka bir adla gösterir. |
+| `{"skin": "Notch", "else": [...]}`, `{"skin": false}` | Bir Minecraft hesabının görünümü veya `value` ve `signature` ile özel bir görünüm. Böyle bir hesap yoksa `else` çalışır. |
+| `{"rank": "vip", "days": "30"}`, `{"unrank": "vip"}` | **Ranks** modülünden bir rütbe verir veya alır. Bir oyuncu yalnızca kendi rütbesinin altındaki rütbeleri verebilir. |
+| `{"dash": "maintenance on"}` | Dash'te bir şey: `maintenance`, `restart`, `backup`, `announce`, `switch`, `kick` veya `ticket`. Oyuncunun buna yetkisi olan bağlı bir Dash hesabı olmalıdır. |
 | `{"open": "workbench"}` | Ayrıca `enderchest` ve `trash`. |
 | `{"menu": "title", "items": [{"item": "'diamond'", "name": "text", "lore": "text", "do": [...]}]}` | Tıklanabilir bir menü. Bir düğmede ayrıca `"each": "row", "in": "settings.goods"` (her giriş için bir düğme), `"slot": "5"`, `"when"` ve `"close": true` olabilir. `click`; left, right veya shift değeridir. |
 | `{"earn": "100"}`, `{"charge": "50", "else": [...]}` | Para. Yeterli değilse `else` çalışır ve çalıştırma biter. |
@@ -128,19 +133,19 @@ Her adımda `"when": "formula"` olabilir. Oyuncu adımları, onları başlatan o
 
 ## Metinler ve formüller
 
-Metinler renkler (`&a`, `&#ff8800`), değerler (`{player.name}`) ve bağlantılar içerebilir: `[[Click me|/spawn]]`. Süslü parantez için `{{` yaz. Oyuncuların yazdıkları her zaman düz metin olarak eklenir.
+Metinler renkler (`&a`, `&#ff8800`), değerler (`{player.name}`) ve bağlantılar içerebilir: `[[Click me|/spawn]]`. Süslü parantez için `{{` yaz. Oyuncuların yazdıkları her zaman düz metin olarak eklenir. `{?player.op}` ile başlayan bir metin veya satır yalnızca bu formül doğruyken görünür.
 
 Formüllerde `+ - * / %`, `== != < <= > >=`, `&& || !`, `a ? b : c`, `'text'`, `[lists]`, `a.b` ve `a[b]` kullanılabilir.
 
 | Ad | İçeriği |
 | --- | --- |
-| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills` |
+| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills rank rankid ranks rankplace prefix suffix role team teamtag nick nickname realname` |
 | `settings`, `texts` | Ayarların ve metinlerin. |
 | `data.player`, `data.server`, `data.all` | Kayıtlı değerler: oyuncunun, sunucunun ve herkesin (`id`, `name` ve `data` içeren satırlar). |
 | `session.player`, `session.server` | Oyuncu çıkana veya modül durana kadar geçerli değerler. |
 | `server` | `online max tps world worlds time night weather bank` |
 
-İşlevler: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command`
+İşlevler: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command known ranks hasrank mayrank`
 
 Sayılar ve metinler: `ceil sqrt power sin cos sum average commas short bar times title isnumber`. Listeler: `range reverse shuffle unique without find part map luck`. Yerler: `offset ahead center area around inside block biome surface mobs near`. Eşyalar: `carries`.
 

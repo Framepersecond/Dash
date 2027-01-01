@@ -15,13 +15,13 @@ import org.bukkit.plugin.Plugin;
 public class DiscordWebhookChatListener implements Listener {
 
     static void register(Plugin plugin) {
-        Bukkit.getPluginManager().registerEvents(Compat.PAPER ? new OnPaper() : new OnSpigot(), plugin);
+        dash.pumpkin.Pumpkin.registerChat(Compat.PAPER ? new OnPaper() : new OnSpigot(), plugin);
     }
 
     private static void send(Player player, String message) {
         DiscordWebhookManager manager = Dash.getDiscordWebhookManager();
         if (manager != null) {
-            manager.dispatch(DiscordWebhookManager.EVENT_CHAT, "[" + player.getWorld().getName() + "] <" + player.getName() + "> " + message);
+            manager.dispatch(DiscordWebhookManager.EVENT_CHAT, "[" + Worlds.name(player.getWorld()) + "] <" + player.getName() + "> " + message);
         }
     }
 

@@ -21,7 +21,7 @@ public class DashboardPage {
     private static List<OnlinePlayer> onlinePlayers() {
         List<OnlinePlayer> players = new ArrayList<>();
         for (Player p : Bukkit.getOnlinePlayers()) {
-            players.add(new OnlinePlayer(p.getName(), p.getWorld().getName()));
+            players.add(new OnlinePlayer(p.getName(), dash.Worlds.name(p.getWorld())));
         }
         return players;
     }
@@ -49,6 +49,7 @@ public class DashboardPage {
         int nether = s == null ? 0 : s.netherChunks;
         int end = s == null ? 0 : s.endChunks;
         int chunks = ow + nether + end;
+        boolean chunksKnown = !dash.pumpkin.Pumpkin.active();
         int ramPct = (int) Math.round(ramUsed * 100.0 / ramMax);
         long upSec = ManagementFactory.getRuntimeMXBean().getUptime() / 1000L;
 
@@ -113,8 +114,8 @@ public class DashboardPage {
                 .append("<div style=\"display:flex;gap:16px;flex:1\">")
                 .append("<section style=\"flex:1;background:var(--tc);color:var(--otc);border-radius:32px 32px 32px 12px;padding:18px 20px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-width:0\"><span style=\"font-size:12px;font-weight:700;letter-spacing:.6px\">MSPT</span><span style=\"font-size:36px;line-height:40px;font-weight:800;font-variation-settings:'wdth' 125;\"><m3-count data-k=\"mspt\" value=\"")
                 .append(fmt(mspt, 2)).append("\" decimals=\"1\"></m3-count></span><span style=\"font-size:12px\">ms per tick</span></section>")
-                .append("<section style=\"flex:1;background:var(--sc2);color:var(--osc2);border-radius:32px 32px 12px 32px;padding:18px 20px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-width:0\"><span style=\"font-size:12px;font-weight:700;letter-spacing:.6px\">CHUNKS</span><span style=\"font-size:36px;line-height:40px;font-weight:800;font-variation-settings:'wdth' 125\"><m3-count data-k=\"chunks\" value=\"")
-                .append(chunks).append("\"></m3-count></span><span style=\"font-size:12px\">loaded now</span></section>")
+                .append("<section style=\"flex:1;background:var(--sc2);color:var(--osc2);border-radius:32px 32px 12px 32px;padding:18px 20px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-width:0\"><span style=\"font-size:12px;font-weight:700;letter-spacing:.6px\">CHUNKS</span><span style=\"font-size:36px;line-height:40px;font-weight:800;font-variation-settings:'wdth' 125\">")
+                .append(chunksKnown ? "<m3-count data-k=\"chunks\" value=\"" + chunks + "\"></m3-count>" : "–").append("</span><span style=\"font-size:12px\">").append(chunksKnown ? "loaded now" : "not known on Pumpkin").append("</span></section>")
                 .append("</div></div>");
         html.append("</div>");
 
@@ -154,8 +155,9 @@ public class DashboardPage {
         if (online.isEmpty()) {
             html.append("<div style=\"padding:20px 8px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;color:var(--onv)\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\" style=\"font-size:32px\">group_off</span>No players online</div>");
         }
-        html.append("</div>")
-                .append("<div style=\"margin-top:auto;padding:12px 8px 0;display:flex;flex-direction:column;gap:10px\"><span style=\"font-size:12px;font-weight:600;letter-spacing:.5px;color:var(--onv)\">LOADED CHUNKS</span>")
+        html.append("</div>");
+        if (chunksKnown) {
+            html.append("<div style=\"margin-top:auto;padding:12px 8px 0;display:flex;flex-direction:column;gap:10px\"><span style=\"font-size:12px;font-weight:600;letter-spacing:.5px;color:var(--onv)\">LOADED CHUNKS</span>")
                 .append("<div style=\"display:flex;gap:3px;height:12px\">")
                 .append("<span data-bar=\"ow\" style=\"flex:").append(Math.max(ow, chunks == 0 ? 1 : 0)).append(";background:var(--ok);border-radius:6px 2px 2px 6px;transition:flex .6s cubic-bezier(.2,0,0,1)\"></span>")
                 .append("<span data-bar=\"nether\" style=\"flex:").append(Math.max(nether, chunks == 0 ? 1 : 0)).append(";background:var(--e);border-radius:2px;transition:flex .6s cubic-bezier(.2,0,0,1)\"></span>")
@@ -164,7 +166,9 @@ public class DashboardPage {
                 .append("<div><div data-k=\"ow\" style=\"font:600 16px/22px 'JetBrains Mono',monospace;color:var(--ok)\">").append(M3.num(ow)).append("</div><div style=\"font-size:12px;color:var(--onv)\">Overworld</div></div>")
                 .append("<div><div data-k=\"nether\" style=\"font:600 16px/22px 'JetBrains Mono',monospace;color:var(--e)\">").append(M3.num(nether)).append("</div><div style=\"font-size:12px;color:var(--onv)\">Nether</div></div>")
                 .append("<div><div data-k=\"end\" style=\"font:600 16px/22px 'JetBrains Mono',monospace;color:var(--t)\">").append(M3.num(end)).append("</div><div style=\"font-size:12px;color:var(--onv)\">End</div></div>")
-                .append("</div></div></section>");
+                .append("</div></div>");
+        }
+        html.append("</section>");
 
         // Server console
         if (canConsole) {

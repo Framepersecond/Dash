@@ -211,7 +211,7 @@ public class ScheduledTaskManager {
                 dash.WebActionLogger.log("SCHEDULED_BROADCAST", "task=" + task.id() + " text=" + task.payload(), "SYSTEM", "");
             }
             case TYPE_COMMAND -> {
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), task.payload());
+                dash.ServerActions.console(task.payload());
                 dash.WebActionLogger.log("SCHEDULED_COMMAND", "task=" + task.id() + " command="
                         + dash.security.ConsoleCommandPolicy.maskForLog(task.payload()), "SYSTEM", "");
             }

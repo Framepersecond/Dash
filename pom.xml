@@ -6,7 +6,7 @@
 
     <groupId>dev.frxme</groupId>
     <artifactId>dash</artifactId>
-    <version>5.4.0</version>
+    <version>5.5.0</version>
     <packaging>jar</packaging>
 
     <name>Dash</name>
@@ -29,6 +29,13 @@
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>
             <version>1.21-R0.1-SNAPSHOT</version>
+            <scope>provided</scope>
+        </dependency>
+        <!-- Paper brings this itself. Only used on Pumpkin. -->
+        <dependency>
+            <groupId>org.ow2.asm</groupId>
+            <artifactId>asm</artifactId>
+            <version>9.7.1</version>
             <scope>provided</scope>
         </dependency>
         <dependency>

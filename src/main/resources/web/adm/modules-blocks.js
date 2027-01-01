@@ -95,7 +95,7 @@
   var OPT = { 'for': t('for whom'), seconds: t('seconds'), level: t('level'), volume: t('volume'), pitch: t('pitch'), subtitle: t('small text below'), warmup: t('seconds to stand still'), warmupText: t('text before it'), movedText: t('text after moving'), who: t('for whom'), min: t('at least this far'),
     world: t('world'), footer: t('text below'), rows: t('rows'), node: t('only with the right'), as: t('counter'), 'with': t('with'), name: t('name'), forward: t('forward'), slot: t('where'), count: t('amount'), spread: t('spread'), motion: t('speed'), at: t('at'), color: t('colour'), progress: t('percent'),
     harm: t('hurts'), breaks: t('breaks blocks'), into: t('answer into'), by: t('by'), 'else': t('otherwise'), aliases: t('other names'), about: t('description'), cooldown: t('pause in seconds'), permission: t('right'), console: t('also in the console'), repeat: t('one command for each'), when: t('only if'), close: t('close the menu'),
-    lore: t('small text'), sub: t('second line'), empty: t('text when empty'), each: t('one button for each'), icon: t('picture') };
+    lore: t('small text'), sub: t('second line'), empty: t('text when empty'), each: t('one button for each'), icon: t('picture'), days: t('days'), suffix: t('text after the name'), order: t('position in the player list'), value: t('value of an own skin'), signature: t('its signature'), animation: t('movement') };
 
   step('tell', 'say', t('say {0}'), ['tell:t:l'], [FOR], { tell: '&aHello &f{player.name}&a!' });
   step('broadcast', 'say', t('say to everyone {0}'), ['broadcast:t:l'], ['node:n:right'], { broadcast: '&eHello everyone!' });
@@ -103,9 +103,10 @@
   step('actionbar', 'say', t('show above the hotbar {0}'), ['actionbar:t'], [FOR], { actionbar: '&eHello!' });
   step('sound', 'say', t('play the sound {0}'), ['sound:w:sound'], ['volume:e:num', 'pitch:e:num', FOR], { sound: 'entity.player.levelup' });
   step('bossbar', 'say', t('bar at the top {0}'), ['bossbar:t:off'], ['color:w:color', 'progress:e:num', FOR], { bossbar: '&dHello', color: 'purple', progress: '100' });
-  step('sidebar', 'say', t('board at the side {0} with the lines {1}'), ['sidebar:t:off', 'lines:e:list'], [FOR], { sidebar: '&6&lServer', lines: "['&fPlayers: ' + server.online]" });
+  step('sidebar', 'say', t('board at the side {0} with the lines {1}'), ['sidebar:t:off', 'lines:e:list'], ['animation:w:animation', FOR], { sidebar: '&6&lServer', lines: "['&fPlayers: ' + server.online]" });
   step('tablist', 'say', t('player list with the text above {0}'), ['tablist:t:l'], ['footer:t:l', FOR], { tablist: '&6&lMy server', footer: '&7Have fun!' });
   step('tabname', 'say', t('name in the player list {0}'), ['tabname:t'], [FOR], { tabname: '&a{player.name}' });
+  step('nametag', 'say', t('text before the name {0}'), ['nametag:t:off'], ['suffix:t', 'order:e:num', FOR], { nametag: '&6[VIP] ' });
   step('message', 'say', t('change the message to {0}'), ['message:t'], [], { message: '&a+ &f{player.name}' });
   step('format', 'say', t('chat looks like {0}'), ['format:t'], [], { format: '&7{player.name} &8» &f{message}' });
   step('fail', 'say', t('say {0} and stop'), ['fail:t:l'], [FOR], { fail: '&cThis does not work here.' });
@@ -132,6 +133,11 @@
   step('mode', 'pl', t('game mode {0}'), ['mode:w:mode'], [FOR], { mode: 'adventure' });
   step('respawnpoint', 'pl', t('set the respawn point to {0}'), ['respawnpoint:e:place'], [FOR], { respawnpoint: 'player.place' });
   step('perform', 'pl', t('the player runs the command {0}'), ['perform:t:cmd'], [FOR], { perform: 'spawn' });
+  step('nick', 'pl', t('appear with the name {0}'), ['nick:t:off'], [FOR], { nick: '&dFoxy' });
+  step('skin', 'pl', t('appear with the skin of {0}'), ['skin:t:off', 'else:d'], ['value:e', 'signature:e', FOR], { skin: 'Notch', 'else': [{ tell: '&cThere is no such account.' }] });
+  step('rank', 'pl', t('give the rank {0}'), ['rank:t'], ['days:e:num', FOR], { rank: 'vip' });
+  step('unrank', 'pl', t('take away the rank {0}'), ['unrank:t'], [FOR], { unrank: 'vip' });
+  step('dash', 'pl', t('do in Dash {0}'), ['dash:t'], [], { dash: 'maintenance toggle' });
   step('kick', 'pl', t('kick with the text {0}'), ['kick:t:l'], [FOR], { kick: '&cSee you soon!' });
 
   step('give', 'ec', t('give {0}'), ['give:i'], [FOR], { give: "'bread 5'" });
@@ -198,7 +204,7 @@
   /* label, category, hints of the values, y: answers yes or no */
   var F = {
     online: [t('all players online'), 'va', []], player: [t('player with the name {0}'), 'va', ['str']], can: [t('{0} has the right {1}'), 'va', ['player', 'right'], 'y'], carries: [t('how many {1} has {0}'), 'va', ['player', 'item']], inventory: [t('all items of {0}'), 'va', ['player']],
-    money: [t('money of {0}'), 'va', ['player']], price: [t('{0} as money'), 'va', ['num']], richest: [t('the {0} richest players'), 'va', ['num']], command: [t('may players use the command {0}'), 'va', ['str'], 'y'], block: [t('block at {0}'), 'va', ['place']], biome: [t('biome at {0}'), 'va', ['place']], surface: [t('ground at {0}'), 'va', ['place']],
+    money: [t('money of {0}'), 'va', ['player']], price: [t('{0} as money'), 'va', ['num']], ranks: [t('all ranks'), 'va', []], hasrank: [t('{0} has the rank {1}'), 'va', ['player', 'text']], mayrank: [t('{0} may give the rank {1}'), 'va', ['player', 'text']], richest: [t('the {0} richest players'), 'va', ['num']], command: [t('may players use the command {0}'), 'va', ['str'], 'y'], block: [t('block at {0}'), 'va', ['place']], biome: [t('biome at {0}'), 'va', ['place']], surface: [t('ground at {0}'), 'va', ['place']],
     mobs: [t('creatures at {0} up to {1} blocks'), 'va', ['place', 'num', 'mob']], near: [t('players at {0} up to {1} blocks'), 'va', ['place', 'num']], now: [t('seconds since 1970'), 'va', []], date: [t('date of {0} as {1}'), 'va', ['', 'str']],
     random: [t('random number from {0} to {1}'), 'ma', ['num', 'num']], round: [t('{0} rounded to {1} digits'), 'ma', ['num', 'num']], floor: [t('{0} rounded down'), 'ma', ['num']], ceil: [t('{0} rounded up'), 'ma', ['num']], min: [t('the smaller of {0} and {1}'), 'ma', ['num', 'num']], max: [t('the larger of {0} and {1}'), 'ma', ['num', 'num']],
     abs: [t('{0} without the sign'), 'ma', ['num']], sqrt: [t('square root of {0}'), 'ma', ['num']], power: [t('{0} to the power of {1}'), 'ma', ['num', 'num']], sin: [t('sine of {0} degrees'), 'ma', ['num']], cos: [t('cosine of {0} degrees'), 'ma', ['num']], number: [t('{0} as a number'), 'ma', ['']], isnumber: [t('{0} is a number'), 'ma', [''], 'y'],
@@ -226,7 +232,7 @@
   };
 
   var WORDS = {
-    mode: ['survival', 'creative', 'adventure', 'spectator'], weather: ['clear', 'rain', 'thunder'], clock: ['day', 'noon', 'night', 'midnight', '06:00', '18:00'], color: ['pink', 'blue', 'red', 'green', 'yellow', 'purple', 'white'], open: ['workbench', 'enderchest', 'trash'], slot: ['hand', 'offhand', 'head', 'chest', 'legs', 'feet'],
+    mode: ['survival', 'creative', 'adventure', 'spectator'], weather: ['clear', 'rain', 'thunder'], clock: ['day', 'noon', 'night', 'midnight', '06:00', '18:00'], color: ['pink', 'blue', 'red', 'green', 'yellow', 'purple', 'white'], animation: ['none', 'wave', 'rainbow', 'blink', 'type'], open: ['workbench', 'enderchest', 'trash'], slot: ['hand', 'offhand', 'head', 'chest', 'legs', 'feet'],
     effect: 'speed slowness haste mining_fatigue strength instant_health instant_damage jump_boost nausea regeneration resistance fire_resistance water_breathing invisibility blindness night_vision hunger weakness poison wither health_boost absorption saturation glowing levitation luck unluck slow_falling conduit_power dolphins_grace darkness'.split(' '),
     mob: 'zombie skeleton creeper spider cave_spider enderman witch slime magma_cube blaze ghast phantom drowned husk stray pillager vindicator evoker ravager wither_skeleton piglin piglin_brute hoglin zoglin silverfish endermite guardian elder_guardian shulker vex wither warden iron_golem snow_golem villager wandering_trader cow pig sheep chicken horse donkey llama wolf cat fox rabbit bee parrot panda polar_bear turtle dolphin squid glow_squid axolotl goat frog allay camel sniffer armadillo bat cod salmon tropical_fish pufferfish armor_stand firework_rocket tnt experience_orb minecart oak_boat'.split(' '),
     particle: 'heart flame soul_fire_flame smoke large_smoke campfire_cosy_smoke cloud crit enchanted_hit happy_villager angry_villager note portal reverse_portal end_rod firework totem_of_undying dragon_breath witch enchant explosion explosion_emitter lava dripping_water dripping_lava splash bubble snowflake cherry_leaves glow electric_spark wax_on wax_off dust sculk_soul spit squid_ink'.split(' '),

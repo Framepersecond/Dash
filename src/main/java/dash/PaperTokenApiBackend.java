@@ -116,7 +116,7 @@ public final class PaperTokenApiBackend implements TokenApiBackend {
         }
         Bukkit.getScheduler().runTask(plugin, () -> {
             ConsoleLogAppender.recordCommand(command);
-            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
+            ServerActions.console(command);
         });
         return Outcome.ok("Command sent.");
     }
@@ -140,7 +140,10 @@ public final class PaperTokenApiBackend implements TokenApiBackend {
     public Outcome ban(String player, String reason, String actor) {
         return sync(() -> {
             String text = shown(reason, "Banned by an administrator");
-            Bukkit.getBanList(BanList.Type.NAME).addBan(player, text, null, "API (" + actor + ")");
+            String problem = ServerActions.ban(player, text, null, "API (" + actor + ")");
+            if (problem != null) {
+                return Outcome.failed(problem);
+            }
             Player target = Bukkit.getPlayerExact(player);
             if (target != null) {
                 Compat.kick(target, Component.text(text));
@@ -153,11 +156,11 @@ public final class PaperTokenApiBackend implements TokenApiBackend {
     @SuppressWarnings("deprecation")
     public Outcome unban(String player, String actor) {
         return sync(() -> {
-            if (!Bukkit.getBanList(BanList.Type.NAME).isBanned(player)) {
+            if (!ServerActions.isBanned(player)) {
                 return Outcome.failed("That player is not banned.");
             }
-            Bukkit.getBanList(BanList.Type.NAME).pardon(player);
-            return Outcome.ok("Player unbanned.");
+            String problem = ServerActions.pardon(player);
+            return problem == null ? Outcome.ok("Player unbanned.") : Outcome.failed(problem);
         });
     }
 
@@ -165,9 +168,8 @@ public final class PaperTokenApiBackend implements TokenApiBackend {
     @SuppressWarnings("deprecation")
     public Outcome whitelist(String player, boolean add, String actor) {
         return sync(() -> {
-            OfflinePlayer target = Bukkit.getOfflinePlayer(player);
-            target.setWhitelisted(add);
-            return Outcome.ok(add ? "Player added to the whitelist." : "Player removed from the whitelist.");
+            String problem = ServerActions.whitelist(player, add);
+            return problem != null ? Outcome.failed(problem) : Outcome.ok(add ? "Player added to the whitelist." : "Player removed from the whitelist.");
         });
     }
 
@@ -175,9 +177,9 @@ public final class PaperTokenApiBackend implements TokenApiBackend {
     public List<String> whitelistedNames() {
         List<String> names = new ArrayList<>();
         Outcome ignored = sync(() -> {
-            for (OfflinePlayer player : Bukkit.getWhitelistedPlayers()) {
-                if (player.getName() != null) {
-                    names.add(player.getName());
+            for (dash.pumpkin.Pumpkin.Named player : ServerActions.whitelisted()) {
+                if (player.name() != null) {
+                    names.add(player.name());
                 }
             }
             return Outcome.ok("");
@@ -187,7 +189,7 @@ public final class PaperTokenApiBackend implements TokenApiBackend {
 
     @Override
     public boolean whitelistEnabled() {
-        Boolean enabled = syncValue(Bukkit::hasWhitelist, false);
+        Boolean enabled = syncValue(ServerActions::whitelistOn, false);
         return enabled != null && enabled;
     }
 
@@ -320,7 +322,11 @@ public final class PaperTokenApiBackend implements TokenApiBackend {
         }
         // One line; only the section sign works as a colour code in server.properties.
         String motd = value.replaceAll("&([0-9a-fk-orA-FK-OR])", "§$1");
-        File serverProps = new File(Bukkit.getWorldContainer(), "server.properties");
+        if (dash.pumpkin.Pumpkin.active()) {
+            String problem = dash.pumpkin.Pumpkin.motd(motd);
+            return problem == null ? Outcome.ok("The message of the day was changed.") : Outcome.failed(problem);
+        }
+        File serverProps = new File(dash.Compat.serverRoot(), "server.properties");
         if (!serverProps.exists()) {
             return Outcome.failed("server.properties was not found.");
         }

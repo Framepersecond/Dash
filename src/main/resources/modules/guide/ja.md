@@ -35,7 +35,7 @@
 
 `{"id": "max", "type": "number", "label": "Homes per player", "help": "...", "default": 3, "min": 1, "max": 100}`
 
-種類: `text`（色と値を使える1行）、`lines`（複数行）、`number`、`toggle`、`choice`（`options`と併用）、`word`、`words`（値を使わない普通のテキスト）、`commands`（コンソールコマンド。ステップ`run`専用）、`table`（行。`columns`と併用）。`webhook`はDiscordチャンネルの秘密のアドレスで、ステップ`discord`専用です。`"pick": "items"`（または`item`、`sound`、`worlds`）を使うと、管理者は入力する代わりに画像や名前から選べます。
+種類: `text`（色と値を使える1行）、`lines`（複数行）、`number`、`toggle`、`choice`（`options`と`names`を指定可）、`word`、`words`（値を使わない普通のテキスト）、`commands`（コンソールコマンド。ステップ`run`専用）、`table`（行の一覧。`columns`を指定）。`webhook`はDiscordチャンネルの秘密のアドレスで、ステップ`discord`専用です。`"pick": "items"`（または`item`、`sound`、`worlds`、`group`）を使うと、管理者は入力する代わりに画像や名前から選べます。
 
 ## コマンド、イベント、タイマー
 
@@ -108,8 +108,13 @@
 | `{"sound": "entity.player.levelup", "volume": "1", "pitch": "1"}` | サウンド。 |
 | `{"bossbar": "text", "color": "red", "progress": "50"}`, `{"bossbar": false}` | 画面上部のバー。 |
 | `{"particle": "heart", "at": "player.place", "count": "10", "spread": "0.5", "motion": "0"}` | パーティクル。 |
-| `{"sidebar": "title", "lines": "settings.lines"}`, `{"sidebar": false}` | 右側のボード。 |
+| `{"sidebar": "title", "lines": "settings.lines", "animation": "wave"}`, `{"sidebar": false}` | 右側のボードです。タイトルは動かせます: `wave`、`rainbow`、`blink`、`type`。 |
 | `{"tablist": "text above", "footer": "text below"}`, `{"tabname": "text"}` | プレイヤーリスト。 |
+| `{"nametag": "&6[VIP] ", "suffix": "text", "order": "10"}`, `{"nametag": false}` | 頭の上とプレイヤーリストで、名前の前後に付くテキストです。`order`が小さいほど、リストの上に表示されます。 |
+| `{"nick": "&dFoxy"}`, `{"nick": false}` | ほかの人に、プレイヤーを別の名前で表示します。 |
+| `{"skin": "Notch", "else": [...]}`, `{"skin": false}` | Minecraftアカウントのスキン、または`value`と`signature`で指定する独自のスキンです。そのアカウントがない場合は`else`が実行されます。 |
+| `{"rank": "vip", "days": "30"}`, `{"unrank": "vip"}` | **Ranks**モジュールのランクを付けたり外したりします。プレイヤーが付けられるのは、自分より下のランクだけです。 |
+| `{"dash": "maintenance on"}` | Dashでの操作: `maintenance`、`restart`、`backup`、`announce`、`switch`、`kick`、`ticket`。プレイヤーには、その権限があるリンク済みのDashアカウントが必要です。 |
 | `{"open": "workbench"}` | `enderchest`と`trash`も使えます。 |
 | `{"menu": "title", "items": [{"item": "'diamond'", "name": "text", "lore": "text", "do": [...]}]}` | クリックできるメニューです。ボタンには`"each": "row", "in": "settings.goods"`（項目ごとに1つのボタン）、`"slot": "5"`、`"when"`、`"close": true`も指定できます。`click`はleft、right、shiftのいずれかです。 |
 | `{"earn": "100"}`, `{"charge": "50", "else": [...]}` | お金です。足りない場合は`else`が実行され、処理が終了します。 |
@@ -128,19 +133,19 @@
 
 ## テキストと式
 
-テキストには色（`&a`、`&#ff8800`）、値（`{player.name}`）、リンクを使えます: `[[Click me|/spawn]]`。波かっこは`{{`と書きます。プレイヤーの入力は常に普通のテキストとして挿入されます。
+テキストには色（`&a`、`&#ff8800`）、値（`{player.name}`）、リンク（`[[Click me|/spawn]]`）を使えます。波かっこは`{{`と書きます。プレイヤーが入力した内容は、常に普通のテキストとして挿入されます。`{?player.op}`で始まるテキストや行は、その式が正しい間だけ表示されます。
 
 式では`+ - * / %`、`== != < <= > >=`、`&& || !`、`a ? b : c`、`'text'`、`[lists]`、`a.b`、`a[b]`を使えます。
 
 | 名前 | 内容 |
 | --- | --- |
-| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills` |
+| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills rank rankid ranks rankplace prefix suffix role team teamtag nick nickname realname` |
 | `settings`, `texts` | 自分の設定とテキスト。 |
 | `data.player`, `data.server`, `data.all` | 保存された値: プレイヤー、サーバー、全員（`id`、`name`、`data`を持つ行）。 |
 | `session.player`, `session.server` | プレイヤーが退出するかモジュールが止まるまでの値。 |
 | `server` | `online max tps world worlds time night weather bank` |
 
-関数: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command`
+関数: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command known ranks hasrank mayrank`
 
 数とテキスト: `ceil sqrt power sin cos sum average commas short bar times title isnumber`。リスト: `range reverse shuffle unique without find part map luck`。場所: `offset ahead center area around inside block biome surface mobs near`。アイテム: `carries`。
 

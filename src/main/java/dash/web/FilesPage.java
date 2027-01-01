@@ -25,7 +25,7 @@ public class FilesPage {
     };
 
     private static File serverRoot() {
-        return Bukkit.getWorldContainer();
+        return dash.Compat.serverRoot();
     }
 
     /** Dash's own folder (accounts, secrets, tokens) is never shown in the file manager, not even for reading. */
@@ -71,7 +71,7 @@ public class FilesPage {
             html.append("<a href=\"").append(c[2].isEmpty() ? "/files" : "/files?path=" + url(c[2])).append("\" class=\"m3b\" style=\"height:48px;padding:0 16px;border:0;border-radius:24px;background:")
                     .append(last ? "var(--sc2)" : "transparent").append(";color:").append(last ? "var(--osc2)" : "var(--onv)")
                     .append(";font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px\"><span class=\"material-symbols-rounded\" style=\"font-size:18px\">")
-                    .append(c[1]).append("</span>").append(M3.esc(c[0])).append("</a>");
+                    .append(c[1]).append("</span><span").append(i > 0 ? " data-i18n-skip>" : ">").append(M3.esc(c[0])).append("</span></a>");
             if (!last) {
                 html.append("<span class=\"material-symbols-rounded\" style=\"color:var(--ol);font-size:18px\">chevron_right</span>");
             }
@@ -138,7 +138,7 @@ public class FilesPage {
                 .append("\" style=\"position:relative;z-index:0;display:flex;align-items:center;gap:12px;padding:10px 6px 10px 10px;border-radius:20px;background:var(--scl);cursor:pointer;transition:background .2s,border-radius .3s var(--std)\" style-hover=\"background:var(--sch);border-radius:28px\">")
                 .append("<span style=\"width:44px;height:44px;border-radius:").append(dir ? "14px" : "50%").append(";background:").append(bg).append(";color:").append(fg)
                 .append(";display:grid;place-items:center;flex:none\"><span class=\"material-symbols-rounded\" style=\"font-variation-settings:'FILL' 1\">").append(icon).append("</span></span>")
-                .append("<div style=\"flex:1;min-width:0\"><div style=\"font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis\" title=\"").append(M3.esc(name)).append("\">")
+                .append("<div style=\"flex:1;min-width:0\"><div style=\"font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis\" data-i18n-skip title=\"").append(M3.esc(name)).append("\">")
                 .append(M3.esc(name)).append("</div><div style=\"font-size:12px;line-height:16px;color:var(--onv)\">").append(M3.esc(meta)).append("</div></div>")
                 .append("<button type=\"button\" data-file-more aria-label=\"More\" aria-haspopup=\"menu\" aria-expanded=\"false\" style=\"width:48px;height:48px;border-radius:24px;border:0;background:transparent;color:var(--onv);display:grid;place-items:center;cursor:pointer;flex:none\" style-hover=\"background:var(--schh)\"><span class=\"material-symbols-rounded\" style=\"font-size:20px\">more_vert</span></button>")
                 .append("<template data-file-menu>");

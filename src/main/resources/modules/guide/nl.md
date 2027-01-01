@@ -35,7 +35,7 @@ De sleutel `"//"` kan overal een opmerking bevatten.
 
 `{"id": "max", "type": "number", "label": "Homes per player", "help": "...", "default": 3, "min": 1, "max": 100}`
 
-Soorten: `text` (één regel met kleuren en waarden), `lines` (meerdere), `number`, `toggle`, `choice` (met `options`), `word`, `words` (gewone tekst zonder waarden), `commands` (consolecommando's, alleen voor de stap `run`) en `table` (rijen, met `columns`). `webhook` is het geheime adres van een Discord-kanaal, alleen voor de stap `discord`. Met `"pick": "items"` (of `item`, `sound`, `worlds`) kiezen admins uit plaatjes of namen in plaats van te typen.
+Soorten: `text` (één regel met kleuren en waarden), `lines` (meerdere), `number`, `toggle`, `choice` (met `options` en `names`), `word`, `words` (gewone tekst zonder waarden), `commands` (consolecommando's, alleen voor de stap `run`) en `table` (rijen, met `columns`). `webhook` is het geheime adres van een Discord-kanaal, alleen voor de stap `discord`. Met `"pick": "items"` (of `item`, `sound`, `worlds`, `group`) kiezen admins uit plaatjes of namen in plaats van te typen.
 
 ## Commando's, gebeurtenissen en timers
 
@@ -108,8 +108,13 @@ Elke stap kan `"when": "formula"` hebben. Stappen voor spelers werken op de spel
 | `{"sound": "entity.player.levelup", "volume": "1", "pitch": "1"}` | Geluid. |
 | `{"bossbar": "text", "color": "red", "progress": "50"}`, `{"bossbar": false}` | Balk bovenaan. |
 | `{"particle": "heart", "at": "player.place", "count": "10", "spread": "0.5", "motion": "0"}` | Deeltjes. |
-| `{"sidebar": "title", "lines": "settings.lines"}`, `{"sidebar": false}` | Bord aan de rechterkant. |
+| `{"sidebar": "title", "lines": "settings.lines", "animation": "wave"}`, `{"sidebar": false}` | Bord aan de rechterkant. De titel kan bewegen: `wave`, `rainbow`, `blink` of `type`. |
 | `{"tablist": "text above", "footer": "text below"}`, `{"tabname": "text"}` | Spelerslijst. |
+| `{"nametag": "&6[VIP] ", "suffix": "text", "order": "10"}`, `{"nametag": false}` | Tekst rond de naam, boven het hoofd en in de spelerslijst. Een lagere `order` staat hoger in de lijst. |
+| `{"nick": "&dFoxy"}`, `{"nick": false}` | Toont de speler aan anderen met een andere naam. |
+| `{"skin": "Notch", "else": [...]}`, `{"skin": false}` | Skin van een Minecraft-account, of een eigen skin met `value` en `signature`. Bestaat het account niet, dan wordt `else` uitgevoerd. |
+| `{"rank": "vip", "days": "30"}`, `{"unrank": "vip"}` | Geeft een rang van de module **Ranks** of neemt die af. Een speler kan alleen rangen onder de eigen rang geven. |
+| `{"dash": "maintenance on"}` | Iets in Dash: `maintenance`, `restart`, `backup`, `announce`, `switch`, `kick` of `ticket`. De speler heeft een gekoppeld Dash-account nodig dat dit mag. |
 | `{"open": "workbench"}` | Ook `enderchest` en `trash`. |
 | `{"menu": "title", "items": [{"item": "'diamond'", "name": "text", "lore": "text", "do": [...]}]}` | Een menu om op te klikken. Een knop kan ook `"each": "row", "in": "settings.goods"` (één knop per item), `"slot": "5"`, `"when"` en `"close": true` hebben. `click` is left, right of shift. |
 | `{"earn": "100"}`, `{"charge": "50", "else": [...]}` | Geld. Is er niet genoeg, dan wordt `else` uitgevoerd en stopt de uitvoering. |
@@ -128,19 +133,19 @@ Elke stap kan `"when": "formula"` hebben. Stappen voor spelers werken op de spel
 
 ## Teksten en formules
 
-Teksten kunnen kleuren (`&a`, `&#ff8800`), waarden (`{player.name}`) en links bevatten: `[[Click me|/spawn]]`. Schrijf `{{` voor een accolade. Wat spelers typen wordt altijd als gewone tekst ingevoegd.
+Teksten kunnen kleuren (`&a`, `&#ff8800`), waarden (`{player.name}`) en links bevatten: `[[Click me|/spawn]]`. Schrijf `{{` voor een accolade. Wat spelers typen, wordt altijd als gewone tekst ingevoegd. Een tekst of regel die met `{?player.op}` begint, staat er alleen zolang deze formule waar is.
 
 Formules kennen `+ - * / %`, `== != < <= > >=`, `&& || !`, `a ? b : c`, `'text'`, `[lists]`, `a.b` en `a[b]`.
 
 | Naam | Bevat |
 | --- | --- |
-| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills` |
+| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills rank rankid ranks rankplace prefix suffix role team teamtag nick nickname realname` |
 | `settings`, `texts` | Je instellingen en teksten. |
 | `data.player`, `data.server`, `data.all` | Opgeslagen waarden: van de speler, van de server en van iedereen (rijen met `id`, `name` en `data`). |
 | `session.player`, `session.server` | Waarden tot de speler vertrekt of de module stopt. |
 | `server` | `online max tps world worlds time night weather bank` |
 
-Functies: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command`
+Functies: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command known ranks hasrank mayrank`
 
 Getallen en teksten: `ceil sqrt power sin cos sum average commas short bar times title isnumber`. Lijsten: `range reverse shuffle unique without find part map luck`. Plekken: `offset ahead center area around inside block biome surface mobs near`. Items: `carries`.
 

@@ -29,7 +29,7 @@ public class SetupPage {
                 + extra
                 + "<form action=\"/action\" method=\"post\" id=\"dash-setup-form\" data-m3-full style=\"display:flex;flex-direction:column;gap:20px;margin:0;position:relative\">"
                 + "<input type=\"hidden\" name=\"action\" value=\"register_code\">"
-                + AuthUi.field("Registration code", "<input type=\"text\" name=\"code\" required value=\"" + M3.esc(safeCode) + "\" autocomplete=\"one-time-code\" spellcheck=\"false\">")
+                + AuthUi.field("Registration code", "<input type=\"text\" name=\"code\" required value=\"" + M3.esc(safeCode) + "\" autocomplete=\"off\" spellcheck=\"false\">")
                 .replace("font-size:16px;outline:none", "font-size:16px;outline:none;text-align:center;text-transform:uppercase;letter-spacing:.25em;font-family:'JetBrains Mono',monospace")
                 + AuthUi.field("Username", "<input type=\"text\" name=\"username\" required minlength=\"3\" maxlength=\"32\" pattern=\"[A-Za-z0-9_-]+\" title=\"3-32 letters, numbers, underscores or hyphens\" autocomplete=\"username\" spellcheck=\"false\">")
                 + "<div style=\"display:flex;flex-direction:column;gap:6px\">"

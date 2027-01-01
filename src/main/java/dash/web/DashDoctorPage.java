@@ -27,7 +27,7 @@ public final class DashDoctorPage {
     }
 
     public static String render(String message, boolean canManageCrashes) {
-        Path root = Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
+        Path root = dash.Compat.serverRoot().toPath().toAbsolutePath().normalize();
         Crash crash = latestCrash(root);
         List<String> logLines = tail(root.resolve("logs").resolve("latest.log"), 90);
         String banner = message == null || message.isBlank() ? ""

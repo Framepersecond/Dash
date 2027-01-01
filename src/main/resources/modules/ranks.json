@@ -1,0 +1,403 @@
+{
+  "format": 1,
+  "id": "ranks",
+  "name": "Ranks",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Ranks with a prefix and rights. You click together who may do what, for ever, for some days or only in one world.",
+  "icon": "military_tech",
+  "category": "Team",
+  "settings": [
+    {
+      "id": "tag",
+      "type": "toggle",
+      "label": "Show the prefix above the head and in the player list",
+      "help": "The highest ranks also come first in the player list.",
+      "default": true
+    },
+    {
+      "id": "chat",
+      "type": "toggle",
+      "label": "Show the prefix in the chat",
+      "help": "The module Chat Format has its own look and comes first.",
+      "default": true
+    },
+    {
+      "id": "format",
+      "type": "text",
+      "label": "Appearance of a chat message",
+      "default": "{player.teamtag}{player.prefix}{player.name}{player.suffix}&7: &f{message}"
+    }
+  ],
+  "permissions": [
+    {
+      "id": "color",
+      "label": "Use colours in the chat",
+      "who": "team"
+    }
+  ],
+  "commands": [
+    {
+      "name": "rank",
+      "about": "See the ranks of a player or give one, for ever or for some days",
+      "who": "team",
+      "console": true,
+      "args": [
+        {
+          "name": "target",
+          "type": "account"
+        },
+        {
+          "name": "rank",
+          "type": "word",
+          "optional": true,
+          "suggest": "server.ranks"
+        },
+        {
+          "name": "days",
+          "type": "number",
+          "optional": true
+        }
+      ],
+      "do": [
+        {
+          "if": "!rank",
+          "then": [
+            {
+              "tell": "{texts.shows}"
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "let": "found",
+          "be": "where(ranks(), 'id', lower(rank))[0]"
+        },
+        {
+          "fail": "{texts.unknown}",
+          "when": "!found"
+        },
+        {
+          "fail": "{texts.everyone}",
+          "when": "found.standard"
+        },
+        {
+          "fail": "{texts.higher}",
+          "when": "!mayrank(player, found.id)"
+        },
+        {
+          "rank": "{found.id}",
+          "for": "target",
+          "days": "max(days, 0)"
+        },
+        {
+          "tell": "{days > 0 ? texts.timed : texts.given}"
+        },
+        {
+          "tell": "{texts.got}",
+          "for": "target",
+          "when": "target.world"
+        },
+        {
+          "sound": "entity.player.levelup",
+          "for": "target",
+          "when": "target.world"
+        }
+      ]
+    },
+    {
+      "name": "unrank",
+      "about": "Take a rank away from a player",
+      "who": "team",
+      "console": true,
+      "args": [
+        {
+          "name": "target",
+          "type": "account"
+        },
+        {
+          "name": "rank",
+          "type": "word",
+          "suggest": "target ? target.ranks : server.ranks"
+        }
+      ],
+      "do": [
+        {
+          "let": "found",
+          "be": "where(ranks(), 'id', lower(rank))[0]"
+        },
+        {
+          "fail": "{texts.unknown}",
+          "when": "!found"
+        },
+        {
+          "fail": "{texts.higher}",
+          "when": "!mayrank(player, found.id)"
+        },
+        {
+          "fail": "{texts.hasnot}",
+          "when": "!hasrank(target, found.id) || found.standard"
+        },
+        {
+          "unrank": "{found.id}",
+          "for": "target"
+        },
+        {
+          "tell": "{texts.taken}"
+        }
+      ]
+    },
+    {
+      "name": "ranks",
+      "about": "See all ranks",
+      "who": "everyone",
+      "console": true,
+      "do": [
+        {
+          "let": "list",
+          "be": "ranks()"
+        },
+        {
+          "fail": "{texts.empty}",
+          "when": "!list"
+        },
+        {
+          "tell": "{texts.title}"
+        },
+        {
+          "each": "row",
+          "in": "list",
+          "do": [
+            {
+              "tell": "&8- {row.prefix}&f{row.name}"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "on": "chat",
+      "when": "settings.chat && !event.cancelled && !event.format",
+      "do": [
+        {
+          "let": "message",
+          "be": "can(player,'color') ? color(event.message) : event.message"
+        },
+        {
+          "format": "{settings.format}"
+        }
+      ]
+    }
+  ],
+  "timers": [
+    {
+      "seconds": 1,
+      "for": "players",
+      "do": [
+        {
+          "if": "settings.tag",
+          "then": [
+            {
+              "nametag": "{player.prefix}",
+              "suffix": "{player.suffix}",
+              "order": "player.rankplace"
+            }
+          ],
+          "else": [
+            {
+              "nametag": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "shows": "&f{target.name}&7: &f{join(target.ranks)}",
+    "unknown": "&cThis rank does not exist. See /ranks.",
+    "everyone": "&cEverybody already has this rank.",
+    "higher": "&cYou can only give and take ranks below your own.",
+    "given": "&f{target.name} &7now has the rank &f{found.name}&7.",
+    "timed": "&f{target.name} &7has the rank &f{found.name} &7for &f{days} &7days.",
+    "got": "&7You now have the rank &f{found.name}&7.",
+    "hasnot": "&f{target.name} &cdoes not have this rank.",
+    "taken": "&f{target.name} &7no longer has the rank &f{found.name}&7.",
+    "empty": "&7There are no ranks yet.",
+    "title": "&6&lRanks"
+  },
+  "languages": {
+    "de": {
+      "shows": "&f{target.name}&7: &f{join(target.ranks)}",
+      "unknown": "&cDiesen Rang gibt es nicht. Siehe /ranks.",
+      "everyone": "&cDiesen Rang haben schon alle.",
+      "higher": "&cDu kannst nur Ränge unter deinem eigenen geben und wegnehmen.",
+      "given": "&f{target.name} &7hat jetzt den Rang &f{found.name}&7.",
+      "timed": "&f{target.name} &7hat den Rang &f{found.name} &7für &f{days} &7Tage.",
+      "got": "&7Du hast jetzt den Rang &f{found.name}&7.",
+      "hasnot": "&f{target.name} &chat diesen Rang nicht.",
+      "taken": "&f{target.name} &7hat den Rang &f{found.name} &7nicht mehr.",
+      "empty": "&7Es gibt noch keine Ränge.",
+      "title": "&6&lRänge"
+    },
+    "es": {
+      "shows": "&f{target.name}&7: &f{join(target.ranks)}",
+      "unknown": "&cEste rango no existe. Mira /ranks.",
+      "everyone": "&cTodos tienen ya este rango.",
+      "higher": "&cSolo puedes dar y quitar rangos por debajo del tuyo.",
+      "given": "&f{target.name} &7tiene ahora el rango &f{found.name}&7.",
+      "timed": "&f{target.name} &7tiene el rango &f{found.name} &7durante &f{days} &7días.",
+      "got": "&7Ahora tienes el rango &f{found.name}&7.",
+      "hasnot": "&f{target.name} &cno tiene este rango.",
+      "taken": "&f{target.name} &7ya no tiene el rango &f{found.name}&7.",
+      "empty": "&7Aún no hay rangos.",
+      "title": "&6&lRangos"
+    },
+    "fr": {
+      "shows": "&f{target.name}&7 : &f{join(target.ranks)}",
+      "unknown": "&cCe grade n'existe pas. Voir /ranks.",
+      "everyone": "&cTout le monde a déjà ce grade.",
+      "higher": "&cVous ne pouvez donner et retirer que des grades inférieurs au vôtre.",
+      "given": "&f{target.name} &7a maintenant le grade &f{found.name}&7.",
+      "timed": "&f{target.name} &7a le grade &f{found.name} &7pour &f{days} &7jours.",
+      "got": "&7Vous avez maintenant le grade &f{found.name}&7.",
+      "hasnot": "&f{target.name} &cn'a pas ce grade.",
+      "taken": "&f{target.name} &7n'a plus le grade &f{found.name}&7.",
+      "empty": "&7Il n'y a pas encore de grades.",
+      "title": "&6&lGrades"
+    },
+    "it": {
+      "shows": "&f{target.name}&7: &f{join(target.ranks)}",
+      "unknown": "&cQuesto rango non esiste. Vedi /ranks.",
+      "everyone": "&cTutti hanno già questo rango.",
+      "higher": "&cPuoi dare e togliere solo ranghi sotto il tuo.",
+      "given": "&f{target.name} &7ora ha il rango &f{found.name}&7.",
+      "timed": "&f{target.name} &7ha il rango &f{found.name} &7per &f{days} &7giorni.",
+      "got": "&7Ora hai il rango &f{found.name}&7.",
+      "hasnot": "&f{target.name} &cnon ha questo rango.",
+      "taken": "&f{target.name} &7non ha più il rango &f{found.name}&7.",
+      "empty": "&7Non ci sono ancora ranghi.",
+      "title": "&6&lRanghi"
+    },
+    "ja": {
+      "shows": "&f{target.name}&7: &f{join(target.ranks)}",
+      "unknown": "&cこのランクは存在しません。/ranksで確認してください。",
+      "everyone": "&cこのランクはすでに全員が持っています。",
+      "higher": "&c付けたり外したりできるのは、自分より下のランクだけです。",
+      "given": "&f{target.name}&7にランク&f{found.name}&7を付けました。",
+      "timed": "&f{target.name}&7にランク&f{found.name}&7を&f{days}&7日間付けました。",
+      "got": "&7あなたのランクは&f{found.name}&7になりました。",
+      "hasnot": "&f{target.name}&cはこのランクを持っていません。",
+      "taken": "&f{target.name}&7からランク&f{found.name}&7を外しました。",
+      "empty": "&7ランクはまだありません。",
+      "title": "&6&lランク"
+    },
+    "ko": {
+      "shows": "&f{target.name}&7: &f{join(target.ranks)}",
+      "unknown": "&c이 랭크는 존재하지 않습니다. /ranks 명령어로 확인하세요.",
+      "everyone": "&c이 랭크는 이미 모두에게 있습니다.",
+      "higher": "&c자신보다 낮은 랭크만 주거나 뺄 수 있습니다.",
+      "given": "&f{target.name}&7에게 이제 &f{found.name} &7랭크가 있습니다.",
+      "timed": "&f{target.name}&7에게 &f{days}&7일 동안 &f{found.name} &7랭크가 있습니다.",
+      "got": "&7이제 &f{found.name} &7랭크가 되었습니다.",
+      "hasnot": "&f{target.name}&c에게는 이 랭크가 없습니다.",
+      "taken": "&f{target.name}&7에게 더 이상 &f{found.name} &7랭크가 없습니다.",
+      "empty": "&7아직 랭크가 없습니다.",
+      "title": "&6&l랭크"
+    },
+    "nl": {
+      "shows": "&f{target.name}&7: &f{join(target.ranks)}",
+      "unknown": "&cDeze rang bestaat niet. Zie /ranks.",
+      "everyone": "&cIedereen heeft deze rang al.",
+      "higher": "&cJe kunt alleen rangen onder je eigen rang geven en afnemen.",
+      "given": "&f{target.name} &7heeft nu de rang &f{found.name}&7.",
+      "timed": "&f{target.name} &7heeft de rang &f{found.name} &7voor &f{days} &7dagen.",
+      "got": "&7Je hebt nu de rang &f{found.name}&7.",
+      "hasnot": "&f{target.name} &cheeft deze rang niet.",
+      "taken": "&f{target.name} &7heeft de rang &f{found.name} &7niet meer.",
+      "empty": "&7Er zijn nog geen rangen.",
+      "title": "&6&lRangen"
+    },
+    "pl": {
+      "shows": "&f{target.name}&7: &f{join(target.ranks)}",
+      "unknown": "&cTa ranga nie istnieje. Zobacz /ranks.",
+      "everyone": "&cTę rangę mają już wszyscy.",
+      "higher": "&cMożesz nadawać i odbierać tylko rangi niższe od twojej.",
+      "given": "&f{target.name} &7ma teraz rangę &f{found.name}&7.",
+      "timed": "&f{target.name} &7ma rangę &f{found.name}&7. Liczba dni: &f{days}&7.",
+      "got": "&7Masz teraz rangę &f{found.name}&7.",
+      "hasnot": "&f{target.name} &cnie ma tej rangi.",
+      "taken": "&f{target.name} &7nie ma już rangi &f{found.name}&7.",
+      "empty": "&7Nie ma jeszcze żadnych rang.",
+      "title": "&6&lRangi"
+    },
+    "pt": {
+      "shows": "&f{target.name}&7: &f{join(target.ranks)}",
+      "unknown": "&cEste cargo não existe. Veja /ranks.",
+      "everyone": "&cTodos já têm este cargo.",
+      "higher": "&cVocê só pode dar e tirar cargos abaixo do seu.",
+      "given": "&f{target.name} &7agora tem o cargo &f{found.name}&7.",
+      "timed": "&f{target.name} &7tem o cargo &f{found.name} &7por &f{days} &7dias.",
+      "got": "&7Agora você tem o cargo &f{found.name}&7.",
+      "hasnot": "&f{target.name} &cnão tem este cargo.",
+      "taken": "&f{target.name} &7não tem mais o cargo &f{found.name}&7.",
+      "empty": "&7Ainda não há cargos.",
+      "title": "&6&lCargos"
+    },
+    "ru": {
+      "shows": "&f{target.name}&7: &f{join(target.ranks)}",
+      "unknown": "&cТакого ранга нет. Смотрите /ranks.",
+      "everyone": "&cЭтот ранг уже есть у всех.",
+      "higher": "&cВы можете выдавать и забирать только ранги ниже вашего.",
+      "given": "&7Теперь у &f{target.name} &7ранг &f{found.name}",
+      "timed": "&7У &f{target.name} &7ранг &f{found.name}&7, дней: &f{days}",
+      "got": "&7Теперь у вас ранг &f{found.name}&7.",
+      "hasnot": "&f{target.name}&c: этого ранга нет.",
+      "taken": "&7У &f{target.name} &7больше нет ранга &f{found.name}",
+      "empty": "&7Рангов пока нет.",
+      "title": "&6&lРанги"
+    },
+    "tr": {
+      "shows": "&f{target.name}&7: &f{join(target.ranks)}",
+      "unknown": "&cBu rütbe yok. Bkz. /ranks.",
+      "everyone": "&cBu rütbe zaten herkeste var.",
+      "higher": "&cYalnızca kendi rütbenin altındaki rütbeleri verebilir ve alabilirsin.",
+      "given": "&f{target.name} &7artık şu rütbeye sahip: &f{found.name}&7.",
+      "timed": "&f{target.name} &7şu rütbeye sahip: &f{found.name}&7, süre: &f{days} &7gün.",
+      "got": "&7Artık şu rütbeye sahipsin: &f{found.name}&7.",
+      "hasnot": "&f{target.name} &cbu rütbeye sahip değil.",
+      "taken": "&f{target.name} &7artık şu rütbeye sahip değil: &f{found.name}&7.",
+      "empty": "&7Henüz rütbe yok.",
+      "title": "&6&lRütbeler"
+    },
+    "zh": {
+      "shows": "&f{target.name}&7：&f{join(target.ranks)}",
+      "unknown": "&c这个等级不存在。请查看 /ranks。",
+      "everyone": "&c所有人都已经有这个等级了。",
+      "higher": "&c你只能给予和移除低于自己的等级。",
+      "given": "&f{target.name} &7现在拥有等级 &f{found.name}&7。",
+      "timed": "&f{target.name} &7拥有等级 &f{found.name}&7，为期 &f{days} &7天。",
+      "got": "&7你现在拥有等级 &f{found.name}&7。",
+      "hasnot": "&f{target.name} &c没有这个等级。",
+      "taken": "&f{target.name} &7不再拥有等级 &f{found.name}&7。",
+      "empty": "&7还没有等级。",
+      "title": "&6&l等级"
+    },
+    "zh-tw": {
+      "shows": "&f{target.name}&7：&f{join(target.ranks)}",
+      "unknown": "&c這個等級不存在。請查看 /ranks。",
+      "everyone": "&c所有人都已經有這個等級了。",
+      "higher": "&c你只能給予和移除低於自己的等級。",
+      "given": "&f{target.name} &7現在擁有等級 &f{found.name}&7。",
+      "timed": "&f{target.name} &7擁有等級 &f{found.name}&7，為期 &f{days} &7天。",
+      "got": "&7你現在擁有等級 &f{found.name}&7。",
+      "hasnot": "&f{target.name} &c沒有這個等級。",
+      "taken": "&f{target.name} &7不再擁有等級 &f{found.name}&7。",
+      "empty": "&7還沒有等級。",
+      "title": "&6&l等級"
+    }
+  }
+}

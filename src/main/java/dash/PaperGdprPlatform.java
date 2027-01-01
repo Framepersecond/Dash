@@ -71,17 +71,17 @@ final class PaperGdprPlatform implements GdprPlatform, ServerListsProvider.Acces
         return onMainThread(() -> {
             List<ServerListsProvider.Entry> out = new ArrayList<>();
             if (subject.hasName()) {
-                BanEntry<?> ban = Bukkit.getBanList(BanList.Type.NAME).getBanEntry(subject.name());
+                ServerActions.Ban ban = ServerActions.banOf(subject.name());
                 if (ban != null) {
-                    out.add(new ServerListsProvider.Entry("ban", subject.name(), subject.uuid(), String.valueOf(ban.getReason()), String.valueOf(ban.getSource()),
-                            ban.getCreated() == null ? 0 : ban.getCreated().getTime(), ban.getExpiration() == null ? 0 : ban.getExpiration().getTime()));
+                    out.add(new ServerListsProvider.Entry("ban", subject.name(), subject.uuid(), String.valueOf(ban.reason()), String.valueOf(ban.source()),
+                            ban.created(), ban.expires()));
                 }
             }
-            for (OfflinePlayer player : Bukkit.getWhitelistedPlayers()) {
-                boolean byName = subject.hasName() && player.getName() != null && player.getName().equalsIgnoreCase(subject.name());
-                boolean byUuid = subject.hasUuid() && player.getUniqueId().toString().equalsIgnoreCase(subject.uuid());
+            for (dash.pumpkin.Pumpkin.Named player : ServerActions.whitelisted()) {
+                boolean byName = subject.hasName() && player.name() != null && player.name().equalsIgnoreCase(subject.name());
+                boolean byUuid = subject.hasUuid() && player.id().toString().equalsIgnoreCase(subject.uuid());
                 if (byName || byUuid) {
-                    out.add(new ServerListsProvider.Entry("whitelist", player.getName() == null ? "" : player.getName(), player.getUniqueId().toString(), "", "", 0, 0));
+                    out.add(new ServerListsProvider.Entry("whitelist", player.name() == null ? "" : player.name(), player.id().toString(), "", "", 0, 0));
                 }
             }
             return out;
@@ -93,15 +93,20 @@ final class PaperGdprPlatform implements GdprPlatform, ServerListsProvider.Acces
     public long remove(Subject subject) {
         return onMainThread(() -> {
             long n = 0;
-            if (subject.hasName() && Bukkit.getBanList(BanList.Type.NAME).isBanned(subject.name())) {
-                Bukkit.getBanList(BanList.Type.NAME).pardon(subject.name());
+            if (subject.hasName() && ServerActions.isBanned(subject.name()) && ServerActions.pardon(subject.name()) == null) {
                 n++;
             }
-            for (OfflinePlayer player : new ArrayList<>(Bukkit.getWhitelistedPlayers())) {
-                boolean byName = subject.hasName() && player.getName() != null && player.getName().equalsIgnoreCase(subject.name());
-                boolean byUuid = subject.hasUuid() && player.getUniqueId().toString().equalsIgnoreCase(subject.uuid());
+            for (dash.pumpkin.Pumpkin.Named player : ServerActions.whitelisted()) {
+                boolean byName = subject.hasName() && player.name() != null && player.name().equalsIgnoreCase(subject.name());
+                boolean byUuid = subject.hasUuid() && player.id().toString().equalsIgnoreCase(subject.uuid());
                 if (byName || byUuid) {
-                    player.setWhitelisted(false);
+                    if (dash.pumpkin.Pumpkin.active()) {
+                        if (ServerActions.whitelist(player.name(), false) != null) {
+                            continue;
+                        }
+                    } else {
+                        Bukkit.getOfflinePlayer(player.id()).setWhitelisted(false);
+                    }
                     n++;
                 }
             }

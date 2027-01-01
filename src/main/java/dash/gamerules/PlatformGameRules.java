@@ -23,7 +23,7 @@ public final class PlatformGameRules implements GameRuleAccess {
     private static final PlatformGameRules INSTANCE = new PlatformGameRules();
 
     public static GameRuleAccess get() {
-        return INSTANCE;
+        return dash.pumpkin.Pumpkin.active() ? PumpkinGameRules.INSTANCE : INSTANCE;
     }
 
     private PlatformGameRules() {
@@ -32,8 +32,8 @@ public final class PlatformGameRules implements GameRuleAccess {
     @Override
     public List<String> worlds() {
         List<String> names = new ArrayList<>();
-        for (World world : Bukkit.getWorlds()) {
-            names.add(world.getName());
+        for (World world : dash.Worlds.all()) {
+            names.add(dash.Worlds.name(world));
         }
         return names;
     }
@@ -45,12 +45,12 @@ public final class PlatformGameRules implements GameRuleAccess {
 
     @Override
     public List<Rule> rules(String worldName) {
-        List<World> worlds = Bukkit.getWorlds();
+        List<World> worlds = dash.Worlds.all();
         if (worlds.isEmpty()) {
             return List.of();
         }
         boolean all = worldName == null || ALL_WORLDS.equals(worldName);
-        World world = all ? worlds.get(0) : Bukkit.getWorld(worldName);
+        World world = all ? worlds.get(0) : dash.Worlds.get(worldName);
         if (world == null) {
             world = worlds.get(0);
             all = true;
@@ -82,9 +82,9 @@ public final class PlatformGameRules implements GameRuleAccess {
     public String apply(String worldName, String key, String value) {
         List<World> targets = new ArrayList<>();
         if (ALL_WORLDS.equals(worldName)) {
-            targets.addAll(Bukkit.getWorlds());
+            targets.addAll(dash.Worlds.all());
         } else {
-            World world = Bukkit.getWorld(worldName);
+            World world = dash.Worlds.get(worldName);
             if (world != null) {
                 targets.add(world);
             }

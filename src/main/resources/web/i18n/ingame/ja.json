@@ -297,5 +297,9 @@
 "Please write a message.":"メッセージを入力してください。",
 "The message is too long (limit 1500 characters).":"メッセージが長すぎます（上限 1500 文字）。",
 "You wrote a lot in a short time. Please wait a few minutes.":"短時間にたくさん投稿されました。数分お待ちください。",
-"Staff wrote to you. Answer below if they asked for more information.":"スタッフから返信があります。追加の情報を求められた場合は、下で返信してください。"
+"Staff wrote to you. Answer below if they asked for more information.":"スタッフから返信があります。追加の情報を求められた場合は、下で返信してください。",
+"This needs a Dash account that is linked to your Minecraft name.":"これには、あなたのMinecraftの名前とリンクされたDashアカウントが必要です。",
+"Your Dash account may not do this.":"あなたのDashアカウントにはこの権限がありません。",
+"This is not available right now.":"これは今は利用できません。",
+"Write on, off or nothing.":"on、off、または何も付けずに入力してください。"
 }

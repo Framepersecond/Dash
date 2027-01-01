@@ -49,18 +49,24 @@ final class PaperMaintenancePlatform implements MaintenancePlatform, Listener {
 
     @Override
     public boolean whitelistEnabled() {
-        return Bukkit.hasWhitelist();
+        return ServerActions.whitelistOn();
     }
 
     @Override
     public void setWhitelist(boolean on) {
-        onMainThread(() -> Bukkit.setWhitelist(on));
+        onMainThread(() -> {
+            String problem = ServerActions.whitelist(on);
+            if (problem != null) {
+                // the logins are refused by onLogin either way
+                plugin.getLogger().warning("[Maintenance] The whitelist was not switched: " + problem);
+            }
+        });
     }
 
     @Override
     @SuppressWarnings("deprecation")
     public String currentMotd() {
-        return Bukkit.getMotd();
+        return dash.pumpkin.Pumpkin.active() ? dash.pumpkin.Pumpkin.motd() : Bukkit.getMotd();
     }
 
     @Override

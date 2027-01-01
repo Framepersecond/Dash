@@ -38,10 +38,10 @@ The key `"//"` can hold a comment anywhere.
 
 `{"id": "max", "type": "number", "label": "Homes per player", "help": "...", "default": 3, "min": 1, "max": 100}`
 
-Types: `text` (one line with colours and values), `lines` (several), `number`, `toggle`, `choice` (with `options`), `word`, `words`
+Types: `text` (one line with colours and values), `lines` (several), `number`, `toggle`, `choice` (with `options` and `names`), `word`, `words`
 (plain text without values), `commands` (console commands, only for the step `run`) and `table` (rows, with `columns`).
 `webhook` is the secret address of a Discord channel, only for the step `discord`.
-`"pick": "items"` (or `item`, `sound`, `worlds`) lets admins choose from pictures or names instead of typing.
+`"pick": "items"` (or `item`, `sound`, `worlds`, `group`) lets admins choose from pictures or names instead of typing.
 
 ## Commands, events and timers
 
@@ -115,8 +115,13 @@ Every step can have `"when": "formula"`. Steps for players work on the player wh
 | `{"sound": "entity.player.levelup", "volume": "1", "pitch": "1"}` | Sound. |
 | `{"bossbar": "text", "color": "red", "progress": "50"}`, `{"bossbar": false}` | Bar at the top. |
 | `{"particle": "heart", "at": "player.place", "count": "10", "spread": "0.5", "motion": "0"}` | Particles. |
-| `{"sidebar": "title", "lines": "settings.lines"}`, `{"sidebar": false}` | Board on the right. |
+| `{"sidebar": "title", "lines": "settings.lines", "animation": "wave"}`, `{"sidebar": false}` | Board on the right. The title can move: `wave`, `rainbow`, `blink` or `type`. |
 | `{"tablist": "text above", "footer": "text below"}`, `{"tabname": "text"}` | Player list. |
+| `{"nametag": "&6[VIP] ", "suffix": "text", "order": "10"}`, `{"nametag": false}` | Text around the name, above the head and in the player list. A lower `order` is higher in the list. |
+| `{"nick": "&dFoxy"}`, `{"nick": false}` | Shows the player to others with another name. |
+| `{"skin": "Notch", "else": [...]}`, `{"skin": false}` | Skin of a Minecraft account, or an own one with `value` and `signature`. Without such an account `else` runs. |
+| `{"rank": "vip", "days": "30"}`, `{"unrank": "vip"}` | Gives or takes a rank of the module **Ranks**. A player can only give ranks below the own one. |
+| `{"dash": "maintenance on"}` | Something in Dash: `maintenance`, `restart`, `backup`, `announce`, `switch`, `kick` or `ticket`. The player needs a linked Dash account that may do it. |
 | `{"open": "workbench"}` | Also `enderchest` and `trash`. |
 | `{"menu": "title", "items": [{"item": "'diamond'", "name": "text", "lore": "text", "do": [...]}]}` | A menu to click on. A button can also have `"each": "row", "in": "settings.goods"` (one button per entry), `"slot": "5"`, `"when"` and `"close": true`. `click` is left, right or shift. |
 | `{"earn": "100"}`, `{"charge": "50", "else": [...]}` | Money. When there is not enough, `else` runs and the run ends. |
@@ -136,13 +141,13 @@ Every step can have `"when": "formula"`. Steps for players work on the player wh
 ## Texts and formulas
 
 Texts can contain colours (`&a`, `&#ff8800`), values (`{player.name}`) and links: `[[Click me|/spawn]]`. Write `{{` for a brace. What
-players type is always inserted as plain text.
+players type is always inserted as plain text. A text or a line that begins with `{?player.op}` is only there while this formula is true.
 
 Formulas know `+ - * / %`, `== != < <= > >=`, `&& || !`, `a ? b : c`, `'text'`, `[lists]`, `a.b` and `a[b]`.
 
 | Name | Contains |
 | --- | --- |
-| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills` |
+| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills rank rankid ranks rankplace prefix suffix role team teamtag nick nickname realname` |
 | `settings`, `texts` | Your settings and texts. |
 | `data.player`, `data.server`, `data.all` | Saved values: of the player, of the server, and of everybody (rows with `id`, `name` and `data`). |
 | `session.player`, `session.server` | Values until the player leaves or the module stops. |
@@ -150,7 +155,7 @@ Formulas know `+ - * / %`, `== != < <= > >=`, `&& || !`, `a ? b : c`, `'text'`, 
 
 Functions: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends
 replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof
-inventory money price richest command`
+inventory money price richest command known ranks hasrank mayrank`
 
 Numbers and texts: `ceil sqrt power sin cos sum average commas short bar times title isnumber`. Lists: `range reverse shuffle unique without find part map luck`.
 Places: `offset ahead center area around inside block biome surface mobs near`. Items: `carries`.

@@ -22,7 +22,7 @@ public final class PaperMcpPlatform implements McpPlatform {
 
     @Override
     public Path serverRoot() {
-        return Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
+        return dash.Compat.serverRoot().toPath().toAbsolutePath().normalize();
     }
 
     @Override

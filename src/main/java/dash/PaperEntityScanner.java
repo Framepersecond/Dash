@@ -74,7 +74,7 @@ final class PaperEntityScanner {
 
     PlayerEditPlatform.EntityView one(String id) {
         Entity e = Bukkit.getEntity(UUID.fromString(id));
-        return e == null || !e.isValid() ? null : view(e, key(e.getType()), e.getWorld().getName());
+        return e == null || !e.isValid() ? null : view(e, key(e.getType()), Worlds.name(e.getWorld()));
     }
 
     private PlayerEditPlatform.EntityScan await(Job job) {
@@ -144,7 +144,7 @@ final class PaperEntityScanner {
         /** Reads up to {@link #BATCH} entities or for {@link #BUDGET_NANOS}; true when every world is done. */
         boolean step() {
             if (worlds == null) {
-                worlds = new ArrayList<>(Bukkit.getWorlds()).iterator();
+                worlds = new ArrayList<>(Worlds.all()).iterator();
             }
             int budget = BATCH;
             long end = System.nanoTime() + BUDGET_NANOS;
@@ -154,13 +154,13 @@ final class PaperEntityScanner {
                         return true;
                     }
                     World w = worlds.next();
-                    worldNames.add(w.getName());
+                    worldNames.add(Worlds.name(w));
                     pos = 0;
-                    if (!world.isEmpty() && !world.equals(w.getName())) {
+                    if (!world.isEmpty() && !world.equals(Worlds.name(w))) {
                         batch = List.of();
                         continue;
                     }
-                    worldName = w.getName();
+                    worldName = Worlds.name(w);
                     batch = w.getEntities();
                     if (truncated) {
                         // past the cap only the count matters: no need to look at every entity
@@ -347,6 +347,9 @@ final class PaperEntityScanner {
     }
 
     private PlayerEditPlatform.BulkRemove removeNow(List<String> ids) {
+        if (dash.pumpkin.Pumpkin.active()) {
+            return new PlayerEditPlatform.BulkRemove(false, dash.pumpkin.PumpkinItems.NO_REMOVE, 0, 0, 0, "");
+        }
         int removed = 0;
         int missing = 0;
         int players = 0;
@@ -375,6 +378,9 @@ final class PaperEntityScanner {
 
     /** Removes entities in order until the time is used up; runs on the server thread. */
     PlayerEditPlatform.Batch removeBatch(List<String> ids, Predicate<PlayerEditPlatform.EntityView> allowed, long budgetNanos) {
+        if (dash.pumpkin.Pumpkin.active()) {
+            return new PlayerEditPlatform.Batch(ids.size(), 0, 0, ids.size(), new LinkedHashMap<>());
+        }
         long end = System.nanoTime() + budgetNanos;
         int processed = 0;
         int removed = 0;
@@ -392,7 +398,7 @@ final class PaperEntityScanner {
                 continue;
             }
             String type = key(e.getType());
-            if (e instanceof Player || !allowed.test(view(e, type, e.getWorld().getName()))) {
+            if (e instanceof Player || !allowed.test(view(e, type, Worlds.name(e.getWorld())))) {
                 skipped++;
                 continue;
             }

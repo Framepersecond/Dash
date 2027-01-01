@@ -254,6 +254,10 @@ public final class Compat {
 
     /** Ticks per second over the last 1, 5 and 15 minutes. */
     public static double[] tps() {
+        dash.pumpkin.PumpkinTicks.Ticks real = dash.pumpkin.Pumpkin.active() ? dash.pumpkin.PumpkinTicks.now() : null;
+        if (real != null) {
+            return new double[]{real.tps(), real.tps(), real.tps()};
+        }
         if (PAPER) {
             return Bukkit.getTPS();
         }
@@ -296,6 +300,10 @@ public final class Compat {
 
     /** Average duration of a tick in milliseconds; throws {@link UnsupportedOperationException} when the server hides it. */
     public static double mspt() {
+        dash.pumpkin.PumpkinTicks.Ticks real = dash.pumpkin.Pumpkin.active() ? dash.pumpkin.PumpkinTicks.now() : null;
+        if (real != null) {
+            return real.mspt();
+        }
         if (PAPER) {
             return Bukkit.getAverageTickTime();
         }
@@ -317,8 +325,9 @@ public final class Compat {
     /** 95 % of the last 100 ticks were faster than this many milliseconds; -1 when the server hides its tick times. */
     public static double msptP95() {
         long[] times;
+        dash.pumpkin.PumpkinTicks.Ticks real = dash.pumpkin.Pumpkin.active() ? dash.pumpkin.PumpkinTicks.now() : null;
         try {
-            times = PAPER ? Bukkit.getServer().getTickTimes() : tickTimes();
+            times = real != null ? real.nanos() : PAPER ? Bukkit.getServer().getTickTimes() : tickTimes();
         } catch (RuntimeException | LinkageError ex) {
             return -1;
         }
@@ -360,7 +369,11 @@ public final class Compat {
      */
     static void restart() {
         if (dash.restart.NeoDashRestart.request()) {
-            Bukkit.shutdown();
+            ServerActions.stop();
+            return;
+        }
+        if (dash.pumpkin.Pumpkin.active()) {
+            ServerActions.stop(); // saves the real worlds; the start script or the host brings the server back
             return;
         }
         try {
@@ -370,10 +383,15 @@ public final class Compat {
         }
     }
 
+    /** The folder the server was started in. The Paper core inside Pumpkin has a folder of its own, where nothing of the server lies. */
+    public static java.io.File serverRoot() {
+        return dash.pumpkin.Pumpkin.active() ? dash.pumpkin.Pumpkin.root().toFile() : Bukkit.getWorldContainer();
+    }
+
     /** The configured restart script: newer Paper keeps it in config/paper-global.yml, Spigot and older Paper in spigot.yml. */
     static String restartScript() {
         try {
-            java.io.File root = Bukkit.getWorldContainer();
+            java.io.File root = dash.Compat.serverRoot();
             java.io.File paper = new java.io.File(root, "config/paper-global.yml");
             if (paper.isFile()) {
                 String script = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(paper).getString("watchdog.restart-script", "");

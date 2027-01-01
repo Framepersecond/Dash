@@ -55,7 +55,7 @@ final class PaperCommunityPlatform implements CommunityPlatform, Listener {
 
     @Override
     public int maxPlayers() {
-        return Bukkit.getMaxPlayers();
+        return ServerActions.maxPlayers();
     }
 
     @Override
@@ -71,6 +71,10 @@ final class PaperCommunityPlatform implements CommunityPlatform, Listener {
     @Override
     public Optional<Ban> ban(String name) {
         try {
+            if (dash.pumpkin.Pumpkin.active()) {
+                ServerActions.Ban ban = ServerActions.banOf(name);
+                return ban == null ? Optional.empty() : Optional.of(new Ban(ban.reason(), ban.created(), ban.source(), ban.expires(), false));
+            }
             BanEntry<?> entry = findProfileBan(name);
             if (entry != null) {
                 return Optional.ofNullable(toBan(entry, false));
@@ -138,15 +142,15 @@ final class PaperCommunityPlatform implements CommunityPlatform, Listener {
 
     @Override
     public boolean whitelistEnabled() {
-        return Bukkit.hasWhitelist();
+        return ServerActions.whitelistOn();
     }
 
     @Override
     public boolean whitelisted(String name) {
         try {
             // The whitelist as the server holds it: no profile lookup, safe to read from the web thread.
-            for (OfflinePlayer player : Bukkit.getWhitelistedPlayers()) {
-                if (player.getName() != null && player.getName().equalsIgnoreCase(name)) {
+            for (dash.pumpkin.Pumpkin.Named player : ServerActions.whitelisted()) {
+                if (player.name() != null && player.name().equalsIgnoreCase(name)) {
                     return true;
                 }
             }
@@ -160,6 +164,9 @@ final class PaperCommunityPlatform implements CommunityPlatform, Listener {
     public boolean whitelistAdd(String name) {
         // Same call as the panel's whitelist button, on the server thread.
         return onServerThread(() -> {
+            if (dash.pumpkin.Pumpkin.active()) {
+                return ServerActions.whitelist(name, true) == null;
+            }
             OfflinePlayer player = Bukkit.getOfflinePlayer(name);
             player.setWhitelisted(true);
             return player.isWhitelisted();
@@ -170,6 +177,9 @@ final class PaperCommunityPlatform implements CommunityPlatform, Listener {
     @SuppressWarnings({"deprecation", "unchecked"})
     public boolean pardon(String name) {
         return onServerThread(() -> {
+            if (dash.pumpkin.Pumpkin.active()) {
+                return ServerActions.pardon(name) == null;
+            }
             BanEntry<?> entry = findProfileBan(name);
             if (entry != null) {
                 // remove by the target the entry itself names: this works for players who never joined this server

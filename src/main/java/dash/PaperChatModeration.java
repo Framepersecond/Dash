@@ -40,13 +40,13 @@ final class PaperChatModeration implements ChatPlatform, Listener {
     void register() {
         Bukkit.getPluginManager().registerEvents(this, plugin);
         chatListener = Compat.PAPER ? new PaperListener() : new SpigotListener();
-        Bukkit.getPluginManager().registerEvents(chatListener, plugin);
+        dash.pumpkin.Pumpkin.registerChat(chatListener, plugin);
     }
 
     void unregister() {
         org.bukkit.event.HandlerList.unregisterAll(this);
         if (chatListener != null) {
-            org.bukkit.event.HandlerList.unregisterAll(chatListener);
+            dash.pumpkin.Pumpkin.unregisterChat(chatListener);
         }
     }
 
@@ -161,7 +161,9 @@ final class PaperChatModeration implements ChatPlatform, Listener {
     @Override
     public boolean ban(String playerName, String reason, String by) {
         return onMainThread(() -> {
-            Bukkit.getBanList(BanList.Type.NAME).addBan(playerName, reason, null, "Dash chat moderation (" + by + ")");
+            if (ServerActions.ban(playerName, reason, null, "Dash chat moderation (" + by + ")") != null) {
+                return false;
+            }
             Player player = Bukkit.getPlayerExact(playerName);
             if (player != null) {
                 Compat.kick(player, Component.text("Banned: " + reason));

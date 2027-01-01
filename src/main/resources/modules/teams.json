@@ -1,0 +1,1728 @@
+{
+  "format": 1,
+  "id": "teams",
+  "name": "Teams",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Players found teams with a name, a colour, a chat and a home, and cannot hurt each other.",
+  "icon": "groups",
+  "category": "Players",
+  "settings": [
+    {
+      "id": "max",
+      "type": "number",
+      "label": "Players per team",
+      "min": 2,
+      "max": 200,
+      "default": 10
+    },
+    {
+      "id": "all",
+      "type": "toggle",
+      "label": "Every member may invite players",
+      "help": "Off: only the leader may.",
+      "default": false
+    },
+    {
+      "id": "peace",
+      "type": "toggle",
+      "label": "Members of a team cannot hurt each other",
+      "default": true
+    },
+    {
+      "id": "tag",
+      "type": "toggle",
+      "label": "Show the team behind the name",
+      "help": "Above the head and in the player list. In the chat you can use {player.teamtag}.",
+      "default": true
+    },
+    {
+      "id": "home",
+      "type": "toggle",
+      "label": "Teams can have a home",
+      "default": true
+    },
+    {
+      "id": "warmup",
+      "type": "number",
+      "label": "Seconds to stand still before the teleport",
+      "min": 0,
+      "max": 60,
+      "default": 3
+    },
+    {
+      "id": "format",
+      "type": "text",
+      "label": "Appearance of a message in the team chat",
+      "help": "{message} is the text.",
+      "default": "{team.color}[{team.tag}] &f{player.name}&8: &7{message}"
+    }
+  ],
+  "permissions": [
+    {
+      "id": "create",
+      "label": "Found a team",
+      "who": "everyone"
+    },
+    {
+      "id": "spy",
+      "label": "Read the chat of all teams",
+      "who": "nobody"
+    }
+  ],
+  "commands": [
+    {
+      "name": "teams",
+      "about": "Found a team, invite friends, use the team chat and the team home",
+      "aliases": [
+        "clan"
+      ],
+      "args": [
+        {
+          "name": "action",
+          "type": "word",
+          "optional": true,
+          "suggest": "data.player.team && data.server.teams[data.player.team] ? split('home chat info invite list leave kick leader sethome color tag disband',' ') : split('create join list info',' ')"
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "optional": true,
+          "suggest": "lower(action) == 'invite' ? map(online(), 'name') : has(split('kick leader',' '), lower(action)) && data.player.team ? values(data.server.teams[data.player.team].members) : lower(action) == 'join' ? keys(session.player.invites) : lower(action) == 'info' ? keys(data.server.teams) : has(split('color colour',' '), lower(action)) ? split('red gold yellow green aqua blue pink white gray darkgreen darkaqua darkblue darkred purple',' ') : []"
+        }
+      ],
+      "do": [
+        {
+          "let": "action",
+          "be": "lower(either(action, 'menu'))"
+        },
+        {
+          "let": "key",
+          "be": "either(data.player.team, '')"
+        },
+        {
+          "let": "team",
+          "be": "key ? data.server.teams[key] : null"
+        },
+        {
+          "if": "action == 'create' || action == 'new'",
+          "then": [
+            {
+              "fail": "{texts.already}",
+              "when": "team"
+            },
+            {
+              "fail": "{texts.nocreate}",
+              "when": "!can(player,'create')"
+            },
+            {
+              "let": "title",
+              "be": "trim(either(text, ''))"
+            },
+            {
+              "let": "key",
+              "be": "id(replace(title,' ','-'))"
+            },
+            {
+              "fail": "{texts.badname}",
+              "when": "!key || count(title) < 3 || count(title) > 20"
+            },
+            {
+              "fail": "{texts.taken}",
+              "when": "has(data.server.teams, key)"
+            },
+            {
+              "set": "data.server.teams[key].name",
+              "to": "title"
+            },
+            {
+              "set": "data.server.teams[key].tag",
+              "to": "upper(slice(replace(key,'-',''), 0, 4))"
+            },
+            {
+              "set": "data.server.teams[key].color",
+              "to": "'&b'"
+            },
+            {
+              "set": "data.server.teams[key].owner",
+              "to": "player.id"
+            },
+            {
+              "set": "data.server.teams[key].members[player.id]",
+              "to": "player.name"
+            },
+            {
+              "set": "data.player.team",
+              "to": "key"
+            },
+            {
+              "let": "team",
+              "be": "data.server.teams[key]"
+            },
+            {
+              "tell": "{texts.created}"
+            },
+            {
+              "sound": "entity.player.levelup"
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "if": "action == 'invite' || action == 'add'",
+          "then": [
+            {
+              "fail": "{texts.noteam}",
+              "when": "!team"
+            },
+            {
+              "fail": "{texts.notlead}",
+              "when": "team.owner != player.id && !settings.all"
+            },
+            {
+              "let": "target",
+              "be": "player(either(text, '-'))"
+            },
+            {
+              "fail": "{texts.offline}",
+              "when": "!target || target.vanished"
+            },
+            {
+              "fail": "{texts.hasteam}",
+              "when": "has(team.members, target.id)"
+            },
+            {
+              "fail": "{texts.full}",
+              "when": "count(team.members) >= settings.max"
+            },
+            {
+              "fail": "{texts.again}",
+              "when": "sessionof(target).invites[key] > now()"
+            },
+            {
+              "set": "sessionof(target).invites[key]",
+              "to": "now() + 300"
+            },
+            {
+              "tell": "{texts.invited}"
+            },
+            {
+              "tell": "{texts.invite}",
+              "for": "target"
+            },
+            {
+              "sound": "block.note_block.pling",
+              "for": "target"
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "if": "action == 'join' || action == 'accept'",
+          "then": [
+            {
+              "fail": "{texts.already}",
+              "when": "team"
+            },
+            {
+              "let": "key",
+              "be": "text ? id(replace(trim(text),' ','-')) : either(last(keys(session.player.invites)), '')"
+            },
+            {
+              "let": "team",
+              "be": "key ? data.server.teams[key] : null"
+            },
+            {
+              "fail": "{texts.noinvite}",
+              "when": "!team || either(session.player.invites[key], 0) < now()"
+            },
+            {
+              "fail": "{texts.full}",
+              "when": "count(team.members) >= settings.max"
+            },
+            {
+              "remove": "session.player.invites"
+            },
+            {
+              "set": "data.server.teams[key].members[player.id]",
+              "to": "player.name"
+            },
+            {
+              "set": "data.player.team",
+              "to": "key"
+            },
+            {
+              "call": "inform",
+              "with": {
+                "key": "key",
+                "text": "texts.joined"
+              }
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "if": "action == 'leave'",
+          "then": [
+            {
+              "fail": "{texts.noteam}",
+              "when": "!team"
+            },
+            {
+              "fail": "{texts.leadleave}",
+              "when": "team.owner == player.id"
+            },
+            {
+              "call": "inform",
+              "with": {
+                "key": "key",
+                "text": "texts.left"
+              }
+            },
+            {
+              "remove": "data.server.teams[key].members[player.id]"
+            },
+            {
+              "remove": "data.player.team"
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "if": "action == 'kick' || action == 'remove'",
+          "then": [
+            {
+              "fail": "{texts.noteam}",
+              "when": "!team"
+            },
+            {
+              "fail": "{texts.notlead}",
+              "when": "team.owner != player.id"
+            },
+            {
+              "let": "who",
+              "be": "''"
+            },
+            {
+              "each": "one",
+              "in": "entries(team.members)",
+              "do": [
+                {
+                  "let": "who",
+                  "be": "one.key",
+                  "when": "lower(one.value) == lower(trim(text))"
+                }
+              ]
+            },
+            {
+              "fail": "{texts.notmember}",
+              "when": "!who || who == player.id"
+            },
+            {
+              "let": "name",
+              "be": "team.members[who]"
+            },
+            {
+              "call": "inform",
+              "with": {
+                "key": "key",
+                "text": "texts.kicked"
+              }
+            },
+            {
+              "remove": "data.server.teams[key].members[who]"
+            },
+            {
+              "remove": "dataof(who).team"
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "if": "action == 'leader'",
+          "then": [
+            {
+              "fail": "{texts.noteam}",
+              "when": "!team"
+            },
+            {
+              "fail": "{texts.notlead}",
+              "when": "team.owner != player.id"
+            },
+            {
+              "let": "who",
+              "be": "''"
+            },
+            {
+              "each": "one",
+              "in": "entries(team.members)",
+              "do": [
+                {
+                  "let": "who",
+                  "be": "one.key",
+                  "when": "lower(one.value) == lower(trim(text))"
+                }
+              ]
+            },
+            {
+              "fail": "{texts.notmember}",
+              "when": "!who || who == player.id"
+            },
+            {
+              "let": "name",
+              "be": "team.members[who]"
+            },
+            {
+              "set": "data.server.teams[key].owner",
+              "to": "who"
+            },
+            {
+              "call": "inform",
+              "with": {
+                "key": "key",
+                "text": "texts.newlead"
+              }
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "if": "action == 'sethome'",
+          "then": [
+            {
+              "fail": "{texts.noteam}",
+              "when": "!team"
+            },
+            {
+              "fail": "{texts.notlead}",
+              "when": "team.owner != player.id"
+            },
+            {
+              "fail": "{texts.off}",
+              "when": "!settings.home"
+            },
+            {
+              "set": "data.server.teams[key].home",
+              "to": "player.place"
+            },
+            {
+              "call": "inform",
+              "with": {
+                "key": "key",
+                "text": "texts.homeset"
+              }
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "if": "action == 'home'",
+          "then": [
+            {
+              "fail": "{texts.noteam}",
+              "when": "!team"
+            },
+            {
+              "fail": "{texts.off}",
+              "when": "!settings.home"
+            },
+            {
+              "fail": "{texts.nohome}",
+              "when": "!team.home"
+            },
+            {
+              "teleport": "team.home",
+              "warmup": "settings.warmup",
+              "warmupText": "{texts.wait}",
+              "movedText": "{texts.moved}"
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "if": "action == 'color' || action == 'colour'",
+          "then": [
+            {
+              "fail": "{texts.noteam}",
+              "when": "!team"
+            },
+            {
+              "fail": "{texts.notlead}",
+              "when": "team.owner != player.id"
+            },
+            {
+              "let": "code",
+              "be": "''"
+            },
+            {
+              "each": "one",
+              "in": "split('red=c gold=6 yellow=e green=a aqua=b blue=9 pink=d white=f gray=7 darkgreen=2 darkaqua=3 darkblue=1 darkred=4 purple=5',' ')",
+              "do": [
+                {
+                  "let": "code",
+                  "be": "last(split(one, '='))",
+                  "when": "starts(one, lower(either(text, '-')) + '=')"
+                }
+              ]
+            },
+            {
+              "fail": "{texts.badcolor}",
+              "when": "!code"
+            },
+            {
+              "set": "data.server.teams[key].color",
+              "to": "color('&' + code)"
+            },
+            {
+              "tell": "{texts.changed}"
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "if": "action == 'tag'",
+          "then": [
+            {
+              "fail": "{texts.noteam}",
+              "when": "!team"
+            },
+            {
+              "fail": "{texts.notlead}",
+              "when": "team.owner != player.id"
+            },
+            {
+              "let": "tag",
+              "be": "upper(trim(either(text, '')))"
+            },
+            {
+              "fail": "{texts.badtag}",
+              "when": "!id(tag) || id(tag) != lower(tag) || count(tag) < 2 || count(tag) > 5"
+            },
+            {
+              "let": "used",
+              "be": "false"
+            },
+            {
+              "each": "one",
+              "in": "entries(data.server.teams)",
+              "do": [
+                {
+                  "let": "used",
+                  "be": "true",
+                  "when": "one.key != key && one.value.tag == tag"
+                }
+              ]
+            },
+            {
+              "fail": "{texts.tagtaken}",
+              "when": "used"
+            },
+            {
+              "set": "data.server.teams[key].tag",
+              "to": "tag"
+            },
+            {
+              "tell": "{texts.changed}"
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "if": "action == 'disband' || action == 'delete'",
+          "then": [
+            {
+              "fail": "{texts.noteam}",
+              "when": "!team"
+            },
+            {
+              "fail": "{texts.notlead}",
+              "when": "team.owner != player.id"
+            },
+            {
+              "if": "lower(either(text, '')) != 'yes'",
+              "then": [
+                {
+                  "tell": "{texts.sure}"
+                },
+                {
+                  "stop": true
+                }
+              ]
+            },
+            {
+              "call": "inform",
+              "with": {
+                "key": "key",
+                "text": "texts.disbanded"
+              }
+            },
+            {
+              "call": "drop",
+              "with": {
+                "key": "key"
+              }
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "if": "action == 'chat'",
+          "then": [
+            {
+              "fail": "{texts.noteam}",
+              "when": "!team"
+            },
+            {
+              "if": "session.player.chat",
+              "then": [
+                {
+                  "remove": "session.player.chat"
+                },
+                {
+                  "tell": "{texts.chatoff}"
+                }
+              ],
+              "else": [
+                {
+                  "set": "session.player.chat",
+                  "to": "true"
+                },
+                {
+                  "tell": "{texts.chaton}"
+                }
+              ]
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "if": "action == 'list'",
+          "then": [
+            {
+              "fail": "{texts.empty}",
+              "when": "!data.server.teams"
+            },
+            {
+              "tell": "{texts.title}"
+            },
+            {
+              "each": "one",
+              "in": "slice(top(values(data.server.teams), 'members', 20), 0, 20)",
+              "do": [
+                {
+                  "tell": "{one.color}[{one.tag}] &f{one.name} &8({count(one.members)})"
+                }
+              ]
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "if": "action == 'info'",
+          "then": [
+            {
+              "let": "key",
+              "be": "text ? id(replace(trim(text),' ','-')) : key"
+            },
+            {
+              "let": "team",
+              "be": "key ? data.server.teams[key] : null"
+            },
+            {
+              "fail": "{texts.unknown}",
+              "when": "!team"
+            },
+            {
+              "tell": "{texts.info}"
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "if": "!team",
+          "then": [
+            {
+              "tell": "{texts.start}"
+            },
+            {
+              "let": "open",
+              "be": "keys(session.player.invites)"
+            },
+            {
+              "each": "key",
+              "in": "open",
+              "do": [
+                {
+                  "let": "team",
+                  "be": "data.server.teams[key]"
+                },
+                {
+                  "tell": "{texts.invite2}",
+                  "when": "team && session.player.invites[key] > now()"
+                }
+              ]
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "menu": "{team.color}{team.name}",
+          "items": [
+            {
+              "item": "'player_head'",
+              "name": "{one.value}",
+              "lore": "{one.key == team.owner ? texts.mlead : where(online(),'id',one.key)[0] ? texts.mon : texts.moff}",
+              "each": "one",
+              "in": "entries(team.members)",
+              "do": []
+            },
+            {
+              "item": "'red_bed'",
+              "name": "{texts.mhome}",
+              "lore": "{team.home ? texts.mgo : texts.mnohome}",
+              "when": "settings.home",
+              "close": true,
+              "do": [
+                {
+                  "perform": "teams home"
+                }
+              ]
+            },
+            {
+              "item": "'writable_book'",
+              "name": "{texts.mchat}",
+              "lore": "{texts.mchat2}",
+              "close": true,
+              "do": [
+                {
+                  "perform": "teams chat"
+                }
+              ]
+            },
+            {
+              "item": "'lime_dye'",
+              "name": "{texts.minvite}",
+              "lore": "{texts.minvite2}",
+              "close": true,
+              "do": [
+                {
+                  "tell": "{texts.howinvite}"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "tc",
+      "about": "Write to your team",
+      "aliases": [
+        "teamchat"
+      ],
+      "args": [
+        {
+          "name": "message",
+          "type": "text"
+        }
+      ],
+      "do": [
+        {
+          "let": "key",
+          "be": "either(data.player.team, '')"
+        },
+        {
+          "let": "team",
+          "be": "key ? data.server.teams[key] : null"
+        },
+        {
+          "fail": "{texts.noteam}",
+          "when": "!team"
+        },
+        {
+          "call": "chat",
+          "with": {
+            "key": "key",
+            "message": "message"
+          }
+        }
+      ]
+    }
+  ],
+  "blocks": [
+    {
+      "name": "inform",
+      "args": [
+        "key",
+        "text"
+      ],
+      "do": [
+        {
+          "each": "m",
+          "in": "keys(data.server.teams[key].members)",
+          "do": [
+            {
+              "let": "who",
+              "be": "where(online(),'id',m)[0]"
+            },
+            {
+              "tell": "{text}",
+              "for": "who",
+              "when": "who"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "chat",
+      "args": [
+        "key",
+        "message"
+      ],
+      "do": [
+        {
+          "let": "team",
+          "be": "data.server.teams[key]"
+        },
+        {
+          "let": "line",
+          "be": "''"
+        },
+        {
+          "each": "who",
+          "in": "online()",
+          "do": [
+            {
+              "tell": "{settings.format}",
+              "for": "who",
+              "when": "has(team.members, who.id) || can(who,'spy')"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "drop",
+      "args": [
+        "key"
+      ],
+      "do": [
+        {
+          "each": "m",
+          "in": "keys(data.server.teams[key].members)",
+          "do": [
+            {
+              "remove": "dataof(m).team"
+            }
+          ]
+        },
+        {
+          "remove": "data.server.teams[key]"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "on": "join",
+      "do": [
+        {
+          "let": "key",
+          "be": "either(data.player.team, '')"
+        },
+        {
+          "stop": true,
+          "when": "!key"
+        },
+        {
+          "if": "data.server.teams[key] && has(data.server.teams[key].members, player.id)",
+          "then": [
+            {
+              "set": "data.server.teams[key].members[player.id]",
+              "to": "player.name"
+            }
+          ],
+          "else": [
+            {
+              "remove": "data.player.team"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "on": "chat",
+      "when": "session.player.chat && !event.cancelled",
+      "do": [
+        {
+          "let": "key",
+          "be": "either(data.player.team, '')"
+        },
+        {
+          "if": "key && data.server.teams[key]",
+          "then": [
+            {
+              "cancel": true
+            },
+            {
+              "call": "chat",
+              "with": {
+                "key": "key",
+                "message": "event.message"
+              }
+            }
+          ],
+          "else": [
+            {
+              "remove": "session.player.chat"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "on": "attack",
+      "when": "settings.peace && event.player",
+      "do": [
+        {
+          "let": "key",
+          "be": "either(data.player.team, '')"
+        },
+        {
+          "if": "key && data.server.teams[key] && dataof(event.player).team == key",
+          "then": [
+            {
+              "cancel": true
+            },
+            {
+              "actionbar": "{texts.peace}"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "timers": [
+    {
+      "seconds": 1,
+      "for": "players",
+      "do": [
+        {
+          "if": "settings.tag && player.teamtag",
+          "then": [
+            {
+              "nametag": "",
+              "suffix": " {trim(player.teamtag)}",
+              "order": "player.rank ? player.rankplace : 500"
+            }
+          ],
+          "else": [
+            {
+              "nametag": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "title": "All teams",
+      "icon": "groups",
+      "each": "entries(data.server.teams)",
+      "line": "[{row.value.tag}] {row.value.name}",
+      "sub": "{join(values(row.value.members), ', ')}",
+      "empty": "No teams yet. Players found one with /teams create.",
+      "buttons": [
+        {
+          "label": "Delete",
+          "icon": "delete",
+          "danger": true,
+          "do": [
+            {
+              "call": "drop",
+              "with": {
+                "key": "row.key"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "noteam": "&cYou are in no team. Found one: &f[[/teams create|/teams create ]]",
+    "notlead": "&cOnly the leader of the team may do that.",
+    "already": "&cYou are already in a team. Leave it first: /teams leave",
+    "nocreate": "&cYou may not found a team.",
+    "badname": "&cThe name needs 3 to 20 letters or digits. Example: /teams create Foxes",
+    "taken": "&cThere is already a team with this name.",
+    "created": "&7Your team {team.color}{team.name} &7is ready. Invite friends: &b/teams invite <name>",
+    "offline": "&cThis player is not online.",
+    "hasteam": "&cThis player is already in your team.",
+    "full": "&cThe team is full ({settings.max} players).",
+    "again": "&cThis player already has an invitation.",
+    "invited": "&7You invited &b{target.name}&7.",
+    "invite": "&b{player.name} &7invites you to the team {team.color}{team.name}&7. &a[[Join|/teams join {key}]]",
+    "invite2": "&7You have an invitation of {team.color}{team.name}&7. &a[[Join|/teams join {key}]]",
+    "noinvite": "&cYou have no invitation from this team.",
+    "joined": "&b{player.name} &7is now in the team.",
+    "left": "&b{player.name} &7left the team.",
+    "leadleave": "&cYou are the leader. Choose another one with /teams leader, or delete the team with /teams disband.",
+    "notmember": "&cThis player is not in your team.",
+    "kicked": "&b{name} &7was removed from the team.",
+    "newlead": "&b{name} &7now leads the team.",
+    "off": "&cTeams have no home on this server.",
+    "homeset": "&7Your team has a new home: &b[[/teams home|/teams home]]",
+    "nohome": "&cYour team has no home yet. The leader can set it: /teams sethome",
+    "wait": "&7Teleporting in &b{settings.warmup}s&7. Please stand still.",
+    "moved": "&cYou moved. The teleport was cancelled.",
+    "badcolor": "&cChoose a colour, for example: /teams color green",
+    "badtag": "&cThe short name needs 2 to 5 letters or digits.",
+    "tagtaken": "&cAnother team already has this short name.",
+    "changed": "&7Your team now looks like this: {data.server.teams[key].color}[{data.server.teams[key].tag}] {team.name}",
+    "sure": "&cThis deletes the team for everyone. &f[[Delete it|/teams disband yes]]",
+    "disbanded": "&7The team {team.color}{team.name} &7no longer exists.",
+    "chaton": "&7Your messages now go to your &bteam&7. Use /teams chat again to stop.",
+    "chatoff": "&7Your messages go to &beveryone &7again.",
+    "empty": "&7There are no teams yet.",
+    "title": "&6&lTeams",
+    "unknown": "&cThis team does not exist.",
+    "info": "{team.color}[{team.tag}] {team.name}&7: &f{join(values(team.members))}",
+    "start": "&7Found a team with &b[[/teams create <name>|/teams create ]] &7or let a friend invite you.",
+    "peace": "&7You are in the same team",
+    "mlead": "&6Leader",
+    "mon": "&aOnline",
+    "moff": "&8Not online",
+    "mhome": "&aTeam home",
+    "mgo": "&7Click to go there",
+    "mnohome": "&7The leader can set it: /teams sethome",
+    "mchat": "&bTeam chat",
+    "mchat2": "&7Click to switch it on or off",
+    "minvite": "&eInvite",
+    "minvite2": "&7Bring a friend into the team",
+    "howinvite": "&7Write: &b[[/teams invite <name>|/teams invite ]]"
+  },
+  "languages": {
+    "de": {
+      "noteam": "&cDu bist in keinem Team. Gründe eins: &f[[/teams create|/teams create ]]",
+      "notlead": "&cDas darf nur der Anführer des Teams.",
+      "already": "&cDu bist schon in einem Team. Verlass es zuerst: /teams leave",
+      "nocreate": "&cDu darfst kein Team gründen.",
+      "badname": "&cDer Name braucht 3 bis 20 Buchstaben oder Ziffern. Beispiel: /teams create Foxes",
+      "taken": "&cEs gibt schon ein Team mit diesem Namen.",
+      "created": "&7Dein Team {team.color}{team.name} &7ist bereit. Lade Freunde ein: &b/teams invite <Name>",
+      "offline": "&cDieser Spieler ist nicht online.",
+      "hasteam": "&cDieser Spieler ist schon in deinem Team.",
+      "full": "&cDas Team ist voll ({settings.max} Spieler).",
+      "again": "&cDieser Spieler hat schon eine Einladung.",
+      "invited": "&7Du hast &b{target.name} &7eingeladen.",
+      "invite": "&b{player.name} &7lädt dich in das Team {team.color}{team.name} &7ein. &a[[Beitreten|/teams join {key}]]",
+      "invite2": "&7Du hast eine Einladung von {team.color}{team.name}&7. &a[[Beitreten|/teams join {key}]]",
+      "noinvite": "&cDu hast keine Einladung von diesem Team.",
+      "joined": "&b{player.name} &7ist jetzt im Team.",
+      "left": "&b{player.name} &7hat das Team verlassen.",
+      "leadleave": "&cDu bist der Anführer. Bestimme einen anderen mit /teams leader oder lösche das Team mit /teams disband.",
+      "notmember": "&cDieser Spieler ist nicht in deinem Team.",
+      "kicked": "&b{name} &7wurde aus dem Team entfernt.",
+      "newlead": "&b{name} &7führt jetzt das Team an.",
+      "off": "&cTeams haben auf diesem Server kein Home.",
+      "homeset": "&7Dein Team hat ein neues Home: &b[[/teams home|/teams home]]",
+      "nohome": "&cDein Team hat noch kein Home. Der Anführer kann es setzen: /teams sethome",
+      "wait": "&7Teleport in &b{settings.warmup}s&7. Bitte bleib stehen.",
+      "moved": "&cDu hast dich bewegt. Der Teleport wurde abgebrochen.",
+      "badcolor": "&cWähle eine Farbe, zum Beispiel: /teams color green",
+      "badtag": "&cDas Kürzel braucht 2 bis 5 Buchstaben oder Ziffern.",
+      "tagtaken": "&cEin anderes Team hat dieses Kürzel schon.",
+      "changed": "&7Dein Team sieht jetzt so aus: {data.server.teams[key].color}[{data.server.teams[key].tag}] {team.name}",
+      "sure": "&cDas löscht das Team für alle. &f[[Löschen|/teams disband yes]]",
+      "disbanded": "&7Das Team {team.color}{team.name} &7gibt es nicht mehr.",
+      "chaton": "&7Deine Nachrichten gehen jetzt an dein &bTeam&7. Nutze /teams chat noch einmal, um aufzuhören.",
+      "chatoff": "&7Deine Nachrichten gehen wieder an &balle&7.",
+      "empty": "&7Es gibt noch keine Teams.",
+      "title": "&6&lTeams",
+      "unknown": "&cDieses Team gibt es nicht.",
+      "info": "{team.color}[{team.tag}] {team.name}&7: &f{join(values(team.members))}",
+      "start": "&7Gründe ein Team mit &b[[/teams create <Name>|/teams create ]] &7oder lass dich von einem Freund einladen.",
+      "peace": "&7Ihr seid im selben Team",
+      "mlead": "&6Anführer",
+      "mon": "&aOnline",
+      "moff": "&8Nicht online",
+      "mhome": "&aTeam-Home",
+      "mgo": "&7Klicke, um dorthin zu gehen",
+      "mnohome": "&7Der Anführer kann es setzen: /teams sethome",
+      "mchat": "&bTeam-Chat",
+      "mchat2": "&7Klicke, um ihn ein- oder auszuschalten",
+      "minvite": "&eEinladen",
+      "minvite2": "&7Hol einen Freund ins Team",
+      "howinvite": "&7Schreib: &b[[/teams invite <Name>|/teams invite ]]"
+    },
+    "es": {
+      "noteam": "&cNo estás en ningún equipo. Crea uno: &f[[/teams create|/teams create ]]",
+      "notlead": "&cSolo el líder del equipo puede hacer eso.",
+      "already": "&cYa estás en un equipo. Sal primero de él: /teams leave",
+      "nocreate": "&cNo puedes crear un equipo.",
+      "badname": "&cEl nombre necesita de 3 a 20 letras o cifras. Ejemplo: /teams create Zorros",
+      "taken": "&cYa hay un equipo con este nombre.",
+      "created": "&7Tu equipo {team.color}{team.name} &7está listo. Invita a tus amigos: &b/teams invite <nombre>",
+      "offline": "&cEste jugador no está conectado.",
+      "hasteam": "&cEste jugador ya está en tu equipo.",
+      "full": "&cEl equipo está lleno ({settings.max} jugadores).",
+      "again": "&cEste jugador ya tiene una invitación.",
+      "invited": "&7Has invitado a &b{target.name}&7.",
+      "invite": "&b{player.name} &7te invita al equipo {team.color}{team.name}&7. &a[[Unirse|/teams join {key}]]",
+      "invite2": "&7Tienes una invitación de {team.color}{team.name}&7. &a[[Unirse|/teams join {key}]]",
+      "noinvite": "&cNo tienes ninguna invitación de este equipo.",
+      "joined": "&b{player.name} &7está ahora en el equipo.",
+      "left": "&b{player.name} &7ha dejado el equipo.",
+      "leadleave": "&cEres el líder. Elige a otro con /teams leader o elimina el equipo con /teams disband.",
+      "notmember": "&cEste jugador no está en tu equipo.",
+      "kicked": "&b{name} &7fue expulsado del equipo.",
+      "newlead": "&b{name} &7dirige ahora el equipo.",
+      "off": "&cLos equipos no tienen home en este servidor.",
+      "homeset": "&7Tu equipo tiene un home nuevo: &b[[/teams home|/teams home]]",
+      "nohome": "&cTu equipo aún no tiene home. El líder puede fijarlo: /teams sethome",
+      "wait": "&7Teletransporte en &b{settings.warmup}s&7. Quédate quieto.",
+      "moved": "&cTe has movido. El teletransporte se ha cancelado.",
+      "badcolor": "&cElige un color, por ejemplo: /teams color green",
+      "badtag": "&cEl nombre corto necesita de 2 a 5 letras o cifras.",
+      "tagtaken": "&cOtro equipo ya tiene este nombre corto.",
+      "changed": "&7Tu equipo se ve ahora así: {data.server.teams[key].color}[{data.server.teams[key].tag}] {team.name}",
+      "sure": "&cEsto elimina el equipo para todos. &f[[Eliminarlo|/teams disband yes]]",
+      "disbanded": "&7El equipo {team.color}{team.name} &7ya no existe.",
+      "chaton": "&7Tus mensajes van ahora a tu &bequipo&7. Usa /teams chat otra vez para parar.",
+      "chatoff": "&7Tus mensajes vuelven a ir a &btodos&7.",
+      "empty": "&7Aún no hay equipos.",
+      "title": "&6&lEquipos",
+      "unknown": "&cEste equipo no existe.",
+      "info": "{team.color}[{team.tag}] {team.name}&7: &f{join(values(team.members))}",
+      "start": "&7Crea un equipo con &b[[/teams create <nombre>|/teams create ]] &7o deja que un amigo te invite.",
+      "peace": "&7Estáis en el mismo equipo",
+      "mlead": "&6Líder",
+      "mon": "&aConectado",
+      "moff": "&8No conectado",
+      "mhome": "&aHome del equipo",
+      "mgo": "&7Haz clic para ir allí",
+      "mnohome": "&7El líder puede fijarlo: /teams sethome",
+      "mchat": "&bChat de equipo",
+      "mchat2": "&7Haz clic para activarlo o desactivarlo",
+      "minvite": "&eInvitar",
+      "minvite2": "&7Trae a un amigo al equipo",
+      "howinvite": "&7Escribe: &b[[/teams invite <nombre>|/teams invite ]]"
+    },
+    "fr": {
+      "noteam": "&cVous n'êtes dans aucune équipe. Fondez-en une : &f[[/teams create|/teams create ]]",
+      "notlead": "&cSeul le chef de l'équipe peut faire cela.",
+      "already": "&cVous êtes déjà dans une équipe. Quittez-la d'abord : /teams leave",
+      "nocreate": "&cVous n'avez pas le droit de fonder une équipe.",
+      "badname": "&cLe nom doit avoir de 3 à 20 lettres ou chiffres. Exemple : /teams create Foxes",
+      "taken": "&cIl y a déjà une équipe avec ce nom.",
+      "created": "&7Votre équipe {team.color}{team.name} &7est prête. Invitez des amis : &b/teams invite <nom>",
+      "offline": "&cCe joueur n'est pas connecté.",
+      "hasteam": "&cCe joueur est déjà dans votre équipe.",
+      "full": "&cL'équipe est complète ({settings.max} joueurs).",
+      "again": "&cCe joueur a déjà une invitation.",
+      "invited": "&7Vous avez invité &b{target.name}&7.",
+      "invite": "&b{player.name} &7vous invite dans l'équipe {team.color}{team.name}&7. &a[[Rejoindre|/teams join {key}]]",
+      "invite2": "&7Vous avez une invitation de {team.color}{team.name}&7. &a[[Rejoindre|/teams join {key}]]",
+      "noinvite": "&cVous n'avez pas d'invitation de cette équipe.",
+      "joined": "&b{player.name} &7est maintenant dans l'équipe.",
+      "left": "&b{player.name} &7a quitté l'équipe.",
+      "leadleave": "&cVous êtes le chef. Choisissez-en un autre avec /teams leader, ou supprimez l'équipe avec /teams disband.",
+      "notmember": "&cCe joueur n'est pas dans votre équipe.",
+      "kicked": "&b{name} &7a été retiré de l'équipe.",
+      "newlead": "&b{name} &7dirige maintenant l'équipe.",
+      "off": "&cLes équipes n'ont pas de home sur ce serveur.",
+      "homeset": "&7Votre équipe a un nouveau home : &b[[/teams home|/teams home]]",
+      "nohome": "&cVotre équipe n'a pas encore de home. Le chef peut le définir : /teams sethome",
+      "wait": "&7Téléportation dans &b{settings.warmup}s&7. Ne bougez pas.",
+      "moved": "&cVous avez bougé. La téléportation est annulée.",
+      "badcolor": "&cChoisissez une couleur, par exemple : /teams color green",
+      "badtag": "&cLe nom court doit avoir de 2 à 5 lettres ou chiffres.",
+      "tagtaken": "&cUne autre équipe a déjà ce nom court.",
+      "changed": "&7Votre équipe ressemble maintenant à ceci : {data.server.teams[key].color}[{data.server.teams[key].tag}] {team.name}",
+      "sure": "&cCela supprime l'équipe pour tout le monde. &f[[Supprimer|/teams disband yes]]",
+      "disbanded": "&7L'équipe {team.color}{team.name} &7n'existe plus.",
+      "chaton": "&7Vos messages vont maintenant à votre &béquipe&7. Refaites /teams chat pour arrêter.",
+      "chatoff": "&7Vos messages vont de nouveau à &btout le monde&7.",
+      "empty": "&7Il n'y a pas encore d'équipes.",
+      "title": "&6&lÉquipes",
+      "unknown": "&cCette équipe n'existe pas.",
+      "info": "{team.color}[{team.tag}] {team.name}&7 : &f{join(values(team.members))}",
+      "start": "&7Fondez une équipe avec &b[[/teams create <nom>|/teams create ]] &7ou faites-vous inviter par un ami.",
+      "peace": "&7Vous êtes dans la même équipe",
+      "mlead": "&6Chef",
+      "mon": "&aEn ligne",
+      "moff": "&8Hors ligne",
+      "mhome": "&aHome de l'équipe",
+      "mgo": "&7Cliquez pour y aller",
+      "mnohome": "&7Le chef peut le définir : /teams sethome",
+      "mchat": "&bChat d'équipe",
+      "mchat2": "&7Cliquez pour l'activer ou le désactiver",
+      "minvite": "&eInviter",
+      "minvite2": "&7Faites venir un ami dans l'équipe",
+      "howinvite": "&7Écrivez : &b[[/teams invite <nom>|/teams invite ]]"
+    },
+    "it": {
+      "noteam": "&cNon sei in nessuna squadra. Creane una: &f[[/teams create|/teams create ]]",
+      "notlead": "&cSolo il leader della squadra può farlo.",
+      "already": "&cSei già in una squadra. Prima lasciala: /teams leave",
+      "nocreate": "&cNon puoi creare una squadra.",
+      "badname": "&cIl nome deve avere da 3 a 20 lettere o cifre. Esempio: /teams create Volpi",
+      "taken": "&cC'è già una squadra con questo nome.",
+      "created": "&7La tua squadra {team.color}{team.name} &7è pronta. Invita gli amici: &b/teams invite <nome>",
+      "offline": "&cQuesto giocatore non è online.",
+      "hasteam": "&cQuesto giocatore è già nella tua squadra.",
+      "full": "&cLa squadra è piena ({settings.max} giocatori).",
+      "again": "&cQuesto giocatore ha già un invito.",
+      "invited": "&7Hai invitato &b{target.name}&7.",
+      "invite": "&b{player.name} &7ti invita nella squadra {team.color}{team.name}&7. &a[[Entra|/teams join {key}]]",
+      "invite2": "&7Hai un invito da {team.color}{team.name}&7. &a[[Entra|/teams join {key}]]",
+      "noinvite": "&cNon hai nessun invito da questa squadra.",
+      "joined": "&b{player.name} &7ora è nella squadra.",
+      "left": "&b{player.name} &7ha lasciato la squadra.",
+      "leadleave": "&cSei il leader. Scegline un altro con /teams leader o elimina la squadra con /teams disband.",
+      "notmember": "&cQuesto giocatore non è nella tua squadra.",
+      "kicked": "&b{name} &7è stato rimosso dalla squadra.",
+      "newlead": "&b{name} &7ora guida la squadra.",
+      "off": "&cLe squadre non hanno una home su questo server.",
+      "homeset": "&7La tua squadra ha una nuova home: &b[[/teams home|/teams home]]",
+      "nohome": "&cLa tua squadra non ha ancora una home. Il leader può impostarla: /teams sethome",
+      "wait": "&7Teletrasporto tra &b{settings.warmup}s&7. Stai fermo.",
+      "moved": "&cTi sei mosso. Il teletrasporto è stato annullato.",
+      "badcolor": "&cScegli un colore, per esempio: /teams color green",
+      "badtag": "&cIl nome breve deve avere da 2 a 5 lettere o cifre.",
+      "tagtaken": "&cUn'altra squadra ha già questo nome breve.",
+      "changed": "&7La tua squadra ora appare così: {data.server.teams[key].color}[{data.server.teams[key].tag}] {team.name}",
+      "sure": "&cQuesto elimina la squadra per tutti. &f[[Eliminala|/teams disband yes]]",
+      "disbanded": "&7La squadra {team.color}{team.name} &7non esiste più.",
+      "chaton": "&7Ora i tuoi messaggi vanno alla tua &bsquadra&7. Usa di nuovo /teams chat per smettere.",
+      "chatoff": "&7I tuoi messaggi vanno di nuovo a &btutti&7.",
+      "empty": "&7Non ci sono ancora squadre.",
+      "title": "&6&lSquadre",
+      "unknown": "&cQuesta squadra non esiste.",
+      "info": "{team.color}[{team.tag}] {team.name}&7: &f{join(values(team.members))}",
+      "start": "&7Crea una squadra con &b[[/teams create <nome>|/teams create ]] &7o fatti invitare da un amico.",
+      "peace": "&7Siete nella stessa squadra",
+      "mlead": "&6Leader",
+      "mon": "&aOnline",
+      "moff": "&8Non online",
+      "mhome": "&aHome della squadra",
+      "mgo": "&7Clicca per andarci",
+      "mnohome": "&7Il leader può impostarla: /teams sethome",
+      "mchat": "&bChat di squadra",
+      "mchat2": "&7Clicca per attivarla o disattivarla",
+      "minvite": "&eInvita",
+      "minvite2": "&7Porta un amico nella squadra",
+      "howinvite": "&7Scrivi: &b[[/teams invite <nome>|/teams invite ]]"
+    },
+    "ja": {
+      "noteam": "&cチームに入っていません。チームを作る: &f[[/teams create|/teams create ]]",
+      "notlead": "&cこれはチームのリーダーだけができます。",
+      "already": "&cすでにチームに入っています。先に抜けてください: /teams leave",
+      "nocreate": "&cあなたはチームを作れません。",
+      "badname": "&c名前は英字か数字で3～20文字にしてください。例: /teams create Foxes",
+      "taken": "&cこの名前のチームはすでにあります。",
+      "created": "&7チーム{team.color}{team.name}&7ができました。友達を招待しましょう: &b/teams invite <名前>",
+      "offline": "&cこのプレイヤーはオンラインではありません。",
+      "hasteam": "&cこのプレイヤーはすでにあなたのチームにいます。",
+      "full": "&cチームは満員です（{settings.max}人）。",
+      "again": "&cこのプレイヤーはすでに招待されています。",
+      "invited": "&7&b{target.name}&7を招待しました。",
+      "invite": "&b{player.name}&7からチーム{team.color}{team.name}&7への招待が届きました。&a[[参加する|/teams join {key}]]",
+      "invite2": "&7{team.color}{team.name}&7から招待が届いています。&a[[参加する|/teams join {key}]]",
+      "noinvite": "&cこのチームからの招待はありません。",
+      "joined": "&b{player.name}&7がチームに入りました。",
+      "left": "&b{player.name}&7がチームを抜けました。",
+      "leadleave": "&cあなたはリーダーです。/teams leaderで別のリーダーを選ぶか、/teams disbandでチームを削除してください。",
+      "notmember": "&cこのプレイヤーはあなたのチームにいません。",
+      "kicked": "&b{name}&7はチームから外されました。",
+      "newlead": "&b{name}&7がチームの新しいリーダーになりました。",
+      "off": "&cこのサーバーでは、チームのホームは使えません。",
+      "homeset": "&7チームの新しいホームができました: &b[[/teams home|/teams home]]",
+      "nohome": "&cチームのホームはまだありません。リーダーが設定できます: /teams sethome",
+      "wait": "&7&b{settings.warmup}&7秒後にテレポートします。動かないでください。",
+      "moved": "&c動いたため、テレポートはキャンセルされました。",
+      "badcolor": "&c色を選んでください。例: /teams color green",
+      "badtag": "&c短い名前は英字か数字で2～5文字にしてください。",
+      "tagtaken": "&cこの短い名前は別のチームが使っています。",
+      "changed": "&7チームの表示はこうなりました: {data.server.teams[key].color}[{data.server.teams[key].tag}] {team.name}",
+      "sure": "&c全員のチームが削除されます。&f[[削除する|/teams disband yes]]",
+      "disbanded": "&7チーム{team.color}{team.name}&7はなくなりました。",
+      "chaton": "&7これからメッセージは&bチーム&7に送られます。やめるには、もう一度/teams chatを使ってください。",
+      "chatoff": "&7メッセージはまた&b全員&7に送られます。",
+      "empty": "&7チームはまだありません。",
+      "title": "&6&lチーム",
+      "unknown": "&cこのチームは存在しません。",
+      "info": "{team.color}[{team.tag}] {team.name}&7: &f{join(values(team.members))}",
+      "start": "&7&b[[/teams create <名前>|/teams create ]]&7でチームを作るか、友達に招待してもらいましょう。",
+      "peace": "&7あなたと同じチームです",
+      "mlead": "&6リーダー",
+      "mon": "&aオンライン",
+      "moff": "&8オフライン",
+      "mhome": "&aチームホーム",
+      "mgo": "&7クリックで移動",
+      "mnohome": "&7リーダーが設定できます: /teams sethome",
+      "mchat": "&bチームチャット",
+      "mchat2": "&7クリックでオン・オフを切り替え",
+      "minvite": "&e招待",
+      "minvite2": "&7友達をチームに呼びましょう",
+      "howinvite": "&7入力: &b[[/teams invite <名前>|/teams invite ]]"
+    },
+    "ko": {
+      "noteam": "&c소속된 팀이 없습니다. 팀 만들기: &f[[/teams create|/teams create ]]",
+      "notlead": "&c팀장만 할 수 있습니다.",
+      "already": "&c이미 팀에 있습니다. 먼저 팀에서 나가세요: /teams leave",
+      "nocreate": "&c팀을 만들 권한이 없습니다.",
+      "badname": "&c이름은 영문자나 숫자 3~20자여야 합니다. 예: /teams create Foxes",
+      "taken": "&c같은 이름의 팀이 이미 있습니다.",
+      "created": "&7{team.color}{team.name} &7팀이 준비되었습니다. 친구를 초대하세요: &b/teams invite <이름>",
+      "offline": "&c이 플레이어는 접속 중이 아닙니다.",
+      "hasteam": "&c이 플레이어는 이미 같은 팀에 있습니다.",
+      "full": "&c팀이 가득 찼습니다({settings.max}명).",
+      "again": "&c이 플레이어는 이미 초대를 받았습니다.",
+      "invited": "&7&b{target.name}&7님을 초대했습니다.",
+      "invite": "&b{player.name}&7님이 {team.color}{team.name} &7팀에 초대했습니다. &a[[참가|/teams join {key}]]",
+      "invite2": "&7{team.color}{team.name} &7팀의 초대가 있습니다. &a[[참가|/teams join {key}]]",
+      "noinvite": "&c이 팀에서 받은 초대가 없습니다.",
+      "joined": "&b{player.name}&7님이 팀에 들어왔습니다.",
+      "left": "&b{player.name}&7님이 팀에서 나갔습니다.",
+      "leadleave": "&c당신은 팀장입니다. /teams leader 명령어로 다른 팀장을 고르거나 /teams disband 명령어로 팀을 삭제하세요.",
+      "notmember": "&c이 플레이어는 같은 팀이 아닙니다.",
+      "kicked": "&b{name}&7님이 팀에서 제외되었습니다.",
+      "newlead": "&b{name}&7님이 이제 팀장입니다.",
+      "off": "&c이 서버에서는 팀 홈을 쓸 수 없습니다.",
+      "homeset": "&7팀의 새 홈이 생겼습니다: &b[[/teams home|/teams home]]",
+      "nohome": "&c아직 팀 홈이 없습니다. 팀장이 설정할 수 있습니다: /teams sethome",
+      "wait": "&7&b{settings.warmup}&7초 후 순간이동합니다. 움직이지 마세요.",
+      "moved": "&c움직여서 순간이동이 취소되었습니다.",
+      "badcolor": "&c색을 고르세요. 예: /teams color green",
+      "badtag": "&c짧은 이름은 영문자나 숫자 2~5자여야 합니다.",
+      "tagtaken": "&c다른 팀이 이미 이 짧은 이름을 쓰고 있습니다.",
+      "changed": "&7이제 팀이 이렇게 보입니다: {data.server.teams[key].color}[{data.server.teams[key].tag}] {team.name}",
+      "sure": "&c모든 팀원의 팀이 삭제됩니다. &f[[삭제|/teams disband yes]]",
+      "disbanded": "&7{team.color}{team.name} &7팀은 이제 없습니다.",
+      "chaton": "&7이제 메시지가 &b팀&7에 전송됩니다. 그만하려면 /teams chat 명령어를 다시 쓰세요.",
+      "chatoff": "&7메시지가 다시 &b모두&7에게 전송됩니다.",
+      "empty": "&7아직 팀이 없습니다.",
+      "title": "&6&l팀",
+      "unknown": "&c이 팀은 존재하지 않습니다.",
+      "info": "{team.color}[{team.tag}] {team.name}&7: &f{join(values(team.members))}",
+      "start": "&7&b[[/teams create <이름>|/teams create ]] &7명령어로 팀을 만들거나 친구에게 초대를 받으세요.",
+      "peace": "&7나와 같은 팀입니다",
+      "mlead": "&6팀장",
+      "mon": "&a접속 중",
+      "moff": "&8접속 중 아님",
+      "mhome": "&a팀 홈",
+      "mgo": "&7클릭하면 이동합니다",
+      "mnohome": "&7팀장이 설정할 수 있습니다: /teams sethome",
+      "mchat": "&b팀 채팅",
+      "mchat2": "&7클릭해서 켜거나 끄기",
+      "minvite": "&e초대",
+      "minvite2": "&7친구를 팀으로 데려오세요",
+      "howinvite": "&7입력: &b[[/teams invite <이름>|/teams invite ]]"
+    },
+    "nl": {
+      "noteam": "&cJe zit niet in een team. Richt er een op: &f[[/teams create|/teams create ]]",
+      "notlead": "&cAlleen de leider van het team mag dat.",
+      "already": "&cJe zit al in een team. Verlaat het eerst: /teams leave",
+      "nocreate": "&cJe mag geen team oprichten.",
+      "badname": "&cDe naam moet 3 tot 20 letters of cijfers hebben. Voorbeeld: /teams create Foxes",
+      "taken": "&cEr is al een team met deze naam.",
+      "created": "&7Je team {team.color}{team.name} &7is klaar. Nodig vrienden uit: &b/teams invite <naam>",
+      "offline": "&cDeze speler is niet online.",
+      "hasteam": "&cDeze speler zit al in je team.",
+      "full": "&cHet team is vol ({settings.max} spelers).",
+      "again": "&cDeze speler heeft al een uitnodiging.",
+      "invited": "&7Je hebt &b{target.name} &7uitgenodigd.",
+      "invite": "&b{player.name} &7nodigt je uit voor het team {team.color}{team.name}&7. &a[[Meedoen|/teams join {key}]]",
+      "invite2": "&7Je hebt een uitnodiging van {team.color}{team.name}&7. &a[[Meedoen|/teams join {key}]]",
+      "noinvite": "&cJe hebt geen uitnodiging van dit team.",
+      "joined": "&b{player.name} &7zit nu in het team.",
+      "left": "&b{player.name} &7heeft het team verlaten.",
+      "leadleave": "&cJij bent de leider. Kies een andere met /teams leader, of verwijder het team met /teams disband.",
+      "notmember": "&cDeze speler zit niet in je team.",
+      "kicked": "&b{name} &7is uit het team verwijderd.",
+      "newlead": "&b{name} &7leidt nu het team.",
+      "off": "&cTeams hebben geen home op deze server.",
+      "homeset": "&7Je team heeft een nieuwe home: &b[[/teams home|/teams home]]",
+      "nohome": "&cJe team heeft nog geen home. De leider kan die instellen: /teams sethome",
+      "wait": "&7Teleporteren over &b{settings.warmup}s&7. Blijf stilstaan.",
+      "moved": "&cJe bewoog. Het teleporteren is geannuleerd.",
+      "badcolor": "&cKies een kleur, bijvoorbeeld: /teams color green",
+      "badtag": "&cDe korte naam moet 2 tot 5 letters of cijfers hebben.",
+      "tagtaken": "&cEen ander team heeft deze korte naam al.",
+      "changed": "&7Je team ziet er nu zo uit: {data.server.teams[key].color}[{data.server.teams[key].tag}] {team.name}",
+      "sure": "&cDit verwijdert het team voor iedereen. &f[[Verwijderen|/teams disband yes]]",
+      "disbanded": "&7Het team {team.color}{team.name} &7bestaat niet meer.",
+      "chaton": "&7Je berichten gaan nu naar je &bteam&7. Gebruik /teams chat opnieuw om te stoppen.",
+      "chatoff": "&7Je berichten gaan weer naar &biedereen&7.",
+      "empty": "&7Er zijn nog geen teams.",
+      "title": "&6&lTeams",
+      "unknown": "&cDit team bestaat niet.",
+      "info": "{team.color}[{team.tag}] {team.name}&7: &f{join(values(team.members))}",
+      "start": "&7Richt een team op met &b[[/teams create <naam>|/teams create ]] &7of laat je uitnodigen door een vriend.",
+      "peace": "&7Jullie zitten in hetzelfde team",
+      "mlead": "&6Leider",
+      "mon": "&aOnline",
+      "moff": "&8Niet online",
+      "mhome": "&aTeamhome",
+      "mgo": "&7Klik om erheen te gaan",
+      "mnohome": "&7De leider kan die instellen: /teams sethome",
+      "mchat": "&bTeamchat",
+      "mchat2": "&7Klik om hem aan of uit te zetten",
+      "minvite": "&eUitnodigen",
+      "minvite2": "&7Haal een vriend bij het team",
+      "howinvite": "&7Typ: &b[[/teams invite <naam>|/teams invite ]]"
+    },
+    "pl": {
+      "noteam": "&cNie jesteś w żadnej drużynie. Załóż ją: &f[[/teams create|/teams create ]]",
+      "notlead": "&cMoże to zrobić tylko lider drużyny.",
+      "already": "&cJesteś już w drużynie. Najpierw ją opuść: /teams leave",
+      "nocreate": "&cNie możesz założyć drużyny.",
+      "badname": "&cNazwa musi mieć od 3 do 20 liter lub cyfr. Przykład: /teams create Lisy",
+      "taken": "&cDrużyna o tej nazwie już istnieje.",
+      "created": "&7Twoja drużyna {team.color}{team.name} &7jest gotowa. Zaproś znajomych: &b/teams invite <nazwa>",
+      "offline": "&cTego gracza nie ma online.",
+      "hasteam": "&cTen gracz jest już w twojej drużynie.",
+      "full": "&cDrużyna jest pełna (limit graczy: {settings.max}).",
+      "again": "&cTen gracz ma już zaproszenie.",
+      "invited": "&7Wysłano zaproszenie do gracza &b{target.name}&7.",
+      "invite": "&b{player.name} &7zaprasza cię do drużyny {team.color}{team.name}&7. &a[[Dołącz|/teams join {key}]]",
+      "invite2": "&7Masz zaproszenie od drużyny {team.color}{team.name}&7. &a[[Dołącz|/teams join {key}]]",
+      "noinvite": "&cNie masz zaproszenia od tej drużyny.",
+      "joined": "&b{player.name} &7jest teraz w drużynie.",
+      "left": "&b{player.name} &7opuszcza drużynę.",
+      "leadleave": "&cJesteś liderem. Wybierz innego przez /teams leader albo usuń drużynę przez /teams disband.",
+      "notmember": "&cTego gracza nie ma w twojej drużynie.",
+      "kicked": "&7Z drużyny usunięto gracza &b{name}",
+      "newlead": "&b{name} &7prowadzi teraz drużynę.",
+      "off": "&cDrużyny nie mają domu na tym serwerze.",
+      "homeset": "&7Twoja drużyna ma nowy dom: &b[[/teams home|/teams home]]",
+      "nohome": "&cTwoja drużyna nie ma jeszcze domu. Lider może go ustawić: /teams sethome",
+      "wait": "&7Teleportacja za &b{settings.warmup} s&7. Nie ruszaj się.",
+      "moved": "&cWykryto ruch. Teleportacja została anulowana.",
+      "badcolor": "&cWybierz kolor, na przykład: /teams color green",
+      "badtag": "&cKrótka nazwa musi mieć od 2 do 5 liter lub cyfr.",
+      "tagtaken": "&cInna drużyna ma już tę krótką nazwę.",
+      "changed": "&7Twoja drużyna wygląda teraz tak: {data.server.teams[key].color}[{data.server.teams[key].tag}] {team.name}",
+      "sure": "&cTo usunie drużynę dla wszystkich. &f[[Usuń|/teams disband yes]]",
+      "disbanded": "&7Drużyna {team.color}{team.name} &7już nie istnieje.",
+      "chaton": "&7Twoje wiadomości trafiają teraz do &bdrużyny&7. Aby przestać, użyj ponownie /teams chat.",
+      "chatoff": "&7Twoje wiadomości trafiają znów do &bwszystkich&7.",
+      "empty": "&7Nie ma jeszcze żadnych drużyn.",
+      "title": "&6&lDrużyny",
+      "unknown": "&cTa drużyna nie istnieje.",
+      "info": "{team.color}[{team.tag}] {team.name}&7: &f{join(values(team.members))}",
+      "start": "&7Załóż drużynę przez &b[[/teams create <nazwa>|/teams create ]] &7albo poproś znajomych o zaproszenie.",
+      "peace": "&7Jesteście w tej samej drużynie",
+      "mlead": "&6Lider",
+      "mon": "&aOnline",
+      "moff": "&8Offline",
+      "mhome": "&aDom drużyny",
+      "mgo": "&7Kliknij, aby się tam przenieść",
+      "mnohome": "&7Lider może go ustawić: /teams sethome",
+      "mchat": "&bCzat drużyny",
+      "mchat2": "&7Kliknij, aby włączyć lub wyłączyć",
+      "minvite": "&eZaproś",
+      "minvite2": "&7Sprowadź znajomych do drużyny",
+      "howinvite": "&7Wpisz: &b[[/teams invite <nazwa>|/teams invite ]]"
+    },
+    "pt": {
+      "noteam": "&cVocê não está em nenhum time. Crie um: &f[[/teams create|/teams create ]]",
+      "notlead": "&cSó o líder do time pode fazer isso.",
+      "already": "&cVocê já está em um time. Saia dele primeiro: /teams leave",
+      "nocreate": "&cVocê não pode criar um time.",
+      "badname": "&cO nome precisa de 3 a 20 letras ou números. Exemplo: /teams create Raposas",
+      "taken": "&cJá existe um time com este nome.",
+      "created": "&7Seu time {team.color}{team.name} &7está pronto. Convide amigos: &b/teams invite <nome>",
+      "offline": "&cEste jogador não está online.",
+      "hasteam": "&cEste jogador já está no seu time.",
+      "full": "&cO time está cheio ({settings.max} jogadores).",
+      "again": "&cEste jogador já tem um convite.",
+      "invited": "&7Você convidou &b{target.name}&7.",
+      "invite": "&b{player.name} &7convida você para o time {team.color}{team.name}&7. &a[[Entrar|/teams join {key}]]",
+      "invite2": "&7Você tem um convite de {team.color}{team.name}&7. &a[[Entrar|/teams join {key}]]",
+      "noinvite": "&cVocê não tem nenhum convite deste time.",
+      "joined": "&b{player.name} &7agora está no time.",
+      "left": "&b{player.name} &7saiu do time.",
+      "leadleave": "&cVocê é o líder. Escolha outro com /teams leader ou exclua o time com /teams disband.",
+      "notmember": "&cEste jogador não está no seu time.",
+      "kicked": "&b{name} &7foi removido do time.",
+      "newlead": "&b{name} &7agora lidera o time.",
+      "off": "&cOs times não têm casa neste servidor.",
+      "homeset": "&7Seu time tem uma nova casa: &b[[/teams home|/teams home]]",
+      "nohome": "&cSeu time ainda não tem casa. O líder pode defini-la: /teams sethome",
+      "wait": "&7Teleporte em &b{settings.warmup}s&7. Fique parado.",
+      "moved": "&cVocê se mexeu. O teleporte foi cancelado.",
+      "badcolor": "&cEscolha uma cor, por exemplo: /teams color green",
+      "badtag": "&cO nome curto precisa de 2 a 5 letras ou números.",
+      "tagtaken": "&cOutro time já tem este nome curto.",
+      "changed": "&7Seu time agora aparece assim: {data.server.teams[key].color}[{data.server.teams[key].tag}] {team.name}",
+      "sure": "&cIsto exclui o time para todos. &f[[Excluir|/teams disband yes]]",
+      "disbanded": "&7O time {team.color}{team.name} &7não existe mais.",
+      "chaton": "&7Suas mensagens agora vão para o seu &btime&7. Use /teams chat de novo para parar.",
+      "chatoff": "&7Suas mensagens vão para &btodos &7de novo.",
+      "empty": "&7Ainda não há times.",
+      "title": "&6&lTimes",
+      "unknown": "&cEste time não existe.",
+      "info": "{team.color}[{team.tag}] {team.name}&7: &f{join(values(team.members))}",
+      "start": "&7Crie um time com &b[[/teams create <nome>|/teams create ]] &7ou deixe um amigo convidar você.",
+      "peace": "&7Vocês estão no mesmo time",
+      "mlead": "&6Líder",
+      "mon": "&aOnline",
+      "moff": "&8Offline",
+      "mhome": "&aCasa do time",
+      "mgo": "&7Clique para ir até lá",
+      "mnohome": "&7O líder pode defini-la: /teams sethome",
+      "mchat": "&bChat do time",
+      "mchat2": "&7Clique para ativar ou desativar",
+      "minvite": "&eConvidar",
+      "minvite2": "&7Traga um amigo para o time",
+      "howinvite": "&7Escreva: &b[[/teams invite <nome>|/teams invite ]]"
+    },
+    "ru": {
+      "noteam": "&cВы не состоите в команде. Создайте свою: &f[[/teams create|/teams create ]]",
+      "notlead": "&cЭто может делать только лидер команды.",
+      "already": "&cВы уже в команде. Сначала выйдите из неё: /teams leave",
+      "nocreate": "&cВам нельзя создавать команду.",
+      "badname": "&cВ названии должно быть от 3 до 20 букв или цифр. Пример: /teams create Лисы",
+      "taken": "&cКоманда с таким названием уже есть.",
+      "created": "&7Ваша команда {team.color}{team.name} &7готова. Пригласите друзей: &b/teams invite <имя>",
+      "offline": "&cЭтого игрока нет в сети.",
+      "hasteam": "&cЭтот игрок уже в вашей команде.",
+      "full": "&cКоманда заполнена (максимум игроков: {settings.max}).",
+      "again": "&cУ этого игрока уже есть приглашение.",
+      "invited": "&7Вы пригласили игрока &b{target.name}&7.",
+      "invite": "&b{player.name} &7приглашает вас в команду {team.color}{team.name}&7. &a[[Вступить|/teams join {key}]]",
+      "invite2": "&7У вас есть приглашение от команды {team.color}{team.name}&7. &a[[Вступить|/teams join {key}]]",
+      "noinvite": "&cУ вас нет приглашения от этой команды.",
+      "joined": "&b{player.name} &7теперь в команде.",
+      "left": "&b{player.name} &7покидает команду.",
+      "leadleave": "&cВы лидер. Выберите другого с помощью /teams leader или удалите команду с помощью /teams disband.",
+      "notmember": "&cЭтого игрока нет в вашей команде.",
+      "kicked": "&b{name} &7больше не в команде: игрока исключили.",
+      "newlead": "&b{name} &7теперь лидер команды.",
+      "off": "&cНа этом сервере у команд нет дома.",
+      "homeset": "&7У вашей команды новый дом: &b[[/teams home|/teams home]]",
+      "nohome": "&cУ вашей команды ещё нет дома. Лидер может его задать: /teams sethome",
+      "wait": "&7Телепортация через &b{settings.warmup} с&7. Не двигайтесь.",
+      "moved": "&cВы сдвинулись с места. Телепортация отменена.",
+      "badcolor": "&cВыберите цвет, например: /teams color green",
+      "badtag": "&cВ коротком имени должно быть от 2 до 5 букв или цифр.",
+      "tagtaken": "&cТакое короткое имя уже есть у другой команды.",
+      "changed": "&7Теперь ваша команда выглядит так: {data.server.teams[key].color}[{data.server.teams[key].tag}] {team.name}",
+      "sure": "&cЭто удалит команду для всех. &f[[Удалить|/teams disband yes]]",
+      "disbanded": "&7Команды {team.color}{team.name} &7больше нет.",
+      "chaton": "&7Теперь ваши сообщения видит только &bкоманда&7. Чтобы прекратить, введите /teams chat ещё раз.",
+      "chatoff": "&7Ваши сообщения снова видят &bвсе&7.",
+      "empty": "&7Команд пока нет.",
+      "title": "&6&lКоманды",
+      "unknown": "&cТакой команды нет.",
+      "info": "{team.color}[{team.tag}] {team.name}&7: &f{join(values(team.members))}",
+      "start": "&7Создайте команду: &b[[/teams create <название>|/teams create ]] &7или попросите друзей пригласить вас.",
+      "peace": "&7Вы в одной команде",
+      "mlead": "&6Лидер",
+      "mon": "&aВ сети",
+      "moff": "&8Не в сети",
+      "mhome": "&aДом команды",
+      "mgo": "&7Нажмите, чтобы попасть туда",
+      "mnohome": "&7Лидер может его задать: /teams sethome",
+      "mchat": "&bКомандный чат",
+      "mchat2": "&7Нажмите, чтобы включить или выключить",
+      "minvite": "&eПригласить",
+      "minvite2": "&7Позовите друзей в команду",
+      "howinvite": "&7Введите: &b[[/teams invite <имя>|/teams invite ]]"
+    },
+    "tr": {
+      "noteam": "&cBir takımda değilsin. Takım kur: &f[[/teams create|/teams create ]]",
+      "notlead": "&cBunu yalnızca takımın lideri yapabilir.",
+      "already": "&cZaten bir takımdasın. Önce ondan ayrıl: /teams leave",
+      "nocreate": "&cTakım kurma yetkin yok.",
+      "badname": "&cAd 3 ile 20 arasında harf veya rakamdan oluşmalı. Örnek: /teams create Tilkiler",
+      "taken": "&cBu adda bir takım zaten var.",
+      "created": "&7Takımın {team.color}{team.name} &7hazır. Arkadaşlarını davet et: &b/teams invite <ad>",
+      "offline": "&cBu oyuncu çevrimiçi değil.",
+      "hasteam": "&cBu oyuncu zaten takımında.",
+      "full": "&cTakım dolu ({settings.max} oyuncu).",
+      "again": "&cBu oyuncunun zaten bir daveti var.",
+      "invited": "&7Davet ettiğin oyuncu: &b{target.name}&7.",
+      "invite": "&b{player.name} &7seni şu takıma davet ediyor: {team.color}{team.name}&7. &a[[Katıl|/teams join {key}]]",
+      "invite2": "&7Şu takımdan bir davetin var: {team.color}{team.name}&7. &a[[Katıl|/teams join {key}]]",
+      "noinvite": "&cBu takımdan bir davetin yok.",
+      "joined": "&b{player.name} &7artık takımda.",
+      "left": "&b{player.name} &7takımdan ayrıldı.",
+      "leadleave": "&cLider sensin. /teams leader ile başka birini seç veya /teams disband ile takımı sil.",
+      "notmember": "&cBu oyuncu takımında değil.",
+      "kicked": "&b{name} &7takımdan çıkarıldı.",
+      "newlead": "&b{name} &7artık takımın lideri.",
+      "off": "&cBu sunucuda takımların evi yok.",
+      "homeset": "&7Takımının yeni bir evi var: &b[[/teams home|/teams home]]",
+      "nohome": "&cTakımının henüz evi yok. Lider ayarlayabilir: /teams sethome",
+      "wait": "&7Işınlanmaya &b{settings.warmup} sn&7. Lütfen kıpırdama.",
+      "moved": "&cHareket ettin. Işınlanma iptal edildi.",
+      "badcolor": "&cBir renk seç, örneğin: /teams color green",
+      "badtag": "&cKısa ad 2 ile 5 arasında harf veya rakamdan oluşmalı.",
+      "tagtaken": "&cBu kısa ad zaten başka bir takımda var.",
+      "changed": "&7Takımın artık böyle görünüyor: {data.server.teams[key].color}[{data.server.teams[key].tag}] {team.name}",
+      "sure": "&cBu, takımı herkes için siler. &f[[Sil|/teams disband yes]]",
+      "disbanded": "&7Şu takım artık yok: {team.color}{team.name}&7.",
+      "chaton": "&7Mesajların artık &btakımına &7gidiyor. Durdurmak için /teams chat komutunu yeniden kullan.",
+      "chatoff": "&7Mesajların yine &bherkese &7gidiyor.",
+      "empty": "&7Henüz takım yok.",
+      "title": "&6&lTakımlar",
+      "unknown": "&cBu takım yok.",
+      "info": "{team.color}[{team.tag}] {team.name}&7: &f{join(values(team.members))}",
+      "start": "&7Takım kurmak için: &b[[/teams create <ad>|/teams create ]] &7ya da bir arkadaşın seni davet etsin.",
+      "peace": "&7Aynı takımdasınız",
+      "mlead": "&6Lider",
+      "mon": "&aÇevrimiçi",
+      "moff": "&8Çevrimdışı",
+      "mhome": "&aTakım evi",
+      "mgo": "&7Oraya gitmek için tıkla",
+      "mnohome": "&7Lider ayarlayabilir: /teams sethome",
+      "mchat": "&bTakım sohbeti",
+      "mchat2": "&7Açmak veya kapatmak için tıkla",
+      "minvite": "&eDavet et",
+      "minvite2": "&7Bir arkadaşını takıma getir",
+      "howinvite": "&7Şunu yaz: &b[[/teams invite <ad>|/teams invite ]]"
+    },
+    "zh": {
+      "noteam": "&c你没有加入队伍。创建一个：&f[[/teams create|/teams create ]]",
+      "notlead": "&c只有队长可以这样做。",
+      "already": "&c你已经在队伍中了。请先离开：/teams leave",
+      "nocreate": "&c你不能创建队伍。",
+      "badname": "&c名称需要 3 到 20 个字母或数字。例如：/teams create Foxes",
+      "taken": "&c已经有同名的队伍了。",
+      "created": "&7你的队伍 {team.color}{team.name} &7已创建。邀请朋友吧：&b/teams invite <名字>",
+      "offline": "&c该玩家不在线。",
+      "hasteam": "&c该玩家已经在你的队伍中。",
+      "full": "&c队伍已满（{settings.max} 名玩家）。",
+      "again": "&c该玩家已经收到邀请了。",
+      "invited": "&7你邀请了 &b{target.name}&7。",
+      "invite": "&b{player.name} &7邀请你加入队伍 {team.color}{team.name}&7。&a[[加入|/teams join {key}]]",
+      "invite2": "&7你收到了 {team.color}{team.name} &7的邀请。&a[[加入|/teams join {key}]]",
+      "noinvite": "&c你没有收到这个队伍的邀请。",
+      "joined": "&b{player.name} &7加入了队伍。",
+      "left": "&b{player.name} &7离开了队伍。",
+      "leadleave": "&c你是队长。请用 /teams leader 选择新队长，或用 /teams disband 删除队伍。",
+      "notmember": "&c该玩家不在你的队伍中。",
+      "kicked": "&b{name} &7已被移出队伍。",
+      "newlead": "&b{name} &7现在是队长。",
+      "off": "&c在这个服务器上，队伍没有家。",
+      "homeset": "&7你的队伍有了新家：&b[[/teams home|/teams home]]",
+      "nohome": "&c你的队伍还没有家。队长可以设置：/teams sethome",
+      "wait": "&7&b{settings.warmup} &7秒后传送。请不要移动。",
+      "moved": "&c你移动了，传送已取消。",
+      "badcolor": "&c请选择颜色，例如：/teams color green",
+      "badtag": "&c短名称需要 2 到 5 个字母或数字。",
+      "tagtaken": "&c已有其他队伍使用这个短名称。",
+      "changed": "&7你的队伍现在显示为：{data.server.teams[key].color}[{data.server.teams[key].tag}] {team.name}",
+      "sure": "&c这会为所有人删除队伍。&f[[删除|/teams disband yes]]",
+      "disbanded": "&7队伍 {team.color}{team.name} &7已不存在。",
+      "chaton": "&7你的消息现在会发送给&b队伍&7。再次使用 /teams chat 即可停止。",
+      "chatoff": "&7你的消息又会发送给&b所有人&7了。",
+      "empty": "&7还没有队伍。",
+      "title": "&6&l队伍",
+      "unknown": "&c这个队伍不存在。",
+      "info": "{team.color}[{team.tag}] {team.name}&7：&f{join(values(team.members))}",
+      "start": "&7用 &b[[/teams create <名称>|/teams create ]] &7创建队伍，或让朋友邀请你。",
+      "peace": "&7你们在同一个队伍",
+      "mlead": "&6队长",
+      "mon": "&a在线",
+      "moff": "&8不在线",
+      "mhome": "&a队伍的家",
+      "mgo": "&7点击前往",
+      "mnohome": "&7队长可以设置：/teams sethome",
+      "mchat": "&b队伍聊天",
+      "mchat2": "&7点击开启或关闭",
+      "minvite": "&e邀请",
+      "minvite2": "&7邀请朋友加入队伍",
+      "howinvite": "&7输入：&b[[/teams invite <名字>|/teams invite ]]"
+    },
+    "zh-tw": {
+      "noteam": "&c你沒有加入隊伍。建立一個：&f[[/teams create|/teams create ]]",
+      "notlead": "&c只有隊長可以這樣做。",
+      "already": "&c你已經在隊伍中了。請先離開：/teams leave",
+      "nocreate": "&c你不能建立隊伍。",
+      "badname": "&c名稱需要 3 到 20 個字母或數字。例如：/teams create Foxes",
+      "taken": "&c已經有同名的隊伍了。",
+      "created": "&7你的隊伍 {team.color}{team.name} &7已建立。邀請朋友吧：&b/teams invite <名稱>",
+      "offline": "&c該玩家不在線上。",
+      "hasteam": "&c該玩家已經在你的隊伍中。",
+      "full": "&c隊伍已滿（{settings.max} 名玩家）。",
+      "again": "&c該玩家已經收到邀請了。",
+      "invited": "&7你邀請了 &b{target.name}&7。",
+      "invite": "&b{player.name} &7邀請你加入隊伍 {team.color}{team.name}&7。&a[[加入|/teams join {key}]]",
+      "invite2": "&7你收到了 {team.color}{team.name} &7的邀請。&a[[加入|/teams join {key}]]",
+      "noinvite": "&c你沒有收到這個隊伍的邀請。",
+      "joined": "&b{player.name} &7加入了隊伍。",
+      "left": "&b{player.name} &7離開了隊伍。",
+      "leadleave": "&c你是隊長。請用 /teams leader 選擇新隊長，或用 /teams disband 刪除隊伍。",
+      "notmember": "&c該玩家不在你的隊伍中。",
+      "kicked": "&b{name} &7已被移出隊伍。",
+      "newlead": "&b{name} &7現在是隊長。",
+      "off": "&c在這個伺服器上，隊伍沒有家。",
+      "homeset": "&7你的隊伍有了新家：&b[[/teams home|/teams home]]",
+      "nohome": "&c你的隊伍還沒有家。隊長可以設定：/teams sethome",
+      "wait": "&7&b{settings.warmup} &7秒後傳送。請不要移動。",
+      "moved": "&c你移動了，傳送已取消。",
+      "badcolor": "&c請選擇顏色，例如：/teams color green",
+      "badtag": "&c短名稱需要 2 到 5 個字母或數字。",
+      "tagtaken": "&c已有其他隊伍使用這個短名稱。",
+      "changed": "&7你的隊伍現在顯示為：{data.server.teams[key].color}[{data.server.teams[key].tag}] {team.name}",
+      "sure": "&c這會為所有人刪除隊伍。&f[[刪除|/teams disband yes]]",
+      "disbanded": "&7隊伍 {team.color}{team.name} &7已不存在。",
+      "chaton": "&7你的訊息現在會傳送給&b隊伍&7。再次使用 /teams chat 即可停止。",
+      "chatoff": "&7你的訊息又會傳送給&b所有人&7了。",
+      "empty": "&7還沒有隊伍。",
+      "title": "&6&l隊伍",
+      "unknown": "&c這個隊伍不存在。",
+      "info": "{team.color}[{team.tag}] {team.name}&7：&f{join(values(team.members))}",
+      "start": "&7用 &b[[/teams create <名稱>|/teams create ]] &7建立隊伍，或讓朋友邀請你。",
+      "peace": "&7你們在同一個隊伍",
+      "mlead": "&6隊長",
+      "mon": "&a在線上",
+      "moff": "&8不在線上",
+      "mhome": "&a隊伍的家",
+      "mgo": "&7點擊前往",
+      "mnohome": "&7隊長可以設定：/teams sethome",
+      "mchat": "&b隊伍聊天",
+      "mchat2": "&7點擊開啟或關閉",
+      "minvite": "&e邀請",
+      "minvite2": "&7邀請朋友加入隊伍",
+      "howinvite": "&7輸入：&b[[/teams invite <名稱>|/teams invite ]]"
+    }
+  }
+}

@@ -15,7 +15,7 @@ public class DatapackManager {
     public static List<DatapackInfo> listDatapacks() {
         List<DatapackInfo> datapacks = new ArrayList<>();
 
-        World mainWorld = Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0);
+        World mainWorld = dash.Worlds.all().isEmpty() ? null : dash.Worlds.all().get(0);
         if (mainWorld == null)
             return datapacks;
 
@@ -96,7 +96,10 @@ public class DatapackManager {
     }
 
     public static boolean toggleDatapack(String name, boolean enable) {
-        World mainWorld = Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0);
+        if (dash.pumpkin.Pumpkin.active()) {
+            return false; // the folder belongs to the hidden Paper core, Pumpkin never reads it
+        }
+        World mainWorld = dash.Worlds.all().isEmpty() ? null : dash.Worlds.all().get(0);
         if (mainWorld == null)
             return false;
 
@@ -116,7 +119,10 @@ public class DatapackManager {
     }
 
     public static boolean uploadDatapack(String fileName, byte[] data) {
-        World mainWorld = Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0);
+        if (dash.pumpkin.Pumpkin.active()) {
+            return false;
+        }
+        World mainWorld = dash.Worlds.all().isEmpty() ? null : dash.Worlds.all().get(0);
         if (mainWorld == null)
             return false;
 
@@ -137,7 +143,7 @@ public class DatapackManager {
     }
 
     public static boolean deleteDatapack(String name) {
-        World mainWorld = Bukkit.getWorlds().isEmpty() ? null : Bukkit.getWorlds().get(0);
+        World mainWorld = dash.Worlds.all().isEmpty() ? null : dash.Worlds.all().get(0);
         if (mainWorld == null)
             return false;
 
@@ -155,6 +161,9 @@ public class DatapackManager {
     }
 
     public static void reloadDatapacks() {
+        if (dash.pumpkin.Pumpkin.active()) {
+            return;
+        }
         Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "datapack list");
     }
 

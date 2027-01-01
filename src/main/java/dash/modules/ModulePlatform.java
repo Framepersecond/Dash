@@ -12,9 +12,13 @@ public interface ModulePlatform {
     /** Every effect a platform may offer; {@link #supports} says which ones really work there. */
     List<String> EFFECTS = List.of("teleport", "spread", "give", "heal", "feed", "fly", "speed", "god", "freeze", "vanish", "mode", "effect", "kick",
             "sound", "title", "actionbar", "sidebar", "tablist", "tabname", "open", "skipnight", "chat", "inventory",
-            "money", "take", "perform", "menu", "discord", "typed",
+            "money", "take", "perform", "dash", "menu", "discord", "typed",
             "block", "fill", "summon", "drop", "explode", "lightning", "weather", "clock",
-            "xp", "levels", "health", "food", "hurt", "burn", "push", "clearitems", "respawnpoint", "equip", "particle", "bossbar");
+            "xp", "levels", "health", "food", "hurt", "burn", "push", "clearitems", "respawnpoint", "equip", "particle", "bossbar", "rank", "nametag", "nick", "skin");
+
+    /** A right the server knows: {@code by} is the plugin or part it belongs to, {@code who} has it anyway (everyone, team, nobody). */
+    record Known(String node, String about, String by, String who) {
+    }
 
     /** One button of a menu: an item as {@code give} understands it, with a name and lines of text (section sign colours). */
     record MenuItem(String item, String name, String lore) {
@@ -53,6 +57,18 @@ public interface ModulePlatform {
 
         ModuleBank bank();
 
+        /**
+         * What the ranks of Dash say about a right: null when nothing is set or the module Ranks is off. {@code world} is where the
+         * player is. May be called from any thread.
+         */
+        Boolean right(UUID player, String world, String node);
+
+        /** The ranks for other plugins, or null while the module Ranks is not on for everyone. Reading works from any thread. */
+        ModuleRanks ranks();
+
+        /** Whether this player sees the real names of players with another one. */
+        boolean knows(UUID player);
+
         /** The money of Dash is in use (the module Economy is on), so other plugins may be offered it. */
         boolean economy();
 
@@ -79,6 +95,25 @@ public interface ModulePlatform {
 
     /** Set by a permission plugin: true or false; null when nothing is set. */
     Boolean permission(UUID player, String node);
+
+    /** The ranks changed: rights that were handed to the game before have to be looked up again. */
+    default void rights() {
+    }
+
+    /** Another permission tool that runs here and decides instead of the ranks of Dash, or null. */
+    default String otherRights() {
+        return null;
+    }
+
+    /** Every right the server knows, for the panel. */
+    default List<Known> knownRights() {
+        return List.of();
+    }
+
+    /** right → the rights that contain it, with the value they give it. */
+    default Map<String, Map<String, Boolean>> insideRights() {
+        return Map.of();
+    }
 
     /** Properties of the server: "online", "max", "tps", "worlds", "world". */
     Object server(String key);

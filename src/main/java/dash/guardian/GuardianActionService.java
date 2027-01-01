@@ -91,7 +91,7 @@ public class GuardianActionService {
     }
 
     private boolean applyBlock(GuardianDataManager.BlockLogEntry row, boolean restore) {
-        World world = Bukkit.getWorld(row.world());
+        World world = dash.Worlds.get(row.world());
         if (world == null) {
             return false;
         }
@@ -111,7 +111,7 @@ public class GuardianActionService {
     }
 
     private int applyContainer(GuardianDataManager.ContainerLogEntry row, boolean restore) {
-        World world = Bukkit.getWorld(row.world());
+        World world = dash.Worlds.get(row.world());
         Material material = material(row.itemMaterial());
         if (world == null || material == null || material == Material.AIR || row.itemAmount() <= 0) {
             return 0;

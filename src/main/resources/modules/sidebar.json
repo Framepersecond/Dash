@@ -2,9 +2,9 @@
   "format": 1,
   "id": "sidebar",
   "name": "Sidebar",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Dash",
-  "about": "A board on the right side of the screen with your own lines.",
+  "about": "Boards on the right side of the screen: your own lines, moving titles, and another board for each world or rank.",
   "icon": "view_sidebar",
   "category": "Server",
   "settings": [
@@ -15,10 +15,30 @@
       "default": "&b&lMy Server"
     },
     {
+      "id": "animation",
+      "type": "choice",
+      "label": "Movement of the title",
+      "options": [
+        "none",
+        "wave",
+        "rainbow",
+        "blink",
+        "type"
+      ],
+      "names": [
+        "None",
+        "Light runs through",
+        "Rainbow",
+        "Blink",
+        "Typewriter"
+      ],
+      "default": "none"
+    },
+    {
       "id": "lines",
       "type": "lines",
       "label": "Lines",
-      "help": "Up to 15 lines. You can use {player.name}, {player.world}, {player.level}, {player.health}, {player.ping}, {player.x}, {player.kills}, {player.deaths}, {time(player.playtime)}, {server.online}, {server.max}, {server.tps} and {server.time}.",
+      "help": "Up to 15 lines. A line that begins with {?formula} is only there while the formula is true, for example {?player.team}&7Team &f{player.team}.",
       "default": [
         "&7{date(now(),'dd.MM.yyyy')}",
         "",
@@ -34,6 +54,67 @@
       "label": "Worlds without the sidebar",
       "default": [],
       "pick": "worlds"
+    },
+    {
+      "id": "boards",
+      "type": "table",
+      "label": "More boards",
+      "help": "The first board that fits the player is shown. If none fits, the one above is shown.",
+      "columns": [
+        {
+          "id": "name",
+          "type": "word",
+          "label": "Name"
+        },
+        {
+          "id": "worlds",
+          "type": "words",
+          "label": "Only in these worlds",
+          "pick": "worlds",
+          "default": []
+        },
+        {
+          "id": "rank",
+          "type": "word",
+          "label": "Only with this rank",
+          "pick": "group"
+        },
+        {
+          "id": "title",
+          "type": "text",
+          "label": "Title",
+          "default": "&b&lMy Server"
+        },
+        {
+          "id": "animation",
+          "type": "choice",
+          "label": "Movement of the title",
+          "options": [
+            "none",
+            "wave",
+            "rainbow",
+            "blink",
+            "type"
+          ],
+          "names": [
+            "None",
+            "Light runs through",
+            "Rainbow",
+            "Blink",
+            "Typewriter"
+          ],
+          "default": "none"
+        },
+        {
+          "id": "lines",
+          "type": "lines",
+          "label": "Lines",
+          "default": [
+            "&7Name &f{player.name}"
+          ]
+        }
+      ],
+      "default": []
     }
   ],
   "commands": [
@@ -81,8 +162,36 @@
           ],
           "else": [
             {
-              "sidebar": "{settings.title}",
-              "lines": "settings.lines"
+              "let": "board",
+              "be": "null"
+            },
+            {
+              "each": "one",
+              "in": "settings.boards",
+              "do": [
+                {
+                  "let": "board",
+                  "be": "one",
+                  "when": "!board && (!count(one.worlds) || has(one.worlds, player.world)) && (!one.rank || hasrank(player, one.rank))"
+                }
+              ]
+            },
+            {
+              "if": "board",
+              "then": [
+                {
+                  "sidebar": "{board.title}",
+                  "lines": "board.lines",
+                  "animation": "{board.animation}"
+                }
+              ],
+              "else": [
+                {
+                  "sidebar": "{settings.title}",
+                  "lines": "settings.lines",
+                  "animation": "{settings.animation}"
+                }
+              ]
             }
           ]
         }

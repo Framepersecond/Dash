@@ -35,7 +35,7 @@
 
 `{"id": "max", "type": "number", "label": "Homes per player", "help": "...", "default": 3, "min": 1, "max": 100}`
 
-Типы: `text` (одна строка с цветами и значениями), `lines` (несколько), `number`, `toggle`, `choice` (с `options`), `word`, `words` (простой текст без значений), `commands` (консольные команды, только для шага `run`) и `table` (строки, с `columns`). `webhook` — это секретный адрес канала Discord, только для шага `discord`. `"pick": "items"` (или `item`, `sound`, `worlds`) позволяет администраторам выбирать по картинкам или названиям вместо ввода.
+Типы: `text` (одна строка с цветами и значениями), `lines` (несколько), `number`, `toggle`, `choice` (с `options` и `names`), `word`, `words` (простой текст без значений), `commands` (консольные команды, только для шага `run`) и `table` (строки таблицы, с `columns`). `webhook` — секретный адрес канала Discord, только для шага `discord`. `"pick": "items"` (или `item`, `sound`, `worlds`, `group`) позволяет админам выбирать из картинок или названий, а не вводить вручную.
 
 ## Команды, события и таймеры
 
@@ -108,8 +108,13 @@
 | `{"sound": "entity.player.levelup", "volume": "1", "pitch": "1"}` | Звук. |
 | `{"bossbar": "text", "color": "red", "progress": "50"}`, `{"bossbar": false}` | Полоса сверху. |
 | `{"particle": "heart", "at": "player.place", "count": "10", "spread": "0.5", "motion": "0"}` | Частицы. |
-| `{"sidebar": "title", "lines": "settings.lines"}`, `{"sidebar": false}` | Панель справа. |
+| `{"sidebar": "title", "lines": "settings.lines", "animation": "wave"}`, `{"sidebar": false}` | Панель справа. Заголовок может двигаться: `wave`, `rainbow`, `blink` или `type`. |
 | `{"tablist": "text above", "footer": "text below"}`, `{"tabname": "text"}` | Список игроков. |
+| `{"nametag": "&6[VIP] ", "suffix": "text", "order": "10"}`, `{"nametag": false}` | Текст вокруг имени, над головой и в списке игроков. Чем меньше `order`, тем выше в списке. |
+| `{"nick": "&dFoxy"}`, `{"nick": false}` | Показывает игрока другим под другим именем. |
+| `{"skin": "Notch", "else": [...]}`, `{"skin": false}` | Скин аккаунта Minecraft или свой с `value` и `signature`. Если такого аккаунта нет, выполняется `else`. |
+| `{"rank": "vip", "days": "30"}`, `{"unrank": "vip"}` | Выдаёт или забирает ранг модуля **Ranks**. Игрок может выдавать только ранги ниже своего. |
+| `{"dash": "maintenance on"}` | Что-то в Dash: `maintenance`, `restart`, `backup`, `announce`, `switch`, `kick` или `ticket`. Игроку нужен связанный аккаунт Dash, у которого есть на это право. |
 | `{"open": "workbench"}` | Также `enderchest` и `trash`. |
 | `{"menu": "title", "items": [{"item": "'diamond'", "name": "text", "lore": "text", "do": [...]}]}` | Меню с кнопками. У кнопки также могут быть `"each": "row", "in": "settings.goods"` (по кнопке на каждую запись), `"slot": "5"`, `"when"` и `"close": true`. `click` — это left, right или shift. |
 | `{"earn": "100"}`, `{"charge": "50", "else": [...]}` | Деньги. Если их не хватает, выполняется `else` и запуск заканчивается. |
@@ -128,19 +133,19 @@
 
 ## Тексты и формулы
 
-Тексты могут содержать цвета (`&a`, `&#ff8800`), значения (`{player.name}`) и ссылки: `[[Click me|/spawn]]`. Для фигурной скобки пишите `{{`. То, что вводят игроки, всегда вставляется как простой текст.
+Тексты могут содержать цвета (`&a`, `&#ff8800`), значения (`{player.name}`) и ссылки: `[[Click me|/spawn]]`. Чтобы получить фигурную скобку, напишите `{{`. То, что вводят игроки, всегда вставляется как простой текст. Текст или строка, которая начинается с `{?player.op}`, видна только пока эта формула верна.
 
 Формулы понимают `+ - * / %`, `== != < <= > >=`, `&& || !`, `a ? b : c`, `'text'`, `[lists]`, `a.b` и `a[b]`.
 
 | Имя | Содержит |
 | --- | --- |
-| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills` |
+| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills rank rankid ranks rankplace prefix suffix role team teamtag nick nickname realname` |
 | `settings`, `texts` | Ваши настройки и тексты. |
 | `data.player`, `data.server`, `data.all` | Сохранённые значения: игрока, сервера и всех (строки с `id`, `name` и `data`). |
 | `session.player`, `session.server` | Значения до выхода игрока или остановки модуля. |
 | `server` | `online max tps world worlds time night weather bank` |
 
-Функции: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command`
+Функции: `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command known ranks hasrank mayrank`
 
 Числа и тексты: `ceil sqrt power sin cos sum average commas short bar times title isnumber`. Списки: `range reverse shuffle unique without find part map luck`. Места: `offset ahead center area around inside block biome surface mobs near`. Предметы: `carries`.
 

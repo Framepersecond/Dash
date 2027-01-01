@@ -52,9 +52,8 @@ final class PaperQolPlatform implements QolPlatform {
     @Override
     public Result whitelist(String scope, String player, boolean add) {
         return onMain(() -> {
-            OfflinePlayer target = Bukkit.getOfflinePlayer(player);
-            target.setWhitelisted(add);
-            return Result.ok(add ? "Added to the whitelist" : "Removed from the whitelist");
+            String problem = ServerActions.whitelist(player, add);
+            return problem != null ? Result.fail(problem) : Result.ok(add ? "Added to the whitelist" : "Removed from the whitelist");
         });
     }
 

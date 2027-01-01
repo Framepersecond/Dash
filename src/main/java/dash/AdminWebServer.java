@@ -147,13 +147,14 @@ public class AdminWebServer {
         this.auth = new WebAuth(plugin);
         this.operationsManager = new OperationsManager(
                 plugin.getDataFolder().toPath(),
-                Bukkit.getWorldContainer().toPath(),
+                dash.Compat.serverRoot().toPath(),
                 "Paper");
         this.intelligenceManager = new IntelligenceManager(
                 plugin.getDataFolder().toPath().resolve("intelligence"),
-                Bukkit.getWorldContainer().toPath(),
+                dash.Compat.serverRoot().toPath(),
                 "Paper");
-        this.features = FeatureRegistry.production(this::isCoreAction);
+        this.features = FeatureRegistry.production(this::isCoreAction,
+                dash.pumpkin.Pumpkin.active() ? List.of(dash.pumpkin.PumpkinModule::new) : List.of());
         this.featureHost = new FeatureHostImpl(plugin, intelligenceManager, this::userHasWebPermission, auth::isMainAdmin,
                 auth::userExists);
         this.featureHttp = new FeatureHttp(features, featureHost, new FeatureServices());
@@ -309,7 +310,7 @@ public class AdminWebServer {
         dash.access.PanelAccess.Holder.install(panelAccess);
         ensureUpdaterConfigStructure();
         PluginBrowserPage.recordStartupScan(
-                Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize(),
+                dash.Compat.serverRoot().toPath().toAbsolutePath().normalize(),
                 plugin.getDataFolder().toPath().toAbsolutePath().normalize(),
                 "plugins",
                 "bukkit");
@@ -489,6 +490,17 @@ public class AdminWebServer {
             public String roleOf(String panelUser) {
                 WebAuth.UserInfo user = auth.getUsers().get(panelUser);
                 return user == null ? "" : user.role();
+            }
+
+            @Override
+            public java.util.List<String> roles() {
+                return new java.util.ArrayList<>(auth.getRoleValues().keySet());
+            }
+
+            @Override
+            public boolean mainAdmin(String panelUser) {
+                WebAuth.UserInfo user = auth.getUsers().get(panelUser);
+                return user != null && user.mainAdmin();
             }
         });
         dash.cmd.PanelBridge.alerts(() -> {
@@ -1740,7 +1752,7 @@ public class AdminWebServer {
 
                 long uptimeSeconds = ManagementFactory.getRuntimeMXBean().getUptime() / 1000L;
                 int onlinePlayers = Bukkit.getOnlinePlayers().size();
-                int maxPlayers = Bukkit.getMaxPlayers();
+                int maxPlayers = ServerActions.maxPlayers();
 
                 // Keep legacy keys for the local dashboard and add camelCase keys for NeoDash.
                 // Locale.ROOT: a German-locale JVM would otherwise print "20,00" and break the JSON.
@@ -1793,7 +1805,7 @@ public class AdminWebServer {
                 return;
             }
             String script = Compat.restartScript();
-            String mode = dash.restart.RestartMode.detect(plugin.getConfig().getString("bridge.restart_url", ""), script, Bukkit.getWorldContainer());
+            String mode = dash.restart.RestartMode.detect(plugin.getConfig().getString("bridge.restart_url", ""), script, dash.Compat.serverRoot());
             t.getResponseHeaders().add("Content-Type", "application/json");
             t.getResponseHeaders().set("Cache-Control", "no-store");
             sendResponse(t, "{\"mode\":\"" + mode + "\"}");
@@ -2600,7 +2612,7 @@ public class AdminWebServer {
 
             WebActionLogger.log("UPDATE_RESTART", "server stop scheduled to apply the staged update", getSessionUser(t),
                     getClientIp(t));
-            Bukkit.getScheduler().runTaskLater(plugin, Bukkit::shutdown, 40L);
+            Bukkit.getScheduler().runTaskLater(plugin, () -> ServerActions.stop(), 40L);
             sendResponseWithStatus(t, 200, "{\"success\":true,\"message\":\"Server shutdown scheduled — update will be applied automatically.\"}");
         }
     }
@@ -2629,7 +2641,7 @@ public class AdminWebServer {
                     return;
                 }
 
-                Bukkit.getScheduler().runTask(plugin, () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd));
+                Bukkit.getScheduler().runTask(plugin, () -> ServerActions.console(cmd));
                 WebActionLogger.log("BRIDGE_COMMAND", "cmd=" + cmd + " ip=" + getClientIp(t));
                 t.getResponseHeaders().add("Content-Type", "application/json");
                 sendResponse(t, "{\"success\":true}");
@@ -2708,7 +2720,7 @@ public class AdminWebServer {
                 return;
             }
 
-            File serverDir = Bukkit.getWorldContainer().getCanonicalFile();
+            File serverDir = dash.Compat.serverRoot().getCanonicalFile();
             File file = new File(serverDir, filePath).getCanonicalFile();
 
             try {
@@ -2804,7 +2816,7 @@ public class AdminWebServer {
                 return;
             }
 
-            File serverDir = Bukkit.getWorldContainer().getCanonicalFile();
+            File serverDir = dash.Compat.serverRoot().getCanonicalFile();
             File file = new File(serverDir, relativePath).getCanonicalFile();
             HttpSecurity.applyResponseHeaders(t, configuredHttps());
             t.getResponseHeaders().set("Cache-Control", "no-store");
@@ -3640,7 +3652,7 @@ public class AdminWebServer {
                     redirect(t, "/files?msg=" + encodeForQuery("Missing file path."));
                     return;
                 }
-                File serverDir = Bukkit.getWorldContainer();
+                File serverDir = dash.Compat.serverRoot();
                 File target = new File(serverDir, relPath);
                 try {
                     if (!target.getCanonicalFile().toPath().startsWith(serverDir.getCanonicalFile().toPath())) {
@@ -3681,7 +3693,7 @@ public class AdminWebServer {
                     return;
                 }
 
-                File serverDir = Bukkit.getWorldContainer();
+                File serverDir = dash.Compat.serverRoot();
                 File source = new File(serverDir, relPath);
                 try {
                     if (!source.getCanonicalFile().toPath().startsWith(serverDir.getCanonicalFile().toPath())) {
@@ -3759,7 +3771,7 @@ public class AdminWebServer {
                     return;
                 }
                 Plugin p = pluginName == null ? null : Bukkit.getPluginManager().getPlugin(pluginName);
-                File pluginsDir = new File(Bukkit.getWorldContainer(), "plugins");
+                File pluginsDir = new File(dash.Compat.serverRoot(), "plugins");
                 String safePluginFile = pluginFile.replaceAll("[^a-zA-Z0-9._-]", "_");
                 File target = new File(pluginsDir, safePluginFile);
                 // The protection must not depend on the "plugin" parameter the caller chooses: compare the jar itself.
@@ -3826,7 +3838,7 @@ public class AdminWebServer {
                     // Validation and download come first. No world backup is taken here (it ran before any check and
                     // rotated the real backups away); the jar that gets replaced is kept instead, right before the swap.
                     String msg = PluginBrowserPage.installFromUrl(
-                            Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize(),
+                            dash.Compat.serverRoot().toPath().toAbsolutePath().normalize(),
                             "plugins",
                             params.get("download_url"),
                             params.get("file_name"),
@@ -3868,7 +3880,7 @@ public class AdminWebServer {
 
             if ("doctor_delete_crash".equals(action) || "doctor_mark_reviewed".equals(action)) {
                 String msg = DashDoctorPage.resolveCrashAction(
-                        Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize(),
+                        dash.Compat.serverRoot().toPath().toAbsolutePath().normalize(),
                         params.get("file"),
                         "doctor_delete_crash".equals(action));
                 WebActionLogger.log("DASH_DOCTOR_ACTION", action + " file=" + params.get("file") + " from " + clientIp);
@@ -4058,7 +4070,7 @@ public class AdminWebServer {
                         }
                         if (cmd != null && !cmd.isEmpty()) {
                             ConsoleLogAppender.recordCommand(cmd);
-                            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd);
+                            actionNote.set(ServerActions.console(cmd));
                             WebActionLogger.logCommand(cmd, clientIp);
                         }
                         break;
@@ -4068,7 +4080,7 @@ public class AdminWebServer {
                         break;
                     case "stop":
                         WebActionLogger.log("STOP", "Server stop initiated from " + clientIp);
-                        Bukkit.shutdown();
+                        actionNote.set(ServerActions.stop());
                         break;
                     case "kick":
                         Player kickTarget = Bukkit.getPlayerExact(params.get("player"));
@@ -4081,7 +4093,11 @@ public class AdminWebServer {
                         break;
                     case "ban":
                         String banName = params.get("player");
-                        Bukkit.getBanList(BanList.Type.NAME).addBan(banName, "Banned by admin", null, "WebConsole");
+                        String banProblem = ServerActions.ban(banName, "Banned by admin", null, "WebConsole");
+                        if (banProblem != null) {
+                            actionNote.set(banProblem);
+                            break;
+                        }
                         Player banTarget = Bukkit.getPlayerExact(banName);
                         if (banTarget != null)
                             Compat.kick(banTarget, Component.text("Banned by admin"));
@@ -4089,9 +4105,13 @@ public class AdminWebServer {
                         break;
                     case "unban":
                         String unbanName = params.get("player");
-                        if (Bukkit.getBanList(BanList.Type.NAME).isBanned(unbanName)) {
-                            Bukkit.getBanList(BanList.Type.NAME).pardon(unbanName);
-                            WebActionLogger.logPlayerAction("UNBAN", unbanName, clientIp);
+                        if (ServerActions.isBanned(unbanName)) {
+                            String unbanProblem = ServerActions.pardon(unbanName);
+                            if (unbanProblem == null) {
+                                WebActionLogger.logPlayerAction("UNBAN", unbanName, clientIp);
+                            } else {
+                                actionNote.set(unbanProblem);
+                            }
                         } else {
                             actionNote.set("That player is not banned.");
                         }
@@ -4136,7 +4156,7 @@ public class AdminWebServer {
                                         actionNote.set("Coordinates are outside the world limits.");
                                         break;
                                     }
-                                    coordsTarget.teleport(new Location(coordsWorld, x, y, z));
+                                    Worlds.teleport(coordsTarget, new Location(coordsWorld, x, y, z));
                                     WebActionLogger.logPlayerAction("TELEPORT_COORDS",
                                             coordsPlayer + " to " + x + "," + y + "," + z, clientIp);
                                 } catch (NumberFormatException ignored) {
@@ -4154,7 +4174,7 @@ public class AdminWebServer {
                             Player targetPlayer = Bukkit.getPlayerExact(targetName);
                             Player destPlayer = Bukkit.getPlayerExact(destName);
                             if (targetPlayer != null && destPlayer != null) {
-                                targetPlayer.teleport(destPlayer.getLocation());
+                                Worlds.teleport(targetPlayer, destPlayer.getLocation());
                                 WebActionLogger.logPlayerAction("TELEPORT_TO_PLAYER", targetName + " to " + destName,
                                         clientIp);
                             } else {
@@ -4175,23 +4195,33 @@ public class AdminWebServer {
                     case "whitelist_add":
                         String addPlayer = params.get("player");
                         if (addPlayer != null) {
-                            OfflinePlayer op = Bukkit.getOfflinePlayer(addPlayer);
-                            op.setWhitelisted(true);
-                            WebActionLogger.logPlayerAction("WHITELIST_ADD", addPlayer, clientIp);
+                            String addProblem = ServerActions.whitelist(addPlayer, true);
+                            if (addProblem == null) {
+                                WebActionLogger.logPlayerAction("WHITELIST_ADD", addPlayer, clientIp);
+                            } else {
+                                actionNote.set(addProblem);
+                            }
                         }
                         break;
                     case "whitelist_remove":
                         String removePlayer = params.get("player");
                         if (removePlayer != null) {
-                            OfflinePlayer op = Bukkit.getOfflinePlayer(removePlayer);
-                            op.setWhitelisted(false);
-                            WebActionLogger.logPlayerAction("WHITELIST_REMOVE", removePlayer, clientIp);
+                            String removeProblem = ServerActions.whitelist(removePlayer, false);
+                            if (removeProblem == null) {
+                                WebActionLogger.logPlayerAction("WHITELIST_REMOVE", removePlayer, clientIp);
+                            } else {
+                                actionNote.set(removeProblem);
+                            }
                         }
                         break;
                     case "whitelist_toggle":
-                        boolean newState = !Bukkit.hasWhitelist();
-                        Bukkit.setWhitelist(newState);
-                        WebActionLogger.logSettingChange("whitelist", String.valueOf(newState), clientIp);
+                        boolean newState = !ServerActions.whitelistOn();
+                        String toggleProblem = ServerActions.whitelist(newState);
+                        if (toggleProblem == null) {
+                            WebActionLogger.logSettingChange("whitelist", String.valueOf(newState), clientIp);
+                        } else {
+                            actionNote.set(toggleProblem);
+                        }
                         break;
                     case "plugin_enable":
                         String enablePlugin = params.get("plugin");
@@ -4254,6 +4284,10 @@ public class AdminWebServer {
                         String dpName = params.get("name");
                         boolean dpEnable = Boolean.parseBoolean(params.get("enable"));
                         if (dpName != null) {
+                            if (dash.pumpkin.Pumpkin.active()) {
+                                actionNote.set("Dash cannot manage datapacks on Pumpkin.");
+                                break;
+                            }
                             dash.data.DatapackManager.toggleDatapack(dpName, dpEnable);
                             WebActionLogger.log("DATAPACK_TOGGLE", dpName + " = " + dpEnable + " from " + clientIp);
                         }
@@ -4277,8 +4311,17 @@ public class AdminWebServer {
                             }
                             // Only the section sign works as a colour code in server.properties; "&a" would show up literally.
                             motd = motd.replaceAll("&([0-9a-fk-orA-FK-OR])", "§$1");
+                            if (dash.pumpkin.Pumpkin.active()) {
+                                String motdProblem = dash.pumpkin.Pumpkin.motd(motd);
+                                if (motdProblem == null) {
+                                    WebActionLogger.logSettingChange("motd", motd, clientIp);
+                                } else {
+                                    actionNote.set(motdProblem);
+                                }
+                                break;
+                            }
                             try {
-                                File serverProps = new File(Bukkit.getWorldContainer(), "server.properties");
+                                File serverProps = new File(dash.Compat.serverRoot(), "server.properties");
                                 if (serverProps.exists()) {
                                     java.util.Properties props = new java.util.Properties();
                                     try (FileInputStream fis = new FileInputStream(serverProps)) {
@@ -4336,8 +4379,19 @@ public class AdminWebServer {
                             break;
                         }
                         if ((viewDist != null && !viewDist.isBlank()) || (simDist != null && !simDist.isBlank())) {
+                            if (dash.pumpkin.Pumpkin.active()) {
+                                String distanceProblem = dash.pumpkin.Pumpkin.distances(
+                                        viewDist == null || viewDist.isBlank() ? null : Integer.valueOf(viewDist.trim()),
+                                        simDist == null || simDist.isBlank() ? null : Integer.valueOf(simDist.trim()));
+                                if (distanceProblem == null) {
+                                    WebActionLogger.logSettingChange("distances", "view=" + viewDist + ",sim=" + simDist, clientIp);
+                                } else {
+                                    actionNote.set(distanceProblem);
+                                }
+                                break;
+                            }
                             try {
-                                File propsFile = new File(Bukkit.getWorldContainer(), "server.properties");
+                                File propsFile = new File(dash.Compat.serverRoot(), "server.properties");
                                 java.util.Properties props = new java.util.Properties();
                                 try (java.io.FileInputStream fis = new java.io.FileInputStream(propsFile)) {
                                     props.load(fis);
@@ -4725,7 +4779,7 @@ public class AdminWebServer {
             return true;
         } catch (Throwable ignored) {
         }
-        Path latestLog = Bukkit.getWorldContainer().toPath().resolve("logs").resolve("latest.log");
+        Path latestLog = dash.Compat.serverRoot().toPath().resolve("logs").resolve("latest.log");
         if (!Files.isRegularFile(latestLog)) {
             return false;
         }
@@ -6770,8 +6824,11 @@ public class AdminWebServer {
                             sendResponse(t, "{\"success\": false, \"error\": \"" + iconError + "\"}");
                             return;
                         }
-                        File iconFile = new File(Bukkit.getWorldContainer(), "server-icon.png");
+                        File iconFile = new File(dash.Compat.serverRoot(), "server-icon.png");
                         Files.write(iconFile.toPath(), fileData);
+                        if (dash.pumpkin.Pumpkin.active()) {
+                            dash.pumpkin.Pumpkin.icon(iconFile.getName());
+                        }
                         WebActionLogger.logUpload("ICON", "server-icon.png", getClientIp(t));
 
                         t.getResponseHeaders().add("Content-Type", "application/json");
@@ -6852,7 +6909,7 @@ public class AdminWebServer {
                 onlineNames.add(player.getName().toLowerCase(Locale.ROOT));
                 WebAuth.UserInfo linked = auth.findLinkedUser(player.getName(), uuid);
                 String linkedUser = linked == null ? "" : linked.username() + " · " + linked.role();
-                String world = player.getWorld() == null ? "Unknown" : player.getWorld().getName();
+                String world = player.getWorld() == null ? "Unknown" : Worlds.name(player.getWorld());
                 json.append("{\"name\":\"").append(jsonEscape(player.getName()))
                         .append("\",\"uuid\":\"").append(jsonEscape(uuid))
                         .append("\",\"world\":\"").append(jsonEscape(world))
@@ -7005,7 +7062,7 @@ public class AdminWebServer {
                     String fullPath = extractFormField(body, boundary, "fullpath");
 
                     if (fileData != null && fileName != null) {
-                        File serverDir = Bukkit.getWorldContainer();
+                        File serverDir = dash.Compat.serverRoot();
                         File targetFile;
 
                         if (fullPath != null && !fullPath.isEmpty()) {
@@ -7106,7 +7163,7 @@ public class AdminWebServer {
 
                     if (fileData != null && fileName != null
                             && fileName.toLowerCase(Locale.ROOT).endsWith(".jar")) {
-                        File pluginsDir = new File(Bukkit.getWorldContainer(), "plugins");
+                        File pluginsDir = new File(dash.Compat.serverRoot(), "plugins");
                         fileName = fileName.replaceAll("[^a-zA-Z0-9._-]", "_");
                         File ownJar = ownJarFile();
                         if (ownJar != null && (ownJar.getName().equalsIgnoreCase(fileName)
@@ -7274,7 +7331,7 @@ public class AdminWebServer {
         if (canonicalTarget.equals(canonicalRoot) || canonicalTarget.equals(new File(canonicalRoot, "plugins").getCanonicalFile())) {
             return true;
         }
-        for (World world : Bukkit.getWorlds()) {
+        for (World world : Worlds.all()) {
             if (world.getWorldFolder().getCanonicalFile().equals(canonicalTarget)) {
                 return true;
             }

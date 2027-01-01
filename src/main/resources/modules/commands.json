@@ -2,9 +2,9 @@
   "format": 1,
   "id": "commands",
   "name": "Custom Commands",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Dash",
-  "about": "Your own commands: show a text, run console commands, or both.",
+  "about": "Your own commands: show a text, run console commands, or do something in Dash.",
   "icon": "terminal",
   "category": "Server",
   "settings": [
@@ -38,6 +38,41 @@
           "type": "commands",
           "label": "Console commands",
           "help": "One per line, for example: give {player.name} bread 5"
+        },
+        {
+          "id": "dash",
+          "type": "choice",
+          "label": "Do something in Dash",
+          "help": "Works only for players whose own Dash account may do it.",
+          "options": [
+            "",
+            "maintenance",
+            "restart",
+            "restart cancel",
+            "backup",
+            "announce",
+            "switch",
+            "kick",
+            "ticket"
+          ],
+          "names": [
+            "Nothing",
+            "Maintenance mode on or off",
+            "Restart the server",
+            "Cancel the restart",
+            "Make a backup",
+            "Send an announcement",
+            "Use a switch",
+            "Kick a player",
+            "Write a ticket"
+          ]
+        },
+        {
+          "id": "details",
+          "type": "text",
+          "label": "Details for Dash",
+          "help": "The seconds until the restart, the announcement, or the name of the switch or player. {args} takes what was typed after the command.",
+          "default": "{args}"
         },
         {
           "id": "team",
@@ -89,6 +124,10 @@
         {
           "fail": "{texts.denied}",
           "when": "player && item.team && !can(player,'team')"
+        },
+        {
+          "dash": "{item.dash} {item.details}",
+          "when": "item.dash"
         },
         {
           "each": "line",

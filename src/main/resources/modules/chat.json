@@ -2,7 +2,7 @@
   "format": 1,
   "id": "chat",
   "name": "Chat Format",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Dash",
   "about": "Your own chat look, prefixes for groups, and a sound when someone writes @Name.",
   "icon": "format_color_text",
@@ -13,25 +13,42 @@
       "type": "text",
       "label": "Appearance of a chat message",
       "help": "You can use {prefix}, {player.name}, {player.world}, {player.level} and {message}.",
-      "default": "{prefix}&7{player.name} &8» &f{message}"
+      "default": "{player.teamtag}{prefix}&7{player.name} &8» &f{message}"
     },
     {
       "id": "team",
       "type": "text",
       "label": "Prefix for the team",
-      "default": "&c[Team] "
+      "default": "&c[Team] ",
+      "help": "For everyone in the team who has no line below and no rank with a prefix."
     },
     {
       "id": "groups",
       "type": "table",
       "label": "Prefixes for groups",
-      "help": "A player gets the first prefix they have the permission for: dash.module.chat.<group>. This needs a permission tool such as LuckPerms.",
+      "help": "The first line that fits counts, everywhere: in the chat, above the head and in the player list. Without a line, the prefix of the rank counts. For a role in Dash, the Dash account must be linked to the Minecraft name. A permission without a dot means dash.module.chat.<name>.",
       "columns": [
+        {
+          "id": "from",
+          "type": "choice",
+          "label": "Who gets it?",
+          "options": [
+            "right",
+            "role",
+            "rank"
+          ],
+          "names": [
+            "Permission",
+            "Role in Dash",
+            "Rank"
+          ],
+          "default": "right"
+        },
         {
           "id": "group",
           "type": "word",
-          "label": "Group",
-          "help": "For example vip"
+          "label": "Name",
+          "pick": "group"
         },
         {
           "id": "prefix",
@@ -41,6 +58,12 @@
         }
       ],
       "default": []
+    },
+    {
+      "id": "tag",
+      "type": "toggle",
+      "label": "Show the prefix above the head and in the player list",
+      "default": true
     },
     {
       "id": "mentions",
@@ -82,18 +105,7 @@
         },
         {
           "let": "prefix",
-          "be": "can(player,'prefix') ? settings.team : ''"
-        },
-        {
-          "each": "one",
-          "in": "settings.groups",
-          "do": [
-            {
-              "let": "prefix",
-              "be": "one.prefix",
-              "when": "!prefix && one.group && can(player, lower(one.group))"
-            }
-          ]
+          "be": "player.prefix"
         },
         {
           "if": "settings.mentions && contains(event.message,'@')",
@@ -103,11 +115,11 @@
               "in": "online()",
               "do": [
                 {
-                  "if": "contains(event.message,'@' + other.name) && !other.vanished",
+                  "if": "contains(event.message,'@' + either(other.nickname, other.name)) && !other.vanished",
                   "then": [
                     {
                       "let": "message",
-                      "be": "replace(message, '@' + other.name, '&b@' + other.name + '&f')"
+                      "be": "replace(message, '@' + either(other.nickname, other.name), '&b@' + either(other.nickname, other.name) + '&f')"
                     },
                     {
                       "actionbar": "{texts.mentioned}",
@@ -173,5 +185,27 @@
     "zh": {
       "mentioned": "&b{player.name} &7提到了你"
     }
-  }
+  },
+  "timers": [
+    {
+      "seconds": 1,
+      "for": "players",
+      "do": [
+        {
+          "if": "settings.tag && player.prefix && !player.rank",
+          "then": [
+            {
+              "nametag": "{player.prefix}",
+              "order": "400"
+            }
+          ],
+          "else": [
+            {
+              "nametag": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
 }

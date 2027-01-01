@@ -40,7 +40,7 @@ final class PaperEntityGround {
     /** The loaded chunks of a world; null when the server thread did not get to it in time. */
     long[] loaded(String world) {
         return hop(done -> {
-            World w = Bukkit.getWorld(world);
+            World w = Worlds.get(world);
             Chunk[] chunks = w == null ? new Chunk[0] : w.getLoadedChunks();
             long[] out = new long[chunks.length];
             for (int i = 0; i < out.length; i++) {
@@ -71,7 +71,7 @@ final class PaperEntityGround {
     /** Where somebody can stand in this column; null when its chunk is not loaded or the server thread did not get to it in time. */
     Integer standing(String world, int x, int z) {
         return hop(done -> {
-            World w = Bukkit.getWorld(world);
+            World w = Worlds.get(world);
             if (w == null || !w.isChunkLoaded(x >> 4, z >> 4)) {
                 done.complete(null);
                 return;
@@ -149,7 +149,7 @@ final class PaperEntityGround {
                 return;
             }
             try {
-                World w = Bukkit.getWorld(world);
+                World w = Worlds.get(world);
                 if (w == null) {
                     done.complete(out);
                     return;

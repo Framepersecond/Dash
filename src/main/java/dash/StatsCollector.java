@@ -214,7 +214,7 @@ public class StatsCollector {
         int endChunks = 0;
 
         try {
-            for (World world : Bukkit.getWorlds()) {
+            for (World world : Worlds.all()) {
                 int chunks = world.getLoadedChunks().length;
                 switch (world.getEnvironment()) {
                     case NORMAL:

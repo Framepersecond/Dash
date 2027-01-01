@@ -46,8 +46,8 @@ public class PlayersPage {
         PlayerDataManager pdm = Dash.getPlayerDataManager();
         Set<String> whitelist = new HashSet<>();
         try {
-            for (OfflinePlayer op : Bukkit.getWhitelistedPlayers()) {
-                if (op.getName() != null) whitelist.add(op.getName().toLowerCase(Locale.ROOT));
+            for (dash.pumpkin.Pumpkin.Named op : dash.ServerActions.whitelisted()) {
+                if (op.name() != null) whitelist.add(op.name().toLowerCase(Locale.ROOT));
             }
         } catch (Throwable ignored) {
         }
@@ -66,7 +66,7 @@ public class PlayersPage {
                 PlayerDataManager.PlayerInfo info = pdm.getPlayerInfo(uuid);
                 if (info != null) playtime = info.totalPlaytime();
             }
-            online.add(new PlayersView.Online(p.getName(), uuid, p.getWorld().getName(), loc.getBlockX(), loc.getBlockY(), loc.getBlockZ(), p.getPing(), ip,
+            online.add(new PlayersView.Online(p.getName(), uuid, dash.Worlds.name(p.getWorld()), loc.getBlockX(), loc.getBlockY(), loc.getBlockZ(), p.getPing(), ip,
                     linkedDashUser(auth, p.getName(), uuid), p.isOp(), FreezeManager.isFrozen(p.getUniqueId()), whitelist.contains(p.getName().toLowerCase(Locale.ROOT)),
                     joined, playtime));
             onlineNames.add(p.getName().toLowerCase(Locale.ROOT));
@@ -80,7 +80,7 @@ public class PlayersPage {
                         isBanned(info.name()), whitelist.contains(info.name().toLowerCase(Locale.ROOT))));
             }
         }
-        String html = PlayersView.render(online, offline, Bukkit.getMaxPlayers(), perms, q, now, row -> {
+        String html = PlayersView.render(online, offline, dash.ServerActions.maxPlayers(), perms, q, now, row -> {
             int sessions = pdm == null ? 0 : pdm.getSessionCount(row.uuid());
             String lastIp = "";
             if (pdm != null) {
@@ -107,7 +107,7 @@ public class PlayersPage {
 
     private static boolean isBanned(String name) {
         try {
-            return Bukkit.getBanList(org.bukkit.BanList.Type.NAME).isBanned(name);
+            return dash.ServerActions.isBanned(name);
         } catch (Throwable ignored) {
             return false;
         }

@@ -202,7 +202,7 @@ public class HtmlTemplate {
 
     public static int maxPlayers() {
         try {
-            return Bukkit.getMaxPlayers();
+            return dash.ServerActions.maxPlayers();
         } catch (Throwable ignored) {
             return 0;
         }
@@ -638,7 +638,7 @@ public class HtmlTemplate {
         return "<!DOCTYPE html>\n"
                 + "<html lang=\"" + lang + "\" data-theme=\"dark\" data-accent=\"cyan\" data-m3-route=\"" + M3.esc(route) + "\"" + uiPrefsAttributes() + "><head>\n"
                 + "<meta charset=\"utf-8\"/>\n"
-                + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>\n"
+                + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, interactive-widget=resizes-content\"/>\n"
                 + "<meta name=\"color-scheme\" content=\"dark light\"/>\n"
                 + "<title>" + (title == null ? "" : title.replace("<", "&lt;").replace(">", "&gt;")) + " - Dash Admin</title>\n"
                 + THEME_BOOT_JS

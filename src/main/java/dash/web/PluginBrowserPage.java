@@ -38,20 +38,23 @@ public final class PluginBrowserPage {
     }
 
     public static String render(String message) {
-        Path root = Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
+        Path root = dash.Compat.serverRoot().toPath().toAbsolutePath().normalize();
         Path dataDir = Dash.getInstance().getDataFolder().toPath().toAbsolutePath().normalize();
         recordStartupScan(root, dataDir, "plugins", "bukkit");
         List<JarInfo> jars = mergeScanState(listJars(root.resolve("plugins")), dataDir.resolve("plugin-browser-scan.json"));
-        return renderPage(message, jars, "Bukkit/Paper", HtmlTemplate.PLUGIN_WORD, HtmlTemplate.PLUGINS_WORD,
+        return renderPage(message, jars, PUMPKIN ? "Pumpkin" : "Bukkit/Paper", HtmlTemplate.PLUGIN_WORD, HtmlTemplate.PLUGINS_WORD,
                 "WorldGuard, LuckPerms, BlueMap…", "Bukkit, Paper, Spigot and Purpur",
                 "[[\"all_project_types:plugin\"],[\"categories:bukkit\",\"categories:spigot\",\"categories:paper\",\"categories:purpur\"]]",
                 "[\"bukkit\",\"spigot\",\"paper\",\"purpur\"]");
     }
 
+    private static final boolean PUMPKIN = dash.pumpkin.Pumpkin.active();
+
     static String renderPage(String message, List<JarInfo> jars, String loaderLabel, String word, String words,
             String placeholder, String platforms, String facetsJson, String loadersJson) {
         String lower = word.toLowerCase(Locale.ROOT);
         long updates = jars.stream().filter(JarInfo::updateAvailable).count();
+        boolean aside = PUMPKIN && dash.pumpkin.PumpkinStore.hasAside();
         StringBuilder html = new StringBuilder(16_000);
         html.append("<div data-screen-label=\"").append(escape(word)).append(" Browser\" style=\"display:flex;flex-direction:column;gap:16px\">");
         if (message != null && !message.isBlank()) {
@@ -62,11 +65,19 @@ public final class PluginBrowserPage {
                 .append("<span style=\"flex:1\"></span>")
                 .append(M3.chip(loaderLabel, "info")).append(M3.chip(jars.size() + (jars.size() == 1 ? " jar" : " jars"), "neutral")).append(updates > 0 ? M3.chip(updates + (updates == 1 ? " update" : " updates"), "warn") : "")
                 .append("</div>");
+        if (PUMPKIN) {
+            html.append(dash.pumpkin.PumpkinStore.notice());
+            if (aside) {
+                html.append(dash.pumpkin.PumpkinStore.card(HtmlTemplate.can("dash.web.plugins.manage")));
+            }
+        }
 
         html.append("<section style=\"background:var(--pc);color:var(--opc);border-radius:48px 48px 48px 16px;padding:28px 32px;display:flex;flex-direction:column;gap:18px;position:relative;overflow:hidden\">")
                 .append(M3.shapeSvg(2, 280, "var(--p)", "position:absolute;right:-70px;top:-90px;pointer-events:none;opacity:.3;animation:m3spin 60s linear infinite"))
-                .append("<div style=\"position:relative\"><div style=\"font-size:14px;font-weight:600;letter-spacing:.4px\">Modrinth</div><div style=\"font-size:clamp(28px,8vw,40px);line-height:1.2;font-weight:800;font-variation-settings:'wdth' 125;letter-spacing:-1px\">Find compatible ")
-                .append(escape(words.toLowerCase(Locale.ROOT))).append("</div><div style=\"font-size:15px;margin-top:6px;opacity:.9\">Trusted ").append(escape(platforms)).append(" builds for this server version, verified by hash on install.</div></div>")
+                .append("<div style=\"position:relative\"><div style=\"font-size:14px;font-weight:600;letter-spacing:.4px\">Modrinth</div><div style=\"font-size:clamp(28px,8vw,40px);line-height:1.2;font-weight:800;font-variation-settings:'wdth' 125;letter-spacing:-1px\">")
+                .append(PUMPKIN ? "Find plugins for Pumpkin" : "Find compatible " + escape(words.toLowerCase(Locale.ROOT))).append("</div><div style=\"font-size:15px;margin-top:6px;opacity:.9\">")
+                .append(PUMPKIN ? "Paper plugins that Pumpkin translates automatically. Every download is verified and checked first."
+                        : "Trusted " + escape(platforms) + " builds for this server version, verified by hash on install.").append("</div></div>")
                 .append("<div style=\"display:flex;gap:8px;flex-wrap:wrap;position:relative\"><label style=\"display:flex;align-items:center;gap:10px;height:56px;padding:0 8px 0 20px;border-radius:28px;background:var(--bg);color:var(--onv);flex:1 1 320px;min-width:0;box-sizing:border-box\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\">search</span>")
                 .append("<input id=\"browser-query\" type=\"text\" aria-label=\"Search Modrinth\" autocomplete=\"off\" placeholder=\"").append(escape(placeholder)).append("\" style=\"border:0;background:none;outline:none;color:var(--on);font-size:16px;flex:1;min-width:0;padding:0;box-shadow:none\">")
                 .append("<button id=\"browser-search\" type=\"button\" style=\"height:48px;padding:0 20px;border:0;border-radius:24px;background:var(--p);color:var(--op);font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px\" style-hover=\"border-radius:14px\">Search</button></label>")
@@ -92,6 +103,9 @@ public final class PluginBrowserPage {
             installed.append(M3.empty("deployed_code", "No " + lower + " jars found", null));
         }
         installed.append("</div>");
+        if (PUMPKIN && !aside) {
+            html.append(dash.pumpkin.PumpkinStore.card(HtmlTemplate.can("dash.web.plugins.manage")));
+        }
         html.append(M3.section("radar", "Update scan", null,
                 "<div style=\"font-size:13px;color:var(--onv)\">Dash hashes installed jars at startup and refreshes update hints when this page opens.</div>" + installed));
         html.append(M3.section("link", "Direct jar install", null,
@@ -103,6 +117,9 @@ public final class PluginBrowserPage {
                         + "<div style=\"display:flex;justify-content:flex-end\">" + M3.button("filled", "download", "Install jar", M3.confirm("download", "Install this jar?", "The file is downloaded from the given URL into the plugins folder and replaces a file with the same name. A server restart is needed to load it.", "Install", false)) + "</div></form>"));
         html.append("</div></div></div>");
         html.append(script(lower, words.toLowerCase(Locale.ROOT), facetsJson, loadersJson));
+        if (PUMPKIN) {
+            html.append(dash.pumpkin.PumpkinStore.script());
+        }
         return HtmlTemplate.page(word + " Browser", "/plugin-browser", html.toString());
     }
 
@@ -259,9 +276,15 @@ public final class PluginBrowserPage {
                     .append("\",\"file_name\":\"").append(json(install.fileName()))
                     .append("\",\"sha512\":\"").append(json(install.sha512()))
                     .append("\",\"version_note\":\"").append(json(install.note()))
-                    .append("\"}");
+                    .append("\"").append(PUMPKIN ? knownJson(slug, install.sha512()) : "").append("}");
         }
         return out.append("]}").toString();
+    }
+
+    /** What is known about a project on Pumpkin before it is downloaded. */
+    private static String knownJson(String slug, String sha512) {
+        dash.pumpkin.PluginIndex.Chip known = dash.pumpkin.PluginIndex.chip(slug, sha512);
+        return known == null ? "" : ",\"known\":\"" + json(known.label()) + "\",\"known_tone\":\"" + known.tone() + "\"";
     }
 
     private static ResolvedInstall resolveInstallFile(String project, String loadersJson, String gameVersion) {
@@ -288,7 +311,7 @@ public final class PluginBrowserPage {
                     String sha512 = file.has("hashes") && file.get("hashes").isJsonObject()
                             ? jsonString(file.getAsJsonObject("hashes"), "sha512") : "";
                     return new ResolvedInstall(jsonString(file, "url"), jsonString(file, "filename"),
-                            "Compatible build " + versionName, sha512);
+                            (PUMPKIN ? "Paper build " : "Compatible build ") + versionName, sha512);
                 }
             }
         } catch (Exception ignored) {
@@ -690,8 +713,10 @@ public final class PluginBrowserPage {
                 + "function msg(icon,title,body){empty.style.display='block';empty.innerHTML='<div style=\"padding:40px 24px;display:flex;flex-direction:column;align-items:center;gap:10px;background:var(--bg);border-radius:24px;color:var(--onv);text-align:center\"><span class=\"material-symbols-rounded\" style=\"font-size:36px\">'+icon+'</span><div style=\"font-size:16px;font-weight:600;color:var(--on)\">'+esc(title)+'</div>'+(body?'<div>'+esc(body)+'</div>':'')+'</div>';}\n"
                 + "function loading(){empty.style.display='none';var s='<span class=\"m3-sr\" role=\"status\">Searching Modrinth…</span>';for(var i=0;i<6;i++)s+='<div class=\"m3-skel\" aria-hidden=\"true\" style=\"min-height:190px;border-radius:28px\"></div>';results.innerHTML=s;}\n"
                 + "var have=[].slice.call(document.querySelectorAll('[data-installed-jar]')).map(function(x){return (x.getAttribute('data-installed-jar')||'').toLowerCase();});\n"
-                + "function installForm(url,name,sha512){var again=have.indexOf(String(name).toLowerCase())>=0;return '<form action=\"/action\" method=\"post\" data-toast=\"Installed '+esc(name)+' — restart to load\" style=\"margin:0\"><input type=\"hidden\" name=\"action\" value=\"plugin_browser_install\"><input type=\"hidden\" name=\"return_to\" value=\"/plugin-browser\"><input type=\"hidden\" name=\"download_url\" value=\"'+esc(url)+'\"><input type=\"hidden\" name=\"file_name\" value=\"'+esc(name)+'\"><input type=\"hidden\" name=\"sha512\" value=\"'+esc(sha512)+'\">'\n"
-                + " +'<button type=\"submit\" data-confirm=\"'+(again?'Reinstall ':'Install ')+esc(name)+'?\" data-confirm-body=\"The verified file is downloaded into the plugins folder'+(again?' and replaces the installed copy':'')+'. A server restart is needed to load it.\" data-confirm-cta=\"'+(again?'Reinstall':'Install')+'\" data-confirm-icon=\"download\" style=\"height:48px;padding:0 20px;border:0;border-radius:24px;background:var(--sc2);color:var(--osc2);font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:8px;cursor:pointer\" style-hover=\"border-radius:14px\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\" style=\"font-size:20px\">'+(again?'refresh':'download')+'</span>'+(again?'Reinstall':'Install')+'</button></form>';}\n"
+                + "function installForm(url,name,sha512,slug){var again=have.indexOf(String(name).toLowerCase())>=0;return '<form action=\"/action\" method=\"post\" data-toast=\"Installed '+esc(name)+' — restart to load\" style=\"margin:0\"><input type=\"hidden\" name=\"action\" value=\"plugin_browser_install\"><input type=\"hidden\" name=\"return_to\" value=\"/plugin-browser\"><input type=\"hidden\" name=\"download_url\" value=\"'+esc(url)+'\"><input type=\"hidden\" name=\"file_name\" value=\"'+esc(name)+'\"><input type=\"hidden\" name=\"sha512\" value=\"'+esc(sha512)+'\">'\n"
+                + " +'<button "
+                + (PUMPKIN ? "type=\"button\" data-pk-check=\"'+esc(slug)+'\" " : "type=\"submit\" data-confirm=\"'+(again?'Reinstall ':'Install ')+esc(name)+'?\" data-confirm-body=\"The verified file is downloaded into the plugins folder'+(again?' and replaces the installed copy':'')+'. A server restart is needed to load it.\" data-confirm-cta=\"'+(again?'Reinstall':'Install')+'\" data-confirm-icon=\"download\" ")
+                + "style=\"height:48px;padding:0 20px;border:0;border-radius:24px;background:var(--sc2);color:var(--osc2);font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:8px;cursor:pointer\" style-hover=\"border-radius:14px\"><span class=\"material-symbols-rounded\" aria-hidden=\"true\" style=\"font-size:20px\">'+(again?'refresh':'download')+'</span>'+(again?'Reinstall':'" + (PUMPKIN ? "Check and install" : "Install") + "')+'</button></form>';}\n"
                 + "function search(){var query=(q.value||'').trim();if(!query){q.focus();return;}var my=++seq;loading();m3.busy(btn,true);\n"
                 + " fetch(m3.url('/api/plugin-browser/search?query='+encodeURIComponent(query)+'&sort='+encodeURIComponent(sort.value)),{headers:{'Accept':'application/json'},credentials:'same-origin'}).then(function(r){return r.json();}).then(function(data){if(my!==seq)return;results.innerHTML='';var hits=data.hits||[];\n"
                 + "  if(!data.success){msg('cloud_off','Search failed',data.error||'Modrinth could not be reached.');return;}if(!hits.length){msg('search_off','No results','Nothing compatible matched \\u201c'+query+'\\u201d.');return;}empty.style.display='none';\n"
@@ -699,7 +724,8 @@ public final class PluginBrowserPage {
                 + "   var ok=h.download_url&&h.sha512,icon=h.icon_url?'<img src=\"'+esc(h.icon_url)+'\" alt=\"\" loading=\"lazy\" style=\"width:48px;height:48px;border-radius:16px;object-fit:cover;background:var(--sch);flex:none\">':'<span style=\"width:48px;height:48px;border-radius:16px;background:var(--sc2);color:var(--osc2);display:grid;place-items:center;flex:none\"><span class=\"material-symbols-rounded\">extension</span></span>';\n"
                 + "   card.innerHTML='<div style=\"display:flex;align-items:flex-start;gap:14px\">'+icon+'<div style=\"flex:1;min-width:0\"><div style=\"font-size:17px;font-weight:650;overflow-wrap:anywhere\">'+(h.slug?'<a href=\"https://modrinth.com/project/'+encodeURIComponent(h.slug)+'\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"color:inherit;text-decoration:none\">'+esc(h.title)+'</a>':esc(h.title))+'</div><div style=\"display:flex;align-items:center;gap:4px;font-size:13px;color:var(--onv)\"><span class=\"material-symbols-rounded\" style=\"font-size:16px\">download</span>'+fmt(h.downloads)+' downloads</div></div></div>'\n"
                 + "    +'<p style=\"margin:0;font-size:14px;line-height:20px;color:var(--onv);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden\">'+esc(h.description)+'</p>'\n"
-                + "    +'<div style=\"display:flex;align-items:center;gap:8px;margin-top:auto;flex-wrap:wrap\"><span style=\"height:24px;padding:0 10px;border-radius:12px;background:'+(ok?'var(--okc)':'var(--schh)')+';color:'+(ok?'var(--onokc)':'var(--onv)')+';font-size:12px;font-weight:700;display:inline-flex;align-items:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\">'+esc(h.version_note||('No compatible " + itemLabel + " jar'))+'</span><span style=\"flex:1\"></span>'+(ok?installForm(h.download_url,h.file_name,h.sha512):'')+'</div>';\n"
+                + "    +'<div style=\"display:flex;align-items:center;gap:8px;margin-top:auto;flex-wrap:wrap\">" + (PUMPKIN ? "'+(ok?(function(c){return '<span style=\"height:24px;padding:0 10px;border-radius:12px;background:var('+c[0]+');color:var('+c[1]+');font-size:12px;font-weight:700;display:inline-flex;align-items:center\">'+esc(c[2])+'</span>';})(h.known?(h.known_tone==='ok'?['--okc','--onokc']:h.known_tone==='err'?['--ec','--oec']:['--warnc','--onwarnc']).concat(h.known):['--warnc','--onwarnc','Not tested']):'')+'" : "")
+                + "<span style=\"height:24px;padding:0 10px;border-radius:12px;background:'+(ok?'" + (PUMPKIN ? "var(--schh)" : "var(--okc)") + "':'var(--schh)')+';color:'+(ok?'" + (PUMPKIN ? "var(--onv)" : "var(--onokc)") + "':'var(--onv)')+';font-size:12px;font-weight:700;display:inline-flex;align-items:center;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\">'+esc(h.version_note||('No compatible " + itemLabel + " jar'))+'</span><span style=\"flex:1\"></span>'+(ok?installForm(h.download_url,h.file_name,h.sha512,h.slug):'')+'</div>';\n"
                 + "   results.appendChild(card);});}).catch(function(){if(my===seq){results.innerHTML='';msg('cloud_off','Search failed','Verify the URL and digest, then use direct jar install.');}}).then(function(){if(my===seq)m3.busy(btn,false);});}\n"
                 + "btn.addEventListener('click',search);q.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();search();}});sort.addEventListener('change',function(){if((q.value||'').trim())search();});\n"
                 + "})();</script>";

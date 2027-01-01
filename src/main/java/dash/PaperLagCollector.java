@@ -113,7 +113,7 @@ final class PaperLagCollector implements LagCollector {
         Map<String, Integer> types = new HashMap<>();
         int scanned = 0;
         int worldIndex = 0;
-        for (World world : Bukkit.getWorlds()) {
+        for (World world : Worlds.all()) {
             List<Entity> entities = world.getEntities();
             int living = 0;
             for (Entity entity : entities) {
@@ -129,10 +129,10 @@ final class PaperLagCollector implements LagCollector {
                 int cz = entity.getLocation().getBlockZ() >> 4;
                 long key = ((long) worldIndex << 56) ^ (((long) cx & 0xFFFFFFFL) << 28) ^ ((long) cz & 0xFFFFFFFL);
                 chunkCounts.merge(key, 1, Integer::sum);
-                chunkWorld.putIfAbsent(key, world.getName() + "|" + cx + "|" + cz);
+                chunkWorld.putIfAbsent(key, Worlds.name(world) + "|" + cx + "|" + cz);
                 chunkTypes.computeIfAbsent(key, k -> new HashMap<>()).merge(type, 1, Integer::sum);
             }
-            worlds.add(new LagEvidence.WorldStat(world.getName(), world.getLoadedChunks().length, entities.size(), living, world.getPlayers().size()));
+            worlds.add(new LagEvidence.WorldStat(Worlds.name(world), world.getLoadedChunks().length, entities.size(), living, world.getPlayers().size()));
             worldIndex++;
         }
         List<LagEvidence.ChunkStat> chunks = new ArrayList<>();

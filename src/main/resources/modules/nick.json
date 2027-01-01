@@ -1,0 +1,762 @@
+{
+  "format": 1,
+  "id": "nick",
+  "name": "Nicknames and Skins",
+  "version": "1.0.0",
+  "author": "Dash",
+  "about": "Players appear with another name or another skin. Your team always sees who it really is.",
+  "icon": "theater_comedy",
+  "category": "Players",
+  "settings": [
+    {
+      "id": "names",
+      "type": "words",
+      "label": "Names for /nick random",
+      "help": "Dash takes one that nobody uses right now.",
+      "default": [
+        "SilentFox",
+        "BraveOtter",
+        "LuckyPanda",
+        "MistyWolf",
+        "SunnyKoala",
+        "CleverRaven",
+        "FrostyLynx",
+        "RapidHare",
+        "GentleBear",
+        "StormyOwl",
+        "GoldenCrab",
+        "TinyWhale",
+        "NobleElk",
+        "SleepyToad",
+        "HappyMoth",
+        "DarkPuma",
+        "JollySeal",
+        "PixelGoose",
+        "CosmicNewt",
+        "MapleDeer",
+        "RustyCrow",
+        "VelvetCat",
+        "AmberSwan",
+        "CoralFinch"
+      ]
+    },
+    {
+      "id": "blocked",
+      "type": "words",
+      "label": "Forbidden words in names",
+      "help": "Names that contain one of them are refused. Names of known players are always refused.",
+      "default": [
+        "admin",
+        "owner",
+        "moderator",
+        "server",
+        "console"
+      ]
+    },
+    {
+      "id": "prefix",
+      "type": "text",
+      "label": "Prefix for players with another name",
+      "help": "They never have their real prefix, rank or team tag. Empty: the one normal players have.",
+      "default": ""
+    },
+    {
+      "id": "keep",
+      "type": "toggle",
+      "label": "Keep the name and the skin after leaving",
+      "default": true
+    },
+    {
+      "id": "skins",
+      "type": "table",
+      "label": "Your own skins",
+      "help": "Upload the picture at mineskin.org and copy the value and the signature here. Players choose it with /skin and its name.",
+      "columns": [
+        {
+          "id": "name",
+          "type": "word",
+          "label": "Name",
+          "help": "For example knight"
+        },
+        {
+          "id": "value",
+          "type": "word",
+          "label": "Value"
+        },
+        {
+          "id": "signature",
+          "type": "word",
+          "label": "Signature"
+        }
+      ],
+      "default": []
+    }
+  ],
+  "permissions": [
+    {
+      "id": "use",
+      "label": "Take another name",
+      "who": "team"
+    },
+    {
+      "id": "color",
+      "label": "Use colours in the name",
+      "who": "team"
+    },
+    {
+      "id": "skin",
+      "label": "Take another skin",
+      "who": "team"
+    },
+    {
+      "id": "others",
+      "label": "Change the name and skin of others",
+      "who": "team"
+    },
+    {
+      "id": "see",
+      "label": "See the real names",
+      "who": "team"
+    }
+  ],
+  "commands": [
+    {
+      "name": "nick",
+      "about": "Take another name",
+      "permission": "use",
+      "who": "team",
+      "args": [
+        {
+          "name": "name",
+          "type": "word",
+          "optional": true,
+          "suggest": "split('random off',' ')"
+        },
+        {
+          "name": "target",
+          "type": "player",
+          "optional": true
+        }
+      ],
+      "do": [
+        {
+          "let": "who",
+          "be": "either(target, player)"
+        },
+        {
+          "fail": "{texts.others}",
+          "when": "who.id != player.id && !can(player,'others')"
+        },
+        {
+          "fail": "{texts.how}",
+          "when": "!name"
+        },
+        {
+          "if": "lower(name) == 'off'",
+          "then": [
+            {
+              "nick": false,
+              "for": "who"
+            },
+            {
+              "remove": "dataof(who).nick"
+            },
+            {
+              "tell": "{texts.off}",
+              "for": "who"
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "if": "lower(name) == 'random'",
+          "then": [
+            {
+              "let": "free",
+              "be": "[]"
+            },
+            {
+              "each": "one",
+              "in": "settings.names",
+              "do": [
+                {
+                  "let": "free",
+                  "be": "plus(free, one)",
+                  "when": "!player(one)"
+                }
+              ]
+            },
+            {
+              "fail": "{texts.none}",
+              "when": "!free"
+            },
+            {
+              "let": "name",
+              "be": "pick(free)"
+            }
+          ]
+        },
+        {
+          "let": "shown",
+          "be": "can(player,'color') ? color(name) : name"
+        },
+        {
+          "let": "clean",
+          "be": "plain(shown)"
+        },
+        {
+          "fail": "{texts.bad}",
+          "when": "count(clean) < 3 || count(clean) > 16 || !id(clean) || contains(clean,'-') || (!can(player,'color') && contains(name,'&'))"
+        },
+        {
+          "each": "word",
+          "in": "settings.blocked",
+          "do": [
+            {
+              "fail": "{texts.blocked}",
+              "when": "word && contains(lower(clean), lower(word))"
+            }
+          ]
+        },
+        {
+          "fail": "{texts.taken}",
+          "when": "known(clean) && known(clean).id != who.id || player(clean) && player(clean).id != who.id"
+        },
+        {
+          "set": "dataof(who).nick",
+          "to": "shown"
+        },
+        {
+          "nick": "{shown}",
+          "for": "who"
+        },
+        {
+          "tell": "{texts.on}",
+          "for": "who"
+        },
+        {
+          "tell": "{texts.done}",
+          "when": "who.id != player.id"
+        }
+      ]
+    },
+    {
+      "name": "skin",
+      "about": "Take the skin of another player",
+      "permission": "skin",
+      "who": "team",
+      "cooldown": "name ? 5 : 0",
+      "args": [
+        {
+          "name": "name",
+          "type": "word",
+          "optional": true,
+          "suggest": "plus('off', map(settings.skins, 'name'))"
+        },
+        {
+          "name": "target",
+          "type": "player",
+          "optional": true
+        }
+      ],
+      "do": [
+        {
+          "let": "who",
+          "be": "either(target, player)"
+        },
+        {
+          "fail": "{texts.others}",
+          "when": "who.id != player.id && !can(player,'others')"
+        },
+        {
+          "fail": "{texts.howskin}",
+          "when": "!name"
+        },
+        {
+          "if": "lower(name) == 'off'",
+          "then": [
+            {
+              "skin": false,
+              "for": "who"
+            },
+            {
+              "remove": "dataof(who).skin"
+            },
+            {
+              "tell": "{texts.skinoff}",
+              "for": "who"
+            },
+            {
+              "stop": true
+            }
+          ]
+        },
+        {
+          "let": "own",
+          "be": "where(settings.skins, 'name', name)[0]"
+        },
+        {
+          "if": "own",
+          "then": [
+            {
+              "skin": "{own.name}",
+              "value": "own.value",
+              "signature": "own.signature",
+              "for": "who"
+            }
+          ],
+          "else": [
+            {
+              "skin": "{name}",
+              "for": "who",
+              "else": [
+                {
+                  "tell": "{texts.noskin}"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "set": "dataof(who).skin",
+          "to": "name"
+        },
+        {
+          "tell": "{texts.skinon}",
+          "for": "who"
+        },
+        {
+          "tell": "{texts.done}",
+          "when": "who.id != player.id"
+        }
+      ]
+    },
+    {
+      "name": "realname",
+      "about": "See who is behind a name",
+      "permission": "see",
+      "who": "team",
+      "console": true,
+      "args": [
+        {
+          "name": "target",
+          "type": "player"
+        }
+      ],
+      "do": [
+        {
+          "tell": "{texts.real}"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "on": "join",
+      "do": [
+        {
+          "if": "!settings.keep",
+          "then": [
+            {
+              "remove": "data.player.nick"
+            },
+            {
+              "remove": "data.player.skin"
+            }
+          ]
+        },
+        {
+          "if": "data.player.nick && can(player,'use')",
+          "then": [
+            {
+              "nick": "{data.player.nick}"
+            },
+            {
+              "message": "{texts.joined}",
+              "when": "!event.message"
+            }
+          ]
+        },
+        {
+          "if": "data.player.skin && can(player,'skin')",
+          "then": [
+            {
+              "let": "own",
+              "be": "where(settings.skins, 'name', data.player.skin)[0]"
+            },
+            {
+              "if": "own",
+              "then": [
+                {
+                  "skin": "{own.name}",
+                  "value": "own.value",
+                  "signature": "own.signature"
+                }
+              ],
+              "else": [
+                {
+                  "skin": "{data.player.skin}"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "on": "quit",
+      "when": "player.nickname && !event.message",
+      "do": [
+        {
+          "message": "{texts.quit}"
+        }
+      ]
+    },
+    {
+      "on": "death",
+      "when": "!event.message",
+      "do": [
+        {
+          "let": "line",
+          "be": "player.nickname ? replace(event.text, player.realname, player.nickname) : event.text"
+        },
+        {
+          "let": "killer",
+          "be": "event.killer ? player(event.killer) : null"
+        },
+        {
+          "if": "killer && killer.nickname",
+          "then": [
+            {
+              "let": "line",
+              "be": "replace(line, killer.realname, killer.nickname)"
+            }
+          ]
+        },
+        {
+          "message": "{line}",
+          "when": "line != event.text"
+        }
+      ]
+    },
+    {
+      "on": "chat",
+      "when": "player.nickname && !event.cancelled && !event.format",
+      "do": [
+        {
+          "format": "<{player.nick}&r> {event.message}"
+        }
+      ]
+    }
+  ],
+  "timers": [
+    {
+      "seconds": 1,
+      "for": "players",
+      "do": [
+        {
+          "if": "player.nickname && player.nick != player.nickname",
+          "then": [
+            {
+              "nametag": "{slice(player.nick, 0, count(player.nick) - count(player.nickname))}",
+              "order": "player.rank ? player.rankplace : 500"
+            }
+          ],
+          "else": [
+            {
+              "nametag": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "lists": [
+    {
+      "title": "Players with another name",
+      "icon": "theater_comedy",
+      "each": "where(online(), 'nickname')",
+      "line": "{row.nickname}",
+      "sub": "{row.realname}",
+      "empty": "Everyone uses their own name right now.",
+      "buttons": [
+        {
+          "label": "Give back the real name",
+          "icon": "undo",
+          "do": [
+            {
+              "nick": false,
+              "for": "row"
+            },
+            {
+              "remove": "dataof(row).nick"
+            },
+            {
+              "skin": false,
+              "for": "row"
+            },
+            {
+              "remove": "dataof(row).skin"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "texts": {
+    "how": "&7Write &b[[/nick <name>|/nick ]]&7, &b[[/nick random|/nick random]] &7or &b[[/nick off|/nick off]]&7.",
+    "on": "&7Others now see you as {who.nick}&7.",
+    "off": "&7You have your own name again.",
+    "done": "&7Done.",
+    "others": "&cYou can only change yourself.",
+    "bad": "&cThe name needs 3 to 16 letters, digits or _.",
+    "blocked": "&cThis name is not allowed.",
+    "taken": "&cThis name belongs to another player.",
+    "none": "&cAll names are in use right now.",
+    "howskin": "&7Write &b[[/skin <player>|/skin ]] &7or &b[[/skin off|/skin off]]&7.",
+    "skinon": "&7You have a new skin. If you do not see it yourself, others already do.",
+    "skinoff": "&7You have your own skin again.",
+    "noskin": "&cThere is no Minecraft account with this name, or Mojang does not answer.",
+    "real": "&f{target.nick} &7is &f{target.realname}&7.",
+    "joined": "&e{player.nick} &ejoined the game",
+    "quit": "&e{player.nick} &eleft the game"
+  },
+  "languages": {
+    "de": {
+      "how": "&7Schreib &b[[/nick <Name>|/nick ]]&7, &b[[/nick random|/nick random]] &7oder &b[[/nick off|/nick off]]&7.",
+      "on": "&7Andere sehen dich jetzt als {who.nick}&7.",
+      "off": "&7Du hast wieder deinen eigenen Namen.",
+      "done": "&7Fertig.",
+      "others": "&cDu kannst nur dich selbst ändern.",
+      "bad": "&cDer Name braucht 3 bis 16 Buchstaben, Ziffern oder _.",
+      "blocked": "&cDieser Name ist nicht erlaubt.",
+      "taken": "&cDieser Name gehört einem anderen Spieler.",
+      "none": "&cGerade sind alle Namen in Benutzung.",
+      "howskin": "&7Schreib &b[[/skin <Spieler>|/skin ]] &7oder &b[[/skin off|/skin off]]&7.",
+      "skinon": "&7Du hast einen neuen Skin. Auch wenn du ihn selbst nicht siehst, andere sehen ihn schon.",
+      "skinoff": "&7Du hast wieder deinen eigenen Skin.",
+      "noskin": "&cEs gibt kein Minecraft-Konto mit diesem Namen, oder Mojang antwortet nicht.",
+      "real": "&f{target.nick} &7ist &f{target.realname}&7.",
+      "joined": "&e{player.nick} &eist dem Spiel beigetreten",
+      "quit": "&e{player.nick} &ehat das Spiel verlassen"
+    },
+    "es": {
+      "how": "&7Escribe &b[[/nick <nombre>|/nick ]]&7, &b[[/nick random|/nick random]] &7o &b[[/nick off|/nick off]]&7.",
+      "on": "&7Los demás te ven ahora como {who.nick}&7.",
+      "off": "&7Vuelves a tener tu propio nombre.",
+      "done": "&7Hecho.",
+      "others": "&cSolo puedes cambiarte a ti mismo.",
+      "bad": "&cEl nombre necesita de 3 a 16 letras, cifras o _.",
+      "blocked": "&cEste nombre no está permitido.",
+      "taken": "&cEste nombre pertenece a otro jugador.",
+      "none": "&cTodos los nombres están en uso ahora mismo.",
+      "howskin": "&7Escribe &b[[/skin <jugador>|/skin ]] &7o &b[[/skin off|/skin off]]&7.",
+      "skinon": "&7Tienes una skin nueva. Si tú no la ves, los demás ya la ven.",
+      "skinoff": "&7Vuelves a tener tu propia skin.",
+      "noskin": "&cNo hay ninguna cuenta de Minecraft con este nombre, o Mojang no responde.",
+      "real": "&f{target.nick} &7es &f{target.realname}&7.",
+      "joined": "&e{player.nick} &ese ha unido al juego",
+      "quit": "&e{player.nick} &eha salido del juego"
+    },
+    "fr": {
+      "how": "&7Écrivez &b[[/nick <nom>|/nick ]]&7, &b[[/nick random|/nick random]] &7ou &b[[/nick off|/nick off]]&7.",
+      "on": "&7Les autres vous voient maintenant comme {who.nick}&7.",
+      "off": "&7Vous avez de nouveau votre propre nom.",
+      "done": "&7C'est fait.",
+      "others": "&cVous ne pouvez changer que vous-même.",
+      "bad": "&cLe nom doit avoir de 3 à 16 lettres, chiffres ou _.",
+      "blocked": "&cCe nom n'est pas autorisé.",
+      "taken": "&cCe nom appartient à un autre joueur.",
+      "none": "&cTous les noms sont utilisés en ce moment.",
+      "howskin": "&7Écrivez &b[[/skin <joueur>|/skin ]] &7ou &b[[/skin off|/skin off]]&7.",
+      "skinon": "&7Vous avez un nouveau skin. Même si vous ne le voyez pas vous-même, les autres le voient déjà.",
+      "skinoff": "&7Vous avez de nouveau votre propre skin.",
+      "noskin": "&cIl n'y a pas de compte Minecraft avec ce nom, ou Mojang ne répond pas.",
+      "real": "&f{target.nick} &7est &f{target.realname}&7.",
+      "joined": "&e{player.nick} &ea rejoint la partie",
+      "quit": "&e{player.nick} &ea quitté la partie"
+    },
+    "it": {
+      "how": "&7Scrivi &b[[/nick <nome>|/nick ]]&7, &b[[/nick random|/nick random]] &7o &b[[/nick off|/nick off]]&7.",
+      "on": "&7Ora gli altri ti vedono come {who.nick}&7.",
+      "off": "&7Hai di nuovo il tuo nome.",
+      "done": "&7Fatto.",
+      "others": "&cPuoi cambiare solo te stesso.",
+      "bad": "&cIl nome deve avere da 3 a 16 lettere, cifre o _.",
+      "blocked": "&cQuesto nome non è consentito.",
+      "taken": "&cQuesto nome appartiene a un altro giocatore.",
+      "none": "&cAl momento tutti i nomi sono in uso.",
+      "howskin": "&7Scrivi &b[[/skin <giocatore>|/skin ]] &7o &b[[/skin off|/skin off]]&7.",
+      "skinon": "&7Hai una nuova skin. Se tu non la vedi, gli altri la vedono già.",
+      "skinoff": "&7Hai di nuovo la tua skin.",
+      "noskin": "&cNon esiste un account Minecraft con questo nome, oppure Mojang non risponde.",
+      "real": "&f{target.nick} &7è &f{target.realname}&7.",
+      "joined": "&e{player.nick} &eè entrato nel gioco",
+      "quit": "&e{player.nick} &eha lasciato il gioco"
+    },
+    "ja": {
+      "how": "&7&b[[/nick <名前>|/nick ]]&7、&b[[/nick random|/nick random]]&7、&b[[/nick off|/nick off]]&7のどれかを入力してください。",
+      "on": "&7ほかの人には、あなたが{who.nick}&7と表示されます。",
+      "off": "&7自分の名前に戻りました。",
+      "done": "&7完了しました。",
+      "others": "&c変更できるのは自分だけです。",
+      "bad": "&c名前は英字、数字、_で3～16文字にしてください。",
+      "blocked": "&cこの名前は使えません。",
+      "taken": "&cこの名前は別のプレイヤーのものです。",
+      "none": "&c今はすべての名前が使用中です。",
+      "howskin": "&7&b[[/skin <プレイヤー>|/skin ]]&7または&b[[/skin off|/skin off]]&7と入力してください。",
+      "skinon": "&7新しいスキンになりました。自分にはまだ見えなくても、ほかの人にはもう見えています。",
+      "skinoff": "&7自分のスキンに戻りました。",
+      "noskin": "&cこの名前のMinecraftアカウントがないか、Mojangが応答していません。",
+      "real": "&f{target.nick}&7の本当の名前は&f{target.realname}&7です。",
+      "joined": "&e{player.nick}&eがゲームに参加しました",
+      "quit": "&e{player.nick}&eがゲームを退出しました"
+    },
+    "ko": {
+      "how": "&7&b[[/nick <이름>|/nick ]]&7, &b[[/nick random|/nick random]] &7또는 &b[[/nick off|/nick off]]&7를 입력하세요.",
+      "on": "&7이제 다른 사람에게 {who.nick}&7(으)로 보입니다.",
+      "off": "&7다시 원래 이름을 씁니다.",
+      "done": "&7완료했습니다.",
+      "others": "&c자기 자신만 바꿀 수 있습니다.",
+      "bad": "&c이름은 영문자, 숫자 또는 _로 3~16자여야 합니다.",
+      "blocked": "&c이 이름은 쓸 수 없습니다.",
+      "taken": "&c다른 플레이어의 이름입니다.",
+      "none": "&c지금은 모든 이름이 사용 중입니다.",
+      "howskin": "&7&b[[/skin <플레이어>|/skin ]] &7또는 &b[[/skin off|/skin off]]&7를 입력하세요.",
+      "skinon": "&7새 스킨이 적용되었습니다. 나에게는 아직 안 보여도 다른 사람에게는 이미 보입니다.",
+      "skinoff": "&7다시 원래 스킨을 씁니다.",
+      "noskin": "&c이 이름의 Minecraft 계정이 없거나 Mojang이 응답하지 않습니다.",
+      "real": "&f{target.nick}&7님의 실제 이름은 &f{target.realname}&7입니다.",
+      "joined": "&e{player.nick}&e님이 게임에 참가했습니다",
+      "quit": "&e{player.nick}&e님이 게임을 나갔습니다"
+    },
+    "nl": {
+      "how": "&7Typ &b[[/nick <naam>|/nick ]]&7, &b[[/nick random|/nick random]] &7of &b[[/nick off|/nick off]]&7.",
+      "on": "&7Anderen zien je nu als {who.nick}&7.",
+      "off": "&7Je hebt je eigen naam weer terug.",
+      "done": "&7Klaar.",
+      "others": "&cJe kunt alleen jezelf veranderen.",
+      "bad": "&cDe naam moet 3 tot 16 letters, cijfers of _ hebben.",
+      "blocked": "&cDeze naam is niet toegestaan.",
+      "taken": "&cDeze naam is van een andere speler.",
+      "none": "&cAlle namen zijn op dit moment in gebruik.",
+      "howskin": "&7Typ &b[[/skin <speler>|/skin ]] &7of &b[[/skin off|/skin off]]&7.",
+      "skinon": "&7Je hebt een nieuwe skin. Zie je hem zelf niet, dan zien anderen hem al wel.",
+      "skinoff": "&7Je hebt je eigen skin weer terug.",
+      "noskin": "&cEr is geen Minecraft-account met deze naam, of Mojang antwoordt niet.",
+      "real": "&f{target.nick} &7is &f{target.realname}&7.",
+      "joined": "&e{player.nick} &eis de game binnengekomen",
+      "quit": "&e{player.nick} &eheeft de game verlaten"
+    },
+    "pl": {
+      "how": "&7Wpisz &b[[/nick <nazwa>|/nick ]]&7, &b[[/nick random|/nick random]] &7lub &b[[/nick off|/nick off]]&7.",
+      "on": "&7Inni widzą cię teraz jako {who.nick}&7.",
+      "off": "&7Masz znów swoją własną nazwę.",
+      "done": "&7Gotowe.",
+      "others": "&cMożesz zmienić tylko siebie.",
+      "bad": "&cNazwa musi mieć od 3 do 16 liter, cyfr lub znaków _.",
+      "blocked": "&cTa nazwa jest niedozwolona.",
+      "taken": "&cTa nazwa należy do innego gracza.",
+      "none": "&cWszystkie nazwy są teraz zajęte.",
+      "howskin": "&7Wpisz &b[[/skin <gracz>|/skin ]] &7lub &b[[/skin off|/skin off]]&7.",
+      "skinon": "&7Masz nową skórkę. Nawet jeśli jej u siebie nie widzisz, inni już ją widzą.",
+      "skinoff": "&7Masz znów swoją własną skórkę.",
+      "noskin": "&cNie ma konta Minecraft o tej nazwie albo Mojang nie odpowiada.",
+      "real": "&f{target.nick} &7to &f{target.realname}&7.",
+      "joined": "&e{player.nick} &edołącza do gry",
+      "quit": "&e{player.nick} &eopuszcza grę"
+    },
+    "pt": {
+      "how": "&7Escreva &b[[/nick <nome>|/nick ]]&7, &b[[/nick random|/nick random]] &7ou &b[[/nick off|/nick off]]&7.",
+      "on": "&7Agora os outros veem você como {who.nick}&7.",
+      "off": "&7Você tem seu próprio nome de novo.",
+      "done": "&7Pronto.",
+      "others": "&cVocê só pode mudar a si mesmo.",
+      "bad": "&cO nome precisa de 3 a 16 letras, números ou _.",
+      "blocked": "&cEste nome não é permitido.",
+      "taken": "&cEste nome pertence a outro jogador.",
+      "none": "&cTodos os nomes estão em uso no momento.",
+      "howskin": "&7Escreva &b[[/skin <jogador>|/skin ]] &7ou &b[[/skin off|/skin off]]&7.",
+      "skinon": "&7Você tem uma nova skin. Se você não a vê, os outros já veem.",
+      "skinoff": "&7Você tem sua própria skin de novo.",
+      "noskin": "&cNão existe conta do Minecraft com este nome, ou a Mojang não responde.",
+      "real": "&f{target.nick} &7é &f{target.realname}&7.",
+      "joined": "&e{player.nick} &eentrou no jogo",
+      "quit": "&e{player.nick} &esaiu do jogo"
+    },
+    "ru": {
+      "how": "&7Введите &b[[/nick <имя>|/nick ]]&7, &b[[/nick random|/nick random]] &7или &b[[/nick off|/nick off]]&7.",
+      "on": "&7Теперь другие видят вас как {who.nick}&7.",
+      "off": "&7У вас снова своё имя.",
+      "done": "&7Готово.",
+      "others": "&cВы можете изменить только себя.",
+      "bad": "&cВ имени должно быть от 3 до 16 букв, цифр или знаков _.",
+      "blocked": "&cЭто имя запрещено.",
+      "taken": "&cЭто имя принадлежит другому игроку.",
+      "none": "&cСейчас все имена заняты.",
+      "howskin": "&7Введите &b[[/skin <игрок>|/skin ]] &7или &b[[/skin off|/skin off]]&7.",
+      "skinon": "&7У вас новый скин. Даже если вы его не видите, другие уже видят.",
+      "skinoff": "&7У вас снова свой скин.",
+      "noskin": "&cАккаунта Minecraft с таким именем нет, или Mojang не отвечает.",
+      "real": "&f{target.nick} &7— это &f{target.realname}&7.",
+      "joined": "&e{player.nick} &eзаходит в игру",
+      "quit": "&e{player.nick} &eвыходит из игры"
+    },
+    "tr": {
+      "how": "&7Şunu yaz: &b[[/nick <ad>|/nick ]]&7, &b[[/nick random|/nick random]] &7veya &b[[/nick off|/nick off]]&7.",
+      "on": "&7Diğerleri seni artık şöyle görüyor: {who.nick}&7.",
+      "off": "&7Yine kendi adını kullanıyorsun.",
+      "done": "&7Tamam.",
+      "others": "&cYalnızca kendini değiştirebilirsin.",
+      "bad": "&cAd 3 ile 16 arasında harf, rakam veya _ içermeli.",
+      "blocked": "&cBu ada izin verilmiyor.",
+      "taken": "&cBu ad başka bir oyuncuya ait.",
+      "none": "&cŞu anda tüm adlar kullanımda.",
+      "howskin": "&7Şunu yaz: &b[[/skin <oyuncu>|/skin ]] &7veya &b[[/skin off|/skin off]]&7.",
+      "skinon": "&7Yeni bir görünümün var. Sen görmüyorsan bile diğerleri görüyor.",
+      "skinoff": "&7Yine kendi görünümünü kullanıyorsun.",
+      "noskin": "&cBu ada sahip bir Minecraft hesabı yok veya Mojang yanıt vermiyor.",
+      "real": "&f{target.nick} &7aslında &f{target.realname}&7.",
+      "joined": "&e{player.nick} &eoyuna katıldı",
+      "quit": "&e{player.nick} &eoyundan ayrıldı"
+    },
+    "zh": {
+      "how": "&7输入 &b[[/nick <名字>|/nick ]]&7、&b[[/nick random|/nick random]] &7或 &b[[/nick off|/nick off]]&7。",
+      "on": "&7其他人现在看到你的名字是 {who.nick}&7。",
+      "off": "&7你已恢复自己的名字。",
+      "done": "&7完成。",
+      "others": "&c你只能更改自己。",
+      "bad": "&c名字需要 3 到 16 个字母、数字或 _。",
+      "blocked": "&c不允许使用这个名字。",
+      "taken": "&c这个名字属于其他玩家。",
+      "none": "&c现在所有名字都在使用中。",
+      "howskin": "&7输入 &b[[/skin <玩家>|/skin ]] &7或 &b[[/skin off|/skin off]]&7。",
+      "skinon": "&7你有了新皮肤。即使你自己还看不到，其他人也已经能看到了。",
+      "skinoff": "&7你已恢复自己的皮肤。",
+      "noskin": "&c没有使用这个名字的 Minecraft 账户，或者 Mojang 没有响应。",
+      "real": "&f{target.nick} &7是 &f{target.realname}&7。",
+      "joined": "&e{player.nick} &e加入了游戏",
+      "quit": "&e{player.nick} &e离开了游戏"
+    },
+    "zh-tw": {
+      "how": "&7輸入 &b[[/nick <名稱>|/nick ]]&7、&b[[/nick random|/nick random]] &7或 &b[[/nick off|/nick off]]&7。",
+      "on": "&7其他人現在看到你的名稱是 {who.nick}&7。",
+      "off": "&7你已恢復自己的名稱。",
+      "done": "&7完成。",
+      "others": "&c你只能變更自己。",
+      "bad": "&c名稱需要 3 到 16 個字母、數字或 _。",
+      "blocked": "&c不允許使用這個名稱。",
+      "taken": "&c這個名稱屬於其他玩家。",
+      "none": "&c目前所有名稱都在使用中。",
+      "howskin": "&7輸入 &b[[/skin <玩家>|/skin ]] &7或 &b[[/skin off|/skin off]]&7。",
+      "skinon": "&7你有了新造型。即使你自己還看不到，其他人也已經看得到了。",
+      "skinoff": "&7你已恢復自己的造型。",
+      "noskin": "&c沒有使用這個名稱的 Minecraft 帳號，或是 Mojang 沒有回應。",
+      "real": "&f{target.nick} &7是 &f{target.realname}&7。",
+      "joined": "&e{player.nick} &e加入了遊戲",
+      "quit": "&e{player.nick} &e離開了遊戲"
+    }
+  }
+}

@@ -35,7 +35,7 @@ La clé `"//"` peut contenir un commentaire n'importe où.
 
 `{"id": "max", "type": "number", "label": "Homes per player", "help": "...", "default": 3, "min": 1, "max": 100}`
 
-Types : `text` (une ligne avec couleurs et valeurs), `lines` (plusieurs), `number`, `toggle`, `choice` (avec `options`), `word`, `words` (texte simple sans valeurs), `commands` (commandes de console, uniquement pour l'étape `run`) et `table` (lignes, avec `columns`). `webhook` est l'adresse secrète d'un salon Discord, uniquement pour l'étape `discord`. `"pick": "items"` (ou `item`, `sound`, `worlds`) permet aux administrateurs de choisir parmi des images ou des noms au lieu de taper.
+Types : `text` (une ligne avec couleurs et valeurs), `lines` (plusieurs), `number`, `toggle`, `choice` (avec `options` et `names`), `word`, `words` (texte simple sans valeurs), `commands` (commandes de console, uniquement pour l'étape `run`) et `table` (lignes, avec `columns`). `webhook` est l'adresse secrète d'un salon Discord, uniquement pour l'étape `discord`. `"pick": "items"` (ou `item`, `sound`, `worlds`, `group`) permet aux administrateurs de choisir parmi des images ou des noms au lieu de taper.
 
 ## Commandes, événements et minuteries
 
@@ -108,8 +108,13 @@ Chaque étape peut avoir `"when": "formula"`. Les étapes pour les joueurs agiss
 | `{"sound": "entity.player.levelup", "volume": "1", "pitch": "1"}` | Son. |
 | `{"bossbar": "text", "color": "red", "progress": "50"}`, `{"bossbar": false}` | Barre en haut. |
 | `{"particle": "heart", "at": "player.place", "count": "10", "spread": "0.5", "motion": "0"}` | Particules. |
-| `{"sidebar": "title", "lines": "settings.lines"}`, `{"sidebar": false}` | Panneau à droite. |
+| `{"sidebar": "title", "lines": "settings.lines", "animation": "wave"}`, `{"sidebar": false}` | Tableau à droite. Le titre peut être animé : `wave`, `rainbow`, `blink` ou `type`. |
 | `{"tablist": "text above", "footer": "text below"}`, `{"tabname": "text"}` | Liste des joueurs. |
+| `{"nametag": "&6[VIP] ", "suffix": "text", "order": "10"}`, `{"nametag": false}` | Texte autour du nom, au-dessus de la tête et dans la liste des joueurs. Plus `order` est petit, plus le joueur est haut dans la liste. |
+| `{"nick": "&dFoxy"}`, `{"nick": false}` | Montre le joueur aux autres avec un autre nom. |
+| `{"skin": "Notch", "else": [...]}`, `{"skin": false}` | Skin d'un compte Minecraft, ou un skin personnel avec `value` et `signature`. Si ce compte n'existe pas, `else` est exécuté. |
+| `{"rank": "vip", "days": "30"}`, `{"unrank": "vip"}` | Donne ou retire un grade du module **Ranks**. Un joueur ne peut donner que des grades inférieurs au sien. |
+| `{"dash": "maintenance on"}` | Quelque chose dans Dash : `maintenance`, `restart`, `backup`, `announce`, `switch`, `kick` ou `ticket`. Le joueur a besoin d'un compte Dash lié qui en a le droit. |
 | `{"open": "workbench"}` | Aussi `enderchest` et `trash`. |
 | `{"menu": "title", "items": [{"item": "'diamond'", "name": "text", "lore": "text", "do": [...]}]}` | Un menu sur lequel cliquer. Un bouton peut aussi avoir `"each": "row", "in": "settings.goods"` (un bouton par entrée), `"slot": "5"`, `"when"` et `"close": true`. `click` vaut left, right ou shift. |
 | `{"earn": "100"}`, `{"charge": "50", "else": [...]}` | Argent. S'il n'y en a pas assez, `else` s'exécute et l'exécution s'arrête. |
@@ -128,19 +133,19 @@ Chaque étape peut avoir `"when": "formula"`. Les étapes pour les joueurs agiss
 
 ## Textes et formules
 
-Les textes peuvent contenir des couleurs (`&a`, `&#ff8800`), des valeurs (`{player.name}`) et des liens : `[[Click me|/spawn]]`. Écrivez `{{` pour une accolade. Ce que tapent les joueurs est toujours inséré comme texte simple.
+Les textes peuvent contenir des couleurs (`&a`, `&#ff8800`), des valeurs (`{player.name}`) et des liens : `[[Click me|/spawn]]`. Écrivez `{{` pour une accolade. Ce que les joueurs tapent est toujours inséré comme texte simple. Un texte ou une ligne qui commence par `{?player.op}` n'est là que tant que cette formule est vraie.
 
 Les formules connaissent `+ - * / %`, `== != < <= > >=`, `&& || !`, `a ? b : c`, `'text'`, `[lists]`, `a.b` et `a[b]`.
 
 | Nom | Contient |
 | --- | --- |
-| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills` |
+| `player` | `name id world x y z place health maxhealth food level ping mode op flying canfly sneaking sleeping vanished frozen god idle playtime kills deaths money balance biome item itemname itemamount offhand below target targetplace sprinting swimming gliding burning wet ground riding exp freeslots mobkills rank rankid ranks rankplace prefix suffix role team teamtag nick nickname realname` |
 | `settings`, `texts` | Vos réglages et vos textes. |
 | `data.player`, `data.server`, `data.all` | Valeurs enregistrées : du joueur, du serveur et de tout le monde (lignes avec `id`, `name` et `data`). |
 | `session.player`, `session.server` | Valeurs jusqu'au départ du joueur ou à l'arrêt du module. |
 | `server` | `online max tps world worlds time night weather bank` |
 
-Fonctions : `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command`
+Fonctions : `count has keys values entries first last join split where sort top nested pick plus lower upper trim contains starts ends replace slice round floor min max abs number text random time now date either id distance place color plain online player can dataof sessionof inventory money price richest command known ranks hasrank mayrank`
 
 Nombres et textes : `ceil sqrt power sin cos sum average commas short bar times title isnumber`. Listes : `range reverse shuffle unique without find part map luck`. Lieux : `offset ahead center area around inside block biome surface mobs near`. Objets : `carries`.
 

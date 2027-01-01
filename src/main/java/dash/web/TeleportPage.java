@@ -28,13 +28,13 @@ public class TeleportPage {
 
         List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
         online.removeIf(p -> p.getName().equalsIgnoreCase(targetPlayerName));
-        String world = targetPlayer == null ? "" : targetPlayer.getWorld().getName();
+        String world = targetPlayer == null ? "" : dash.Worlds.name(targetPlayer.getWorld());
 
         // map bounds: everybody in the same world who is near enough, padded, kept square
         List<Player> onMap = new ArrayList<>();
         int far = 0;
         for (Player p : online) {
-            if (targetPlayer != null && p.getWorld().getName().equals(world)) {
+            if (targetPlayer != null && dash.Worlds.name(p.getWorld()).equals(world)) {
                 Location a = p.getLocation();
                 Location b = targetPlayer.getLocation();
                 if (Math.max(Math.abs(a.getX() - b.getX()), Math.abs(a.getZ() - b.getZ())) <= MAX_SPAN / 3.0) {
@@ -87,7 +87,7 @@ public class TeleportPage {
             String dist = from == null ? "" : from.getWorld() == loc.getWorld() ? Math.round(Math.hypot(loc.getX() - from.getX(), loc.getZ() - from.getZ())) + " blocks away" : "other world";
             players.append("<button type=\"button\" class=\"adp-tp-p\" data-tp-pick=\"").append(name).append("\"").append(dis).append(">")
                     .append(AdpUi.avatar(p.getName(), p.getUniqueId().toString(), false, 44)).append("<span class=\"adp-tp-pt\"><b>").append(name).append("</b><small><code>")
-                    .append(M3.esc(p.getWorld().getName())).append(" · ").append(loc.getBlockX()).append(" ").append(loc.getBlockY()).append(" ").append(loc.getBlockZ())
+                    .append(M3.esc(dash.Worlds.name(p.getWorld()))).append(" · ").append(loc.getBlockX()).append(" ").append(loc.getBlockY()).append(" ").append(loc.getBlockZ())
                     .append("</code></small></span><span class=\"adp-tp-d\">").append(M3.esc(dist)).append("</span></button>");
         }
         if (online.isEmpty()) {
@@ -100,7 +100,7 @@ public class TeleportPage {
             Location loc = targetPlayer.getLocation();
             defY = loc.getBlockY();
             where = "<div class=\"adp-tp-now\">" + AdpUi.avatar(targetPlayer.getName(), targetPlayer.getUniqueId().toString(), true, 52) + "<span class=\"adp-tp-pt\"><b>" + target + "</b><small>"
-                    + "<code>" + M3.esc(targetPlayer.getWorld().getName()) + " · " + loc.getBlockX() + " " + loc.getBlockY() + " " + loc.getBlockZ() + "</code></small></span></div>";
+                    + "<code>" + M3.esc(dash.Worlds.name(targetPlayer.getWorld())) + " · " + loc.getBlockX() + " " + loc.getBlockY() + " " + loc.getBlockZ() + "</code></small></span></div>";
         }
 
         StringBuilder html = new StringBuilder(12_000);
@@ -108,7 +108,7 @@ public class TeleportPage {
                 .append(AdpUi.hero("tertiary", "near_me", targetPlayerName == null ? "Teleport" : "Teleport " + targetPlayerName,
                         M3.esc(targetPlayer == null ? "Only players who are online can be teleported."
                                 : "Click the map to pick a spot, or choose another player. Nothing happens until you press the button."),
-                        targetPlayer == null ? null : AdpUi.chip(targetPlayer.getWorld().getName(), "ok", "public"), null,
+                        targetPlayer == null ? null : AdpUi.chip(dash.Worlds.name(targetPlayer.getWorld()), "ok", "public"), null,
                         AdpUi.tile("group", String.valueOf(online.size()), "Other players online", null)))
                 .append(canModerate ? "" : M3.banner("lock", "Read-only access: teleport actions are disabled.", "info"))
                 .append("<div class=\"adp-tp\">");

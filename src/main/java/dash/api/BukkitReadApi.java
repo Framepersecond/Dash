@@ -41,9 +41,9 @@ public final class BukkitReadApi implements DashReadApi {
                 minecraftVersion(),
                 dashVersion(),
                 Bukkit.getOnlinePlayers().size(),
-                Bukkit.getMaxPlayers(),
+                dash.ServerActions.maxPlayers(),
                 System.currentTimeMillis() - startedAtEpochMillis,
-                Bukkit.hasWhitelist());
+                dash.ServerActions.whitelistOn());
     }
 
     @Override
@@ -146,9 +146,9 @@ public final class BukkitReadApi implements DashReadApi {
     public List<WorldSnapshot> worlds() {
         List<WorldSnapshot> out = new ArrayList<>();
         try {
-            for (World world : Bukkit.getWorlds()) {
+            for (World world : dash.Worlds.all()) {
                 out.add(new WorldSnapshot(
-                        world.getName(),
+                        dash.Worlds.name(world),
                         world.getEnvironment().name(),
                         world.getLoadedChunks().length,
                         world.getEntities().size(),
@@ -201,7 +201,7 @@ public final class BukkitReadApi implements DashReadApi {
         int chunks = 0;
         int entities = 0;
         try {
-            for (World world : Bukkit.getWorlds()) {
+            for (World world : dash.Worlds.all()) {
                 chunks += world.getLoadedChunks().length;
                 entities += world.getEntities().size();
             }
@@ -226,7 +226,7 @@ public final class BukkitReadApi implements DashReadApi {
                 player.getUniqueId(),
                 player.getName(),
                 true,
-                player.getWorld() == null ? null : player.getWorld().getName(),
+                player.getWorld() == null ? null : dash.Worlds.name(player.getWorld()),
                 player.getGameMode().name(),
                 player.getLevel(),
                 player.getHealth(),

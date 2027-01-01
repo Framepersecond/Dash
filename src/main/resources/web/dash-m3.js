@@ -2404,3 +2404,35 @@
   }
   if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', boot, { once: true }); else boot();
 })();
+
+/* The phone keyboard covers the page instead of shrinking it (always on iOS): the frame then takes the free part, so everything can still be scrolled to. */
+(function () {
+  var v = window.visualViewport, de = document.documentElement, full = 0, width = 0;
+  if (!v || !window.matchMedia || !matchMedia('(pointer:coarse)').matches) return;
+  function typing() {
+    var a = document.activeElement;
+    return !!a && (a.isContentEditable || a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit|reset|file|color|hidden)$/.test(a.type)));
+  }
+  function sync() {
+    if (v.scale > 1.05) return;
+    if (width !== window.innerWidth) { width = window.innerWidth; full = 0; }
+    full = Math.max(full, window.innerHeight, v.height);
+    var open = typing() && full - v.height > 120, was = de.classList.contains('m3-keys');
+    if (open) {
+      de.style.setProperty('--m3-keys-h', v.height + 'px');
+      de.style.setProperty('--m3-keys-y', Math.max(0, v.offsetTop) + 'px');
+    }
+    de.classList.toggle('m3-keys', open);
+    if (open && !was) setTimeout(function () {
+      var a = document.activeElement, r = a && a.getBoundingClientRect();
+      if (typing() && r && (r.top < v.offsetTop + 8 || r.bottom > v.offsetTop + v.height - 8)) a.scrollIntoView({ block: 'center' });
+    }, 60);
+  }
+  v.addEventListener('resize', sync);
+  v.addEventListener('scroll', sync);
+  window.addEventListener('resize', sync);
+  document.addEventListener('focusin', sync);
+  document.addEventListener('focusout', function () { setTimeout(sync, 100); });
+  window.addEventListener('load', sync);
+  sync();
+})();

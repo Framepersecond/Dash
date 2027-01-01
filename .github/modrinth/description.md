@@ -2,7 +2,7 @@
 
 ![Dash. A calm place to run your Minecraft server. A quiet landscape of blocks with a sun, water, a tree and raked sand.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/banner-dark.png)
 
-**Console, players, files, backups and 23 modules, in your browser.**
+**Console, players, files, backups and 26 modules, in your browser.**
 
 [**Paper, Spigot, Purpur, Bukkit**](https://modrinth.com/plugin/dash-dashboard/versions?l=paper) · [**Fabric**](https://modrinth.com/plugin/dash-dashboard/versions?l=fabric) · [**NeoForge**](https://modrinth.com/plugin/dash-dashboard/versions?l=neoforge) · [**Guides**](https://github.com/Framepersecond/Dash/tree/main/docs)
 
@@ -22,7 +22,7 @@ Drop one file into your server, run `/dash register` in the game and open the li
 
 ## Wood: let it grow
 
-Vanish, homes, warps, kits, money, a shop, private messages, a sidebar: **23 modules are inside Dash**, all off until you want them. One click switches one on, without a restart.
+Ranks, teams, nicknames, vanish, homes, kits, money, a shop, a sidebar: **26 modules are inside Dash**, all off until you want them. One click switches one on, without a restart.
 
 - **Try it alone first**: test a module with a few players before everyone gets it
 - **New in 5.4, Trails**: build your own module with cards and lines, or with blocks like in Scratch, and share it as a small file
@@ -104,7 +104,7 @@ Dash has no built-in AI and sends nothing to an AI service. If you want to, you 
 
 ![NeoDash with four Minecraft servers online in one overview.](https://raw.githubusercontent.com/Framepersecond/Dash/main/docs/images/neodash-fleet.png)
 
-[Get NeoDash 3.2.0](https://github.com/Framepersecond/NeoDash/releases/tag/v3.2.0)
+[Get NeoDash 3.3.0](https://github.com/Framepersecond/NeoDash/releases/tag/v3.3.0)
 
 ## Plant it
 
@@ -122,7 +122,7 @@ Limits to know: Paper and NeoForge only offer beta builds for Minecraft 26.4.x s
 
 <div align="center">
 
-[Release notes](https://github.com/Framepersecond/Dash/releases/tag/v5.4.0) · [FabricDash](https://github.com/Framepersecond/FabricDash) · [ForgeDash](https://github.com/Framepersecond/ForgeDash) · [Report an issue](https://github.com/Framepersecond/Dash/issues) · [Support development](https://buymeacoffee.com/frxme)
+[Release notes](https://github.com/Framepersecond/Dash/releases/tag/v5.5.0) · [FabricDash](https://github.com/Framepersecond/FabricDash) · [ForgeDash](https://github.com/Framepersecond/ForgeDash) · [Report an issue](https://github.com/Framepersecond/Dash/issues) · [Support development](https://buymeacoffee.com/frxme)
 
 **Partnered with EmeraldHost. Use code Frxme10 for 10% off!**
 

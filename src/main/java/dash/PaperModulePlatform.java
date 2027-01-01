@@ -96,6 +96,8 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
     /** player → the menu of a module they look at */
     private final Map<UUID, Menu> menus = new HashMap<>();
     private VaultMoney vault;
+    private PaperRanks ranks;
+    private PaperFaces faces;
 
     /** Marks our own inventories, so no other one is ever locked. */
     private static final class Menu implements org.bukkit.inventory.InventoryHolder {
@@ -124,8 +126,12 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
         engine = listener;
         Bukkit.getPluginManager().registerEvents(this, plugin);
         vault = new VaultMoney(plugin, listener);
+        ranks = new PaperRanks(plugin, listener, () -> boards.values().stream().map(Board::board).toList());
+        Bukkit.getPluginManager().registerEvents(ranks, plugin);
+        faces = new PaperFaces(plugin, listener, ranks);
+        ranks.names = faces::name;
         chat = Compat.PAPER ? new PaperChatListener() : new SpigotChatListener();
-        Bukkit.getPluginManager().registerEvents(chat, plugin);
+        dash.pumpkin.Pumpkin.registerChat(chat, plugin);
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 5L, 5L);
     }
 
@@ -140,23 +146,34 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
         if (vault != null) {
             vault.stop();
         }
+        if (ranks != null) {
+            HandlerList.unregisterAll(ranks);
+            ranks.stop();
+        }
         HandlerList.unregisterAll(this);
         if (chat != null) {
-            HandlerList.unregisterAll(chat);
+            dash.pumpkin.Pumpkin.unregisterChat(chat);
         }
         for (UUID id : new ArrayList<>(vanished.keySet())) {
             vanish(id, null);
         }
         for (Player p : Bukkit.getOnlinePlayers()) {
-            for (String effect : List.of("god", "freeze", "fly", "speed", "sidebar", "tablist", "tabname", "bossbar")) {
+            for (String effect : List.of("god", "freeze", "fly", "speed", "sidebar", "tablist", "tabname", "bossbar", "nick", "skin")) {
                 effect(p.getUniqueId(), effect, Map.of("reset", ""));
             }
+        }
+        if (faces != null) {
+            faces.stop();
         }
         commands(List.of());
     }
 
     private void tick() {
         tick.run();
+        if (stale) {
+            stale = false;
+            Bukkit.getOnlinePlayers().forEach(Player::updateCommands);
+        }
         if (++ticks % 4 != 0) {
             return;
         }
@@ -171,6 +188,7 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
             seen.put(p.getUniqueId(), new Seen(at, active ? now : last.since()));
         }
         vanished.forEach((id, module) -> applyVanish(id, module));
+        faces.check();
     }
 
     // ------------------------------------------------------------------ commands
@@ -229,12 +247,30 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
         throw new IllegalStateException("The commands of this server cannot be changed");
     }
 
+    private List<ModulePlatform.Command> offered = List.of();
+    private List<String> refused = List.of();
+    /** Players need the list of commands again; sent once per pass, however much changed. */
+    private boolean stale;
+
+    private List<String> remember(List<ModulePlatform.Command> commands, List<String> taken) {
+        offered = List.copyOf(commands);
+        refused = List.copyOf(taken);
+        return refused;
+    }
+
+    void renew() {
+        stale = true;
+    }
+
     @Override
     public List<String> commands(List<ModulePlatform.Command> commands) {
         if (ours.isEmpty() && commands.isEmpty()) {
             return List.of();
         }
         Map<String, org.bukkit.command.Command> known = known();
+        if (commands.equals(offered) && ours.entrySet().stream().allMatch(e -> known.get(e.getKey()) == e.getValue())) {
+            return refused; // building the list again while the server still sends the last one ends in an error in the console
+        }
         ours.forEach((name, command) -> {
             if (known.get(name) == command) {
                 known.remove(name);
@@ -272,22 +308,27 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
             known.put("dash:" + c.name(), command); // always there, also when another plugin has the short name
             ours.put("dash:" + c.name(), command);
         }
+        stale = false;
         try {
-            Bukkit.getServer().getClass().getMethod("syncCommands").invoke(Bukkit.getServer());
+            Bukkit.getServer().getClass().getMethod("syncCommands").invoke(Bukkit.getServer()); // players get the new list with it
+            return remember(commands, taken);
         } catch (ReflectiveOperationException | RuntimeException ex) {
             // older server: players see the new commands after they join again
         }
         for (Player p : Bukkit.getOnlinePlayers()) {
             p.updateCommands();
         }
-        return taken;
+        return remember(commands, taken);
     }
 
     // ------------------------------------------------------------------ looking things up
 
     @Override
     public boolean supports(String effect) {
-        return EFFECTS.contains(effect);
+        if (dash.pumpkin.Pumpkin.active() && dash.pumpkin.PumpkinItems.UNSAFE.contains(effect)) {
+            return false;
+        }
+        return EFFECTS.contains(effect) && (Compat.PAPER || !effect.equals("nick") && !effect.equals("skin"));
     }
 
     @Override
@@ -311,6 +352,27 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
         return p == null ? Boolean.FALSE : p.isPermissionSet(node) ? p.hasPermission(node) : null;
     }
 
+    @Override
+    public void rights() {
+        ranks.refresh();
+        renew();
+    }
+
+    @Override
+    public String otherRights() {
+        return PaperRanks.other();
+    }
+
+    @Override
+    public List<Known> knownRights() {
+        return PaperRanks.known();
+    }
+
+    @Override
+    public Map<String, Map<String, Boolean>> insideRights() {
+        return PaperRanks.inside();
+    }
+
     private static Attribute maxHealth() {
         return org.bukkit.Registry.ATTRIBUTE.get(NamespacedKey.minecraft("max_health")) != null ? org.bukkit.Registry.ATTRIBUTE.get(NamespacedKey.minecraft("max_health"))
                 : org.bukkit.Registry.ATTRIBUTE.get(NamespacedKey.minecraft("generic.max_health"));
@@ -324,7 +386,7 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
 
     private static Map<String, Object> place(Location l) {
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("world", l.getWorld().getName());
+        out.put("world", Worlds.name(l.getWorld()));
         out.put("x", Math.round(l.getX() * 100) / 100.0);
         out.put("y", Math.round(l.getY() * 100) / 100.0);
         out.put("z", Math.round(l.getZ() * 100) / 100.0);
@@ -342,7 +404,7 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
         Location at = p.getLocation();
         return switch (key) {
             case "name" -> p.getName();
-            case "world" -> at.getWorld().getName();
+            case "world" -> Worlds.name(at.getWorld());
             case "x" -> (double) at.getBlockX();
             case "y" -> (double) at.getBlockY();
             case "z" -> (double) at.getBlockZ();
@@ -403,20 +465,20 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
     @Override
     public Object server(String key) {
         return switch (key) {
-            case "max" -> (double) Bukkit.getMaxPlayers();
+            case "max" -> (double) ServerActions.maxPlayers();
             case "tps" -> Math.min(20, Math.round(Compat.tps()[0] * 10) / 10.0);
-            case "world" -> Bukkit.getWorlds().get(0).getName();
+            case "world" -> Worlds.all().get(0).getName();
             case "worlds" -> {
                 List<Object> out = new ArrayList<>();
-                Bukkit.getWorlds().forEach(w -> out.add(w.getName()));
+                Worlds.all().forEach(w -> out.add(Worlds.name(w)));
                 yield out;
             }
             case "time" -> {
-                long t = Bukkit.getWorlds().get(0).getTime();
+                long t = Worlds.all().get(0).getTime();
                 yield String.format(Locale.ROOT, "%02d:%02d", (t / 1000 + 6) % 24, t % 1000 * 60 / 1000);
             }
-            case "night" -> !day(Bukkit.getWorlds().get(0));
-            case "weather" -> Bukkit.getWorlds().get(0).isThundering() ? "thunder" : Bukkit.getWorlds().get(0).hasStorm() ? "rain" : "clear";
+            case "night" -> !day(Worlds.all().get(0));
+            case "weather" -> Worlds.all().get(0).isThundering() ? "thunder" : Worlds.all().get(0).hasStorm() ? "rain" : "clear";
             default -> null;
         };
     }
@@ -457,7 +519,7 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
 
     @Override
     public void console(String command) {
-        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
+        ServerActions.console(command);
     }
 
     // ------------------------------------------------------------------ effects
@@ -482,7 +544,7 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
     @Override
     public void effect(UUID id, String effect, Map<String, Object> v) {
         if (effect.equals("skipnight")) {
-            for (World w : Bukkit.getWorlds()) {
+            for (World w : Worlds.all()) {
                 if (w.getEnvironment() == World.Environment.NORMAL && w.getPlayers().stream().anyMatch(Player::isSleeping)) {
                     w.setTime(0);
                     w.setStorm(false);
@@ -505,14 +567,14 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
             case "teleport" -> {
                 Location to = location(v.get("place"));
                 p.leaveVehicle();
-                if (!p.teleport(to)) {
-                    throw new Problem("another plugin stopped the teleport");
+                if (!Worlds.teleport(p, to)) {
+                    throw new Problem(dash.pumpkin.Pumpkin.active() ? "Pumpkin cannot move players into another dimension yet" : "another plugin stopped the teleport");
                 }
                 p.setFallDistance(0);
             }
             case "spread" -> spread(p, v);
             case "give" -> items(v.get("value")).forEach(item -> p.getInventory().addItem(item).values()
-                    .forEach(rest -> p.getWorld().dropItemNaturally(p.getLocation(), rest)));
+                    .forEach(rest -> dash.pumpkin.PumpkinItems.rest(p, rest)));
             case "heal" -> {
                 if (on && !p.isDead()) {
                     p.setHealth(maxHealth(p));
@@ -626,6 +688,7 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
             case "particle" -> particle(p, v);
             case "bossbar" -> bar(p, v);
             case "sidebar" -> sidebar(p, v);
+            case "nametag" -> ranks.tag(p, v);
             case "tablist" -> {
                 if (reset && !has("tablist", id)) {
                     return;
@@ -651,6 +714,8 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
                 }
                 give("tabname", id, !text.isEmpty());
             }
+            case "nick" -> faces.nick(p, reset ? null : v);
+            case "skin" -> faces.skin(p, reset ? null : v);
             case "open" -> open(p, ModuleText.plain(v.get("what")));
             default -> throw new Problem("'" + effect + "' does not work on this server");
         }
@@ -730,7 +795,7 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
 
     private void world(String effect, Map<String, Object> v) {
         String name = v.get("world") == null ? "" : ModuleExpr.text(v.get("world"));
-        World world = name.isEmpty() ? Bukkit.getWorlds().get(0) : Bukkit.getWorld(name);
+        World world = name.isEmpty() ? Worlds.all().get(0) : Worlds.get(name);
         if (world == null) {
             throw new Problem("the world '" + name + "' is not loaded");
         }
@@ -820,7 +885,7 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
         ItemStack before = p.getInventory().getItem(where);
         p.getInventory().setItem(where, items.isEmpty() ? null : items.get(0));
         if (before != null && !before.getType().isAir()) {
-            p.getInventory().addItem(before).values().forEach(rest -> p.getWorld().dropItemNaturally(p.getLocation(), rest));
+            p.getInventory().addItem(before).values().forEach(rest -> dash.pumpkin.PumpkinItems.rest(p, rest));
         }
     }
 
@@ -886,6 +951,9 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
     }
 
     private static void open(Player p, String what) {
+        if (dash.pumpkin.Pumpkin.active() && !what.equals("enderchest")) {
+            throw new Problem("Pumpkin cannot open the " + what + " yet"); // its items would be lost
+        }
         switch (what) {
             case "workbench" -> p.openWorkbench(null, true);
             case "enderchest" -> p.openInventory(p.getEnderChest());
@@ -898,7 +966,7 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
         if (!(value instanceof Map<?, ?> m) || m.get("world") == null) {
             throw new Problem("this is not a place");
         }
-        World world = Bukkit.getWorld(String.valueOf(m.get("world")));
+        World world = Worlds.get(String.valueOf(m.get("world")));
         if (world == null) {
             throw new Problem("the world '" + m.get("world") + "' is not loaded");
         }
@@ -914,7 +982,7 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
 
     private void spread(Player p, Map<String, Object> v) {
         String name = v.get("world") == null ? "" : ModuleExpr.text(v.get("world"));
-        World world = name.isEmpty() ? p.getWorld() : Bukkit.getWorld(name);
+        World world = name.isEmpty() ? p.getWorld() : Worlds.get(name);
         if (world == null || world.getEnvironment() == World.Environment.NETHER) {
             throw new Problem(world == null ? "the world '" + name + "' is not loaded" : "a random teleport does not work in the Nether");
         }
@@ -944,7 +1012,7 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
                 Player now = Bukkit.getPlayer(id);
                 if (now != null) {
                     now.leaveVehicle();
-                    now.teleport(new Location(world, x + 0.5, ground.getY() + 1.0, z + 0.5, now.getLocation().getYaw(), 0));
+                    Worlds.teleport(now, new Location(world, x + 0.5, ground.getY() + 1.0, z + 0.5, now.getLocation().getYaw(), 0));
                     now.setFallDistance(0);
                 }
             } else {
@@ -1130,7 +1198,9 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
         }
         if (fresh) {
             menus.put(player, open); // before opening: that closes the menu before, which is no longer the current one
-            p.openInventory(open.inventory);
+            dash.pumpkin.PumpkinMenus.open(p, open.inventory, component(title));
+        } else {
+            dash.pumpkin.PumpkinMenus.refresh(p);
         }
     }
 
@@ -1164,6 +1234,9 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
         }
         e.setCancelled(true);
         UUID id = e.getWhoClicked().getUniqueId();
+        if (e.getWhoClicked() instanceof Player p && menus.get(id) == menu) {
+            dash.pumpkin.PumpkinMenus.refresh(p);
+        }
         int slot = e.getRawSlot();
         if (menus.get(id) != menu || slot < 0 || slot >= menu.inventory.getSize()) {
             return;
@@ -1192,6 +1265,9 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
         if (e.getInventory().getHolder() instanceof Menu menu && menus.get(id) == menu) {
             menus.remove(id);
             engine.closed(id);
+            if (!menus.containsKey(id) && e.getPlayer() instanceof Player p) {
+                dash.pumpkin.PumpkinMenus.closed(p);
+            }
         }
     }
 
@@ -1337,6 +1413,7 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
     public void onJoin(PlayerJoinEvent e) {
         Player p = e.getPlayer();
         vanished.forEach(this::applyVanish);
+        faces.joined(p);
         Map<String, Object> v = values("first", !p.hasPlayedBefore());
         engine.event("join", p.getUniqueId(), v);
         if (v.get("message") instanceof String text) {
@@ -1356,6 +1433,7 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
         UUID id = e.getPlayer().getUniqueId();
         Map<String, Object> v = values();
         engine.event("quit", id, v);
+        faces.left(e.getPlayer());
         if (v.get("message") instanceof String text) {
             if (text.isEmpty()) {
                 e.setQuitMessage(null);
@@ -1492,7 +1570,7 @@ final class PaperModulePlatform implements ModulePlatform, org.bukkit.event.List
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onAdvancement(org.bukkit.event.player.PlayerAdvancementDoneEvent e) {
-        if (!e.getAdvancement().getKey().getKey().startsWith("recipes/") && engine.listens("advancement")) {
+        if (e.getAdvancement() != null && !e.getAdvancement().getKey().getKey().startsWith("recipes/") && engine.listens("advancement")) {
             String title = Compat.advancementTitle(e.getAdvancement());
             if (title != null) {
                 tell("advancement", e.getPlayer(), "id", bare(e.getAdvancement().getKey()), "title", ModuleText.plain(title));

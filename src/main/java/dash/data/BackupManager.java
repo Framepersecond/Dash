@@ -127,7 +127,7 @@ public class BackupManager {
 
         try {
             Files.createDirectories(backupRoot);
-            Path serverRoot = Bukkit.getWorldContainer().toPath().toAbsolutePath().normalize();
+            Path serverRoot = dash.Compat.serverRoot().toPath().toAbsolutePath().normalize();
             LinkedHashSet<String> toBackup = new LinkedHashSet<>(List.of(
                     "plugins",
                     "config",
@@ -147,6 +147,11 @@ public class BackupManager {
                 toBackup.add(levelName);
                 toBackup.add(levelName + "_nether");
                 toBackup.add(levelName + "_the_end");
+            }
+
+            if (dash.pumpkin.Pumpkin.active()) {
+                dash.pumpkin.Pumpkin.save(); // the Paper core does not know the real worlds
+                toBackup.addAll(dash.pumpkin.Pumpkin.backupRoots());
             }
 
             int entriesWritten = writeBackupArchive(serverRoot, backupRoot, partial, toBackup);
@@ -203,12 +208,15 @@ public class BackupManager {
         return written;
     }
 
+    /** Hundreds of megabytes of Paper that PatchBukkit downloads again when they are missing. */
+    private static final Path PATCHBUKKIT_CACHE = Path.of("plugins", "data", "patchbukkit", "cache");
+
     private static int addToArchive(Path source, String entryName, Path backupRoot,
             ZipOutputStream output) throws IOException {
         Path normalized = source.toAbsolutePath().normalize();
         if (normalized.startsWith(backupRoot) || Files.isSymbolicLink(normalized)
                 || !Files.exists(normalized, LinkOption.NOFOLLOW_LINKS)
-                || isPanelDataFolder(normalized)) {
+                || isPanelDataFolder(normalized) || normalized.endsWith(PATCHBUKKIT_CACHE)) {
             return 0;
         }
         if (Files.isDirectory(normalized, LinkOption.NOFOLLOW_LINKS)) {

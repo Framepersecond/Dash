@@ -21,6 +21,16 @@ public final class PanelBridge {
         default String roleOf(String panelUser) {
             return "";
         }
+
+        /** Whether this panel user is the main admin. */
+        default boolean mainAdmin(String panelUser) {
+            return false;
+        }
+
+        /** The names of all roles of the panel. */
+        default java.util.List<String> roles() {
+            return java.util.List.of();
+        }
     }
 
     private static volatile FeatureHost host;

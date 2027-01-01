@@ -164,6 +164,7 @@ public final class ModulesModule implements FeatureModule {
     @Override
     public List<ApiEndpoint> apiEndpoints() {
         return List.of(ApiEndpoint.get("log", READ, this::log), ApiEndpoint.get("export", MANAGE, this::export), ApiEndpoint.post("check", MANAGE, this::check).adminOnly(),
+                ApiEndpoint.get("ranks-people", MANAGE, this::rankPeople), ApiEndpoint.get("ranks-why", MANAGE, this::rankWhy), ApiEndpoint.post("ranks-change", MANAGE, this::rankChange),
                 ApiEndpoint.get("example", READ, r -> file("example.json", "application/json", "lucky-coin.json")));
     }
 
@@ -189,9 +190,11 @@ public final class ModulesModule implements FeatureModule {
             def.settings.forEach(s -> {
                 out.add(s.label());
                 out.add(s.help());
+                out.addAll(s.names());
                 s.columns().forEach(c -> {
                     out.add(c.label());
                     out.add(c.help());
+                    out.addAll(c.names());
                 });
             });
             def.permissions.forEach(p -> out.add(p.label()));
@@ -262,7 +265,7 @@ public final class ModulesModule implements FeatureModule {
                 if (def == null) {
                     return FeatureResponse.redirect(PAGE);
                 }
-                return FeatureResponse.page(def.name, ModulesPage.detail(e, m, def, community, r.can(MANAGE), r.isMainAdmin(), host.onlinePlayers()));
+                return FeatureResponse.page(def.name, ModulesPage.detail(e, m, def, community, r.can(MANAGE), r.isMainAdmin(), r.can(MANAGE) && r.can(CONSOLE), host.onlinePlayers()));
             });
         } catch (Problem ex) {
             return FeatureResponse.page("Modules", ModulesPage.notReady(ex.getMessage()));
@@ -312,6 +315,90 @@ public final class ModulesModule implements FeatureModule {
     /** Looks for mistakes without saving anything. */
     private FeatureResponse check(FeatureRequest r) {
         return FeatureResponse.json(McpJson.write(ModuleDef.check(r.param("file", ""))));
+    }
+
+    // ------------------------------------------------------------------ ranks
+
+    private static final int PEOPLE = 60;
+
+    private interface Asked {
+        Map<String, Object> answer(ModuleEngine e) throws Exception;
+    }
+
+    private FeatureResponse answer(Asked asked) throws Exception {
+        try {
+            ModuleEngine e = ready();
+            return FeatureResponse.json(McpJson.write(onServer(() -> asked.answer(e))));
+        } catch (Problem ex) {
+            return FeatureResponse.json(McpJson.write(McpJson.obj("ok", false, "message", ex.getMessage())));
+        }
+    }
+
+    /** Players with a rank or an own right, and the ones online; with a text only those whose name contains it. */
+    private FeatureResponse rankPeople(FeatureRequest r) throws Exception {
+        String q = r.query("q") == null ? "" : r.query("q").trim().toLowerCase(java.util.Locale.ROOT);
+        return answer(e -> {
+            Map<java.util.UUID, ModuleRanks.Person> all = new LinkedHashMap<>();
+            for (java.util.UUID id : e.platform.online()) {
+                all.put(id, e.ranks.person(id, String.valueOf(e.platform.property(id, "name"))));
+            }
+            e.ranks.people().forEach(p -> all.putIfAbsent(p.id(), p));
+            java.util.UUID exact = q.isEmpty() ? null : e.account(q);
+            if (exact != null) {
+                all.computeIfAbsent(exact, id -> e.ranks.person(id, r.query("q").trim()));
+            }
+            List<ModuleRanks.Person> hits = all.values().stream().filter(p -> p.name().toLowerCase(java.util.Locale.ROOT).contains(q) || p.id().toString().equals(q)).toList();
+            return McpJson.obj("people", hits.stream().limit(PEOPLE).map(ModuleRanks::json).toList(), "more", hits.size() > PEOPLE);
+        });
+    }
+
+    private FeatureResponse rankWhy(FeatureRequest r) throws Exception {
+        return answer(e -> {
+            java.util.UUID id = e.account(r.query("player") == null ? "" : r.query("player").trim());
+            if (id == null) {
+                throw new Problem("Dash does not know this player yet. The player has to join once.");
+            }
+            String world = r.query("world") == null ? "" : r.query("world");
+            String node = r.query("node") == null ? "" : r.query("node").trim().toLowerCase(java.util.Locale.ROOT);
+            return McpJson.obj("reasons", e.ranks.why(id, world, node).stream().map(x -> {
+                Map<String, Object> out = ModuleRanks.json(x.right());
+                out.put("rank", x.rank());
+                out.put("name", x.name());
+                return out;
+            }).toList());
+        });
+    }
+
+    /** Ranks decide who may run which command, so changing them needs the right to use the console as well. */
+    private FeatureResponse rankChange(FeatureRequest r) throws Exception {
+        if (!r.can(CONSOLE)) {
+            return FeatureResponse.error(403, "Your Dash account may not do this.");
+        }
+        return answer(e -> {
+            Map<String, Object> data = McpJson.parseObject(r.param("data", "{}"));
+            String id = String.valueOf(data.get("id"));
+            Map<String, Object> done = Map.of();
+            String what = r.param("what", "");
+            switch (what) {
+                case "rank" -> e.ranks.save(ModuleRanks.rank(data));
+                case "delete" -> e.ranks.delete(id);
+                case "standard" -> e.ranks.standard(id);
+                case "order" -> {
+                    List<Object> ids = McpJson.asArray(data.get("ids"));
+                    e.ranks.order(ids == null ? List.of() : ids.stream().map(String::valueOf).toList());
+                }
+                case "person" -> e.ranks.save(ModuleRanks.person(data));
+                case "starter" -> e.ranks.starter();
+                case "import" -> {
+                    ModuleRanks.Imported x = e.ranks.luckPerms(data);
+                    done = McpJson.obj("ranks", x.ranks(), "people", x.people(), "skipped", x.skipped());
+                }
+                default -> throw new Problem("That did not work. Please try again.");
+            }
+            host.audit("MODULE_RANKS", "change=" + what + (data.get("id") == null ? "" : " id=" + ModuleExpr.shorten(id)) + (data.get("name") == null ? "" : " name=" + ModuleExpr.shorten(String.valueOf(data.get("name"))))
+                    + (done.isEmpty() ? "" : " ranks=" + done.get("ranks") + " players=" + done.get("people")), r.user(), r.clientIp());
+            return McpJson.obj("ok", true, "done", done, "data", ModulesPage.ranks(e, true));
+        });
     }
 
     /** Starts one script of an own module right away, for the player who builds it. */
